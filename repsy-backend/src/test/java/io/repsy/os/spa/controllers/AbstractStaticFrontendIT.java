@@ -35,8 +35,8 @@ import org.springframework.test.context.DynamicPropertySource;
  * level above the static root, so a path traversal test can tell a leak from a refusal.
  *
  * <p>A different static location is a different Spring context, and the number of contexts is
- * capped ({@code ContextCountGuard}), so the classes that need it extend this one and share a
- * single context instead of each declaring a {@code @DynamicPropertySource} of its own.
+ * capped ({@code ContextBudgetIT}), so the classes that need it extend this one and share a single
+ * context instead of each declaring a {@code @DynamicPropertySource} of its own.
  */
 public abstract class AbstractStaticFrontendIT extends AbstractIT {
 

@@ -22,6 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.jayway.jsonpath.JsonPath;
+import io.repsy.libs.testsupport.DistinctClassesBootstrapper;
 import io.repsy.libs.testsupport.ScanThreadsSettler;
 import io.repsy.os.shared.auth.services.RefreshTokenService;
 import io.repsy.os.shared.auth.utils.AuthUtils;
@@ -62,6 +63,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.BootstrapWith;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -115,7 +117,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
  */
 @AutoConfigureMockMvc
 @Transactional
-@ExtendWith({CommittedRowsGuard.class, ScanThreadsSettler.class, ContextCountGuard.class})
+@ExtendWith({CommittedRowsGuard.class, ScanThreadsSettler.class})
+@BootstrapWith(DistinctClassesBootstrapper.class)
 @SpringBootTest(
     classes = RepsyApplication.class,
     webEnvironment = SpringBootTest.WebEnvironment.MOCK)

@@ -277,6 +277,12 @@ Coverage (RPS-2359, RPS-2361, RPS-2368):
   whose counts differ, naming the class and the tables. It also deletes the `users` and `repo` rows
   the class added, so the next class starts clean and the failure stays with the class that
   caused it. When it fails a class, add the missing cleanup to that class; do not loosen the guard.
+- `ContextBudgetIT` caps the number of distinct Spring contexts of the classes that extend
+  `AbstractIT` (`ContextCensus` counts them from their annotations, whichever classes a run executes
+  and in however many JVMs). A `@MockitoBean`, a `@TestPropertySource` or an `@Import` of its own
+  gives a class a context of its own: share the setup of an existing class through a common base class
+  instead of raising the cap. `@Nested` groups reuse the context of the class around them
+  (`DistinctClassesBootstrapper` on `AbstractIT`).
 - The order of the IT classes is deliberately not fixed. The guard makes it irrelevant for leaked
   rows, so don't write a test that only passes because another class ran (or didn't run) before it.
 - A BCrypt hash costs about 100 ms of CPU, and hashing per test was about 60% of the CPU of a full

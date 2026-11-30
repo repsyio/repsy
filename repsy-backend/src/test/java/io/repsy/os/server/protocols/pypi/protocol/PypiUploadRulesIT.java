@@ -73,7 +73,7 @@ import org.springframework.web.client.RestClient;
  * AbstractMultipartLimitIT} suites, because the multipart limit is enforced by the servlet
  * container and {@code MockMvc} never applies it. The limit is set low so the oversize body stays
  * small. This class therefore owns one Spring context (properties, ports and a mock bean of its
- * own; {@code ContextCountGuard} counts it). It runs without a test transaction (the server thread
+ * own; {@code ContextBudgetIT} counts it). It runs without a test transaction (the server thread
  * cannot see uncommitted rows) and deletes the repos and users it commits.
  */
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
