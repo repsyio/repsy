@@ -18,7 +18,7 @@ set -u
 
 LABEL="nightly-red"
 TITLE="Nightly red: ${WORKFLOW_NAME}"
-if [ "${ALERT_TEST:-}" = "true" ]; then
+if [[ "${ALERT_TEST:-}" = "true" ]]; then
   TITLE="Nightly red (alert test): ${WORKFLOW_NAME}"
 fi
 
@@ -38,14 +38,14 @@ find_issue() {
     --jq "map(select(.title == \"${TITLE}\")) | .[0].number // empty"
 }
 
-if [ -n "$failed" ]; then
+if [[ -n "$failed" ]]; then
   echo "Run ${RUN_ID} is red:"
   printf '%s\n' "$failed"
 
-  if [ -n "${SLACK_WEBHOOK_URL:-}" ]; then
+  if [[ -n "${SLACK_WEBHOOK_URL:-}" ]]; then
     mention="<!channel> "
     prefix=""
-    if [ "${ALERT_TEST:-}" = "true" ]; then mention=""; prefix="(alert test) "; fi
+    if [[ "${ALERT_TEST:-}" = "true" ]]; then mention=""; prefix="(alert test) "; fi
     text="$(printf '%s%s%s is red\n%s\n%s' "$mention" "$prefix" "$WORKFLOW_NAME" "$failed" "$RUN_URL")"
     if ! jq -n --arg text "$text" '{attachments: [{color: "#ff0000", text: $text}]}' \
       | curl -sS --fail -X POST -H 'Content-type: application/json' --data @- "$SLACK_WEBHOOK_URL" >/dev/null; then
@@ -59,7 +59,7 @@ if [ -n "$failed" ]; then
     --description "A scheduled workflow is red" >/dev/null 2>&1 || true
   body="$(printf 'Run: %s\n\nFailing jobs:\n%s\n' "$RUN_URL" "$failed")"
   number="$(find_issue)" || { echo "::error::Could not list issues"; exit 1; }
-  if [ -n "$number" ]; then
+  if [[ -n "$number" ]]; then
     gh issue comment "$number" -R "$GITHUB_REPOSITORY" --body "Still red.
 
 ${body}"
@@ -68,10 +68,10 @@ ${body}"
 
 The issue closes by itself when a scheduled run of this workflow is green again."
   fi
-elif [ "$cancelled" -eq 0 ] && [ "$succeeded" -gt 0 ]; then
+elif [[ "$cancelled" -eq 0 ]] && [[ "$succeeded" -gt 0 ]]; then
   echo "Run ${RUN_ID} is green"
   number="$(find_issue)" || { echo "::error::Could not list issues"; exit 1; }
-  if [ -n "$number" ]; then
+  if [[ -n "$number" ]]; then
     gh issue close "$number" -R "$GITHUB_REPOSITORY" --comment "Green again: ${RUN_URL}"
   fi
 else

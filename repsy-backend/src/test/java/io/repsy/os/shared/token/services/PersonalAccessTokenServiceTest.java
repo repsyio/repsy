@@ -851,7 +851,8 @@ class PersonalAccessTokenServiceTest {
     this.whenUserExists();
     this.whenFlushed();
 
-    final var created = this.service.createTemporaryToken(USER_ID, Set.of(TokenScope.REPO_READ));
+    final var created =
+        this.service.createTemporaryToken(USER_ID, Set.of(TokenScope.REPO_READ), false);
     final var saved = this.savedToken();
 
     assertThat(created.getToken()).startsWith("rct-");
@@ -870,7 +871,10 @@ class PersonalAccessTokenServiceTest {
     when(this.tokenRepository.countByUserIdAndKindAndExpirationDateAfter(any(), any(), any()))
         .thenReturn((long) PersonalAccessTokenService.MAX_TOKENS_PER_USER);
 
-    assertThat(this.service.createTemporaryToken(USER_ID, Set.of(TokenScope.REPO_READ)).getToken())
+    assertThat(
+            this.service
+                .createTemporaryToken(USER_ID, Set.of(TokenScope.REPO_READ), false)
+                .getToken())
         .startsWith("rct-");
     verify(this.tokenRepository, never())
         .countByUserIdAndKindAndExpirationDateAfter(any(), any(), any());
@@ -907,7 +911,7 @@ class PersonalAccessTokenServiceTest {
   @Test
   @DisplayName("refuses a temporary token with no scope")
   void temporaryTokenNeedsAScope() {
-    assertThatThrownBy(() -> this.service.createTemporaryToken(USER_ID, Set.of()))
+    assertThatThrownBy(() -> this.service.createTemporaryToken(USER_ID, Set.of(), false))
         .isInstanceOf(BadRequestException.class)
         .hasMessage("validationError");
 

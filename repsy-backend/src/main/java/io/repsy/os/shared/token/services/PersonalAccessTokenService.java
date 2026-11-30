@@ -257,18 +257,9 @@ public class PersonalAccessTokenService {
    * #revokePreviousTemporaryTokens} once the new secret has been delivered, so a failed delivery
    * never leaves the user with none.
    *
-   * @throws BadRequestException if no scope is asked for
-   */
-  @Transactional
-  public AccessTokenCreated createTemporaryToken(final UUID userId, final Set<TokenScope> scopes) {
-
-    return this.createTemporaryToken(userId, scopes, false);
-  }
-
-  /**
-   * As {@link #createTemporaryToken(UUID, Set)}, with the high-impact consent of the authorize
-   * screen (RPS-2757), which is kept only together with {@code repo:manage}: {@code rp mcp} offers
-   * its high-impact tools to a login that carries it.
+   * <p>{@code highImpact} is the high-impact consent of the authorize screen (RPS-2757), which is
+   * kept only together with {@code repo:manage}: {@code rp mcp} offers its high-impact tools to a
+   * login that carries it.
    *
    * @throws BadRequestException if no scope is asked for
    */

@@ -18,7 +18,7 @@ SHA="${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || true)}"
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 bad=0
 
-if [ "$#" -eq 0 ] || [ -z "$REPO" ]; then
+if [[ "$#" -eq 0 ]] || [[ -z "$REPO" ]]; then
   echo "::warning::nightly-state: no workflow given or repository unknown, nothing checked"
   exit 0
 fi
@@ -45,7 +45,7 @@ for wf in "$@"; do
     bad=1
     continue
   fi
-  if [ -z "$out" ]; then
+  if [[ -z "$out" ]]; then
     echo "::warning::nightly-state: $wf has no completed scheduled run on main; state unknown"
     row "$wf" "unknown (no run)" "-" "-" "-" ""
     bad=1
@@ -56,13 +56,13 @@ for wf in "$@"; do
   now="$(date -u +%s)"
   then_s="$(date -u -d "$created" +%s 2>/dev/null || echo "$now")"
   age_h=$(( (now - then_s) / 3600 ))
-  if [ "$age_h" -gt "$STALE_HOURS" ]; then
+  if [[ "$age_h" -gt "$STALE_HOURS" ]]; then
     state="unknown (last run ${age_h}h ago)"
   fi
 
   uncovered="-"
-  if [ -n "$SHA" ]; then
-    if ahead="$(gh api "repos/$REPO/compare/$head...$SHA" --jq .ahead_by 2>/dev/null)" && [ -n "$ahead" ]; then
+  if [[ -n "$SHA" ]]; then
+    if ahead="$(gh api "repos/$REPO/compare/$head...$SHA" --jq .ahead_by 2>/dev/null)" && [[ -n "$ahead" ]]; then
       uncovered="$ahead commits"
     else
       uncovered="? (compare failed)"
@@ -70,7 +70,7 @@ for wf in "$@"; do
   fi
 
   row "$name" "$state" "$created" "${head:0:7}" "$uncovered" "$url"
-  if [ "$conclusion" != "success" ] || [ "$state" != "$conclusion" ]; then
+  if [[ "$conclusion" != "success" ]] || [[ "$state" != "$conclusion" ]]; then
     msg="nightly-state: $name is $state on its last scheduled run ($url)"
     case "$uncovered" in
       "-"|"?"*|"0 commits") ;;
@@ -81,7 +81,7 @@ for wf in "$@"; do
   fi
 done
 
-if [ "$bad" -ne 0 ] && [ "$GATE" = "block" ]; then
+if [[ "$bad" -ne 0 ]] && [[ "$GATE" = "block" ]]; then
   echo "::error::nightly-state: NIGHTLY_GATE=block and at least one nightly is red or unknown"
   exit 1
 fi

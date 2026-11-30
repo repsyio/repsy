@@ -38,6 +38,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.scheduling.config.FixedDelayTask;
+import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -130,7 +131,7 @@ class AbandonedUploadTtlBindingIT extends AbstractIT {
     final var tasks =
         this.scheduledTasks.getScheduledTasks().stream()
             .filter(task -> task.getTask().toString().contains("AbandonedBlobUploadCleanupTask"))
-            .map(task -> task.getTask())
+            .map(ScheduledTask::getTask)
             .toList();
 
     assertThat(tasks).hasSize(1);
