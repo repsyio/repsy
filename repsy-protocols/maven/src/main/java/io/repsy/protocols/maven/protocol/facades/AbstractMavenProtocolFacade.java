@@ -711,27 +711,38 @@ public abstract class AbstractMavenProtocolFacade<I> implements MavenProtocolFac
   private void checkVersionPolicy(
       final BaseRepoInfo<I> repoInfo, final StoragePath storagePath, final String fileName) {
 
-    if (!VersionPolicyUtils.isEnforced(repoInfo)
-        || !MavenGavUtils.isFileSuitableForGavExtraction(fileName)) {
+    if (!VersionPolicyUtils.isEnforced(repoInfo)) {
       return;
+    }
+
+    final var gav = versionedArtifactGav(storagePath, fileName);
+
+    if (gav != null && !this.isRegisteredVersion(repoInfo, gav)) {
+      VersionPolicyUtils.checkUploadVersion(repoInfo, resolveLogicalVersion(gav));
+    }
+  }
+
+  /** The coordinates of an artifact file, or null for metadata, a checksum or a signature. */
+  private static @Nullable Gav versionedArtifactGav(
+      final StoragePath storagePath, final String fileName) {
+
+    if (!MavenGavUtils.isFileSuitableForGavExtraction(fileName)) {
+      return null;
     }
 
     final var gav = MavenGavUtils.getGavByFile(storagePath);
 
-    if (gav == null || gav.isHash() || gav.isSignature()) {
-      return;
-    }
+    return gav == null || gav.isHash() || gav.isSignature() ? null : gav;
+  }
+
+  private boolean isRegisteredVersion(final BaseRepoInfo<I> repoInfo, final Gav gav) {
 
     final var version = resolveLogicalVersion(gav);
-    final var known =
-        this.artifactService
-            .getRegisteredVersions(repoInfo, gav.getGroupId(), gav.getArtifactId())
-            .stream()
-            .anyMatch(registered -> version.equals(registered.versionName()));
 
-    if (!known) {
-      VersionPolicyUtils.checkUploadVersion(repoInfo, version);
-    }
+    return this.artifactService
+        .getRegisteredVersions(repoInfo, gav.getGroupId(), gav.getArtifactId())
+        .stream()
+        .anyMatch(registered -> version.equals(registered.versionName()));
   }
 
   private static String resolveLogicalVersion(final Gav gav) {
