@@ -230,9 +230,17 @@ class ProtocolRepoControllerIT extends AbstractIT {
 
     final var expectedKeys =
         description == null
-            ? new String[] {"repoName", "canRead", "canWrite", "canManage", "private"}
+            ? new String[] {
+              "repoName", "canRead", "canWrite", "canManage", "private", "digestOnlyPull"
+            }
             : new String[] {
-              "repoName", "description", "canRead", "canWrite", "canManage", "private"
+              "repoName",
+              "description",
+              "canRead",
+              "canWrite",
+              "canManage",
+              "private",
+              "digestOnlyPull"
             };
 
     assertThat(node)
@@ -241,7 +249,8 @@ class ProtocolRepoControllerIT extends AbstractIT {
         .containsEntry("canRead", canRead)
         .containsEntry("canWrite", canWrite)
         .containsEntry("canManage", canManage)
-        .containsEntry("private", privateRepo);
+        .containsEntry("private", privateRepo)
+        .containsEntry("digestOnlyPull", false);
 
     if (description != null) {
       assertThat(node).containsEntry("description", description);
@@ -737,6 +746,31 @@ class ProtocolRepoControllerIT extends AbstractIT {
           expectBare(ProtocolRepoControllerIT.this.perform(get(repoUrl(repo, "/permissions"))));
 
       assertPermissions(bareObject(body), repo.getName(), "open source", true, false, false, false);
+    }
+
+    @Test
+    @DisplayName(
+        "reports a Docker repo that serves digests only, to a signed-in and an anonymous caller"
+            + " (RPS-2784)")
+    void digestOnlyPullDockerRepo() throws Exception {
+      final var repo =
+          ProtocolRepoControllerIT.this.seedRepo(
+              RepoType.DOCKER, uniqueRepoName("dkr"), false, null);
+      expectNoContent(
+          ProtocolRepoControllerIT.this.perform(
+              json(put(repoUrl(repo, "/settings")), "{\"digestOnlyPull\":true}")
+                  .header(AUTHORIZATION, ProtocolRepoControllerIT.this.adminBearerToken())));
+
+      final var user =
+          expectBare(
+              ProtocolRepoControllerIT.this.perform(
+                  get(repoUrl(repo, "/permissions"))
+                      .header(AUTHORIZATION, ProtocolRepoControllerIT.this.userBearerToken())));
+      final var anonymous =
+          expectBare(ProtocolRepoControllerIT.this.perform(get(repoUrl(repo, "/permissions"))));
+
+      assertThat(bareObject(user)).containsEntry("digestOnlyPull", true);
+      assertThat(bareObject(anonymous)).containsEntry("digestOnlyPull", true);
     }
 
     @Test

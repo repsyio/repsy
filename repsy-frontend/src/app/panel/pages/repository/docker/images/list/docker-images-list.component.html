@@ -1,4 +1,9 @@
-<app-docker-config [baseUrl]="baseUrl" [repoName]="activeRepo.repoName" [(open)]="showConfig" />
+<app-docker-config
+  [baseUrl]="baseUrl"
+  [repoName]="activeRepo.repoName"
+  [digestOnlyPull]="!!activeRepo.digestOnlyPull"
+  [(open)]="showConfig"
+/>
 
 <div
   [ngClass]="{ 'pointer-events-none opacity-50 select-none': loading || this.error }"

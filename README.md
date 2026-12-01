@@ -879,7 +879,8 @@ instance per team.
   it is on, a `GET` or `HEAD` of a manifest by tag is refused with `403 DENIED`
   (`dockerPullByTagDisabled`), and an image is pulled only as `docker pull repo/image@sha256:...`.
   Pulls by digest, blobs, the tag list and pushes (by tag too) are unaffected, so the tag list and
-  the web UI still show which digest to pin. Use it together with denying overrides.
+  the web UI still show which digest to pin; on such a repository the web UI offers
+  `docker pull ...@sha256:...` instead of a tag. Use it together with denying overrides.
 - **An image lives as long as it stores a manifest.** Deleting the last tag of an image does not
   delete the image: its manifests stay pullable by digest, so the web UI keeps listing it as "No
   tags", with how many untagged manifests it still stores and their size, and its page offers

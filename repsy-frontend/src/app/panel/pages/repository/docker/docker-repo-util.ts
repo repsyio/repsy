@@ -28,3 +28,25 @@ export function getRepoDomain(): string {
 
   return repoUrl.substring(HTTPS.length);
 }
+
+/** What a digest-only repository shows where the digest of the image is not known on the page. */
+export const DIGEST_PLACEHOLDER = 'sha256:<digest>';
+
+/**
+ * The reference a client pulls an image by (RPS-2784): `host/repo/image:tag`, or `host/repo/image@digest` when the
+ * repository serves manifests by digest only and would refuse the tag. `tag` may be absent (the image's own page),
+ * and `digest` when the page does not know it, which gives `@sha256:<digest>` for the user to fill in.
+ */
+export function dockerImageReference(
+  repoName: string,
+  imageName: string,
+  options: { tag?: string; digest?: string; digestOnlyPull?: boolean } = {},
+): string {
+  const image = `${getRepoDomain()}/${repoName}/${imageName}`;
+
+  if (options.digestOnlyPull) {
+    return `${image}@${options.digest || DIGEST_PLACEHOLDER}`;
+  }
+
+  return options.tag ? `${image}:${options.tag}` : image;
+}

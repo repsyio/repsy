@@ -37,7 +37,7 @@ import { PagedData } from '../../../../../shared/dtos/paged-data';
 import { Sort } from '../../../../../shared/dtos/sort';
 import { versionLoadError } from '../../../../../shared/utils/version-load-error.utils';
 import { DockerConfigComponent } from '../../config/docker-config.component';
-import { getRepoDomain } from '../../docker-repo-util';
+import { dockerImageReference } from '../../docker-repo-util';
 import { DockerService } from '../../services/docker.service';
 
 @Component({
@@ -98,7 +98,10 @@ export class DockerImagesManifestListComponent implements OnDestroy {
         this.activeRepo = { ...repo };
         this.imageName = this.route.snapshot.paramMap.get('imageName');
         this.tagName = this.route.snapshot.paramMap.get('tagName');
-        this.installText = `docker pull ${getRepoDomain()}/${this.activeRepo.repoName}/${this.imageName}:${this.tagName}`;
+        this.installText = `docker pull ${dockerImageReference(this.activeRepo.repoName, this.imageName, {
+          tag: this.tagName,
+          digestOnlyPull: this.activeRepo.digestOnlyPull,
+        })}`;
         this.fetchManifests();
       }
     });

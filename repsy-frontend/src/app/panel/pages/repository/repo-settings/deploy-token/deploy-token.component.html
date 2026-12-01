@@ -349,6 +349,7 @@
         [username]="this.selectedDeployToken.username"
         [repoName]="this.activeRepository.repoName"
         [deployToken]="true"
+        [digestOnlyPull]="!!this.activeRepository.digestOnlyPull"
       >
       </app-docker-config>
     }

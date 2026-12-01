@@ -18,7 +18,7 @@ import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChange
 
 import { MarkdownComponent } from '../../../../shared/components/markdown/markdown.component';
 import { DialogDirective } from '../../../../shared/directives/dialog.directive';
-import { getRepoDomain } from '../docker-repo-util';
+import { dockerImageReference, getRepoDomain } from '../docker-repo-util';
 
 @Component({
   selector: 'app-docker-config',
@@ -35,6 +35,8 @@ export class DockerConfigComponent implements OnInit, OnChanges {
   @Input() tagName = '<tag_name>';
   @Input() platform = '<platform_name>';
   @Input() deployToken: boolean;
+  /** The repository serves manifests by digest only (RPS-2784): every command pulls `image@sha256:...`. */
+  @Input() digestOnlyPull = false;
   @Input() open: boolean;
   @Output() openChange = new EventEmitter<boolean>();
 
@@ -52,7 +54,8 @@ export class DockerConfigComponent implements OnInit, OnChanges {
       changes['imageName'] ||
       changes['tagName'] ||
       changes['platform'] ||
-      changes['deployToken']
+      changes['deployToken'] ||
+      changes['digestOnlyPull']
     ) {
       this.updateMarkdown();
     }
@@ -92,9 +95,24 @@ spec:
     - name: repsy-registry
   containers:
     - name: ${this.imageName}
-      image: ${getRepoDomain()}/${this.repoName}/${this.imageName}:${this.tagName}
+      image: ${this.imageReference()}
 \`\`\`
 `;
+  }
+
+  /** The image as the commands pull it: by tag, or by digest when the repository refuses tags (RPS-2784). */
+  private imageReference(): string {
+    return dockerImageReference(this.repoName, this.imageName, {
+      tag: this.tagName,
+      digestOnlyPull: this.digestOnlyPull,
+    });
+  }
+
+  /** Said before the pull commands of a digest-only repository, which would refuse a tag. */
+  private digestOnlyNote(): string {
+    return this.digestOnlyPull
+      ? '\nThis repository serves images by digest only: replace `<digest>` with the digest shown on the tag page.\n'
+      : '';
   }
 
   private getDeployTokenAuthStr(): string {
@@ -118,13 +136,13 @@ docker login ${getRepoDomain()} ${this.getDeployTokenAuthStr()}
 \`\`\`
 
 Then pull the image.
-
+${this.digestOnlyNote()}
 \`\`\`bash
-docker pull ${getRepoDomain()}/${this.repoName}/${this.imageName}:${this.tagName}
+docker pull ${this.imageReference()}
 \`\`\`
 or
 \`\`\`bash
-docker pull --platform ${this.platform} ${getRepoDomain()}/${this.repoName}/${this.imageName}:${this.tagName}
+docker pull --platform ${this.platform} ${this.imageReference()}
 \`\`\`
 
 You're all set up and ready to go!
@@ -140,15 +158,15 @@ docker login ${getRepoDomain()}
 \`\`\`
 
 Then pull the image;
-
+${this.digestOnlyNote()}
 \`\`\`bash
-docker pull ${getRepoDomain()}/${this.repoName}/${this.imageName}:${this.tagName}
+docker pull ${this.imageReference()}
 \`\`\`
 
 or You can pull the image for the specified platform;
 
 \`\`\`bash
-docker pull --platform ${this.platform} ${getRepoDomain()}/${this.repoName}/${this.imageName}:${this.tagName}
+docker pull --platform ${this.platform} ${this.imageReference()}
 \`\`\`
 
 You're all set up and ready to go!
