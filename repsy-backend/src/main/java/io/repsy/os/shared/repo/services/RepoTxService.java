@@ -86,6 +86,12 @@ public class RepoTxService {
    */
   private static final Set<RepoType> PGP_SETTINGS_SUPPORTED_TYPES = EnumSet.of(RepoType.MAVEN);
 
+  /**
+   * Repo types whose manifest pull consults {@code digestOnlyPull} (RPS-2784): only Docker. The
+   * setting is refused for any other type, like the PGP settings above.
+   */
+  private static final Set<RepoType> DIGEST_ONLY_PULL_SUPPORTED_TYPES = EnumSet.of(RepoType.DOCKER);
+
   private final RepoMapper repoConverter;
   private final RepoRepository repoRepository;
   private final ApplicationEventPublisher eventPublisher;
@@ -195,6 +201,8 @@ public class RepoTxService {
    * @throws BadRequestException {@code pgpSettingsUnsupported} if {@code
    *     pgpVerifyAllSignaturesEnabled} or {@code pgpKeyServerLookupEnabled} is present for a repo
    *     that is not a Maven one (RPS-1188, RPS-1204)
+   * @throws BadRequestException {@code digestOnlyPullUnsupported} if {@code digestOnlyPull} is
+   *     present for a repo that is not a Docker one (RPS-2784)
    */
   @Transactional
   public void updateSettings(final UUID repoId, final RepoSettingsForm settings) {
@@ -203,6 +211,7 @@ public class RepoTxService {
 
     this.rejectReleasesSnapshotsForUnsupportedType(repo, settings);
     this.rejectPgpSettingsForUnsupportedType(repo, settings);
+    this.rejectDigestOnlyPullForUnsupportedType(repo, settings);
 
     final var verifyAllBefore = repo.isPgpVerifyAllSignaturesEnabled();
     final var keyServerLookupBefore = repo.isPgpKeyServerLookupEnabled();
@@ -217,6 +226,7 @@ public class RepoTxService {
     applyIfPresent(
         settings.getPgpVerifyAllSignaturesEnabled(), repo::setPgpVerifyAllSignaturesEnabled);
     applyIfPresent(settings.getPgpKeyServerLookupEnabled(), repo::setPgpKeyServerLookupEnabled);
+    applyIfPresent(settings.getDigestOnlyPull(), repo::setDigestOnlyPull);
 
     this.repoRepository.save(repo);
 
@@ -313,6 +323,7 @@ public class RepoTxService {
         .pgpVerifyAllSignaturesEnabled(
             supportsPgp ? repoInfo.isPgpVerifyAllSignaturesEnabled() : null)
         .pgpKeyServerLookupEnabled(supportsPgp ? repoInfo.isPgpKeyServerLookupEnabled() : null)
+        .digestOnlyPull(digestOnlyPullOf(repoInfo))
         .build();
   }
 
@@ -402,6 +413,21 @@ public class RepoTxService {
             || settings.getPgpKeyServerLookupEnabled() != null;
     if (touchesPgp && !PGP_SETTINGS_SUPPORTED_TYPES.contains(repo.getType())) {
       throw new BadRequestException(ErrorConstants.PGP_SETTINGS_UNSUPPORTED);
+    }
+  }
+
+  /** The digest-only pull setting of a Docker repo, null for any other type (RPS-2784). */
+  private static @Nullable Boolean digestOnlyPullOf(final RepoInfo repoInfo) {
+    return DIGEST_ONLY_PULL_SUPPORTED_TYPES.contains(repoInfo.getType())
+        ? repoInfo.isDigestOnlyPull()
+        : null;
+  }
+
+  private void rejectDigestOnlyPullForUnsupportedType(
+      final Repo repo, final RepoSettingsForm settings) {
+    if (settings.getDigestOnlyPull() != null
+        && !DIGEST_ONLY_PULL_SUPPORTED_TYPES.contains(repo.getType())) {
+      throw new BadRequestException(ErrorConstants.DIGEST_ONLY_PULL_UNSUPPORTED);
     }
   }
 

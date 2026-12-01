@@ -47,5 +47,8 @@ public class BaseRepoInfo<I> {
   /** Defaults to {@code true} like the column, so a hand-built info does not switch it off. */
   @Builder.Default private boolean pgpKeyServerLookupEnabled = true;
 
+  /** Docker only: a manifest is served by digest, never by tag (RPS-2784). */
+  private boolean digestOnlyPull;
+
   private RepoType type;
 }

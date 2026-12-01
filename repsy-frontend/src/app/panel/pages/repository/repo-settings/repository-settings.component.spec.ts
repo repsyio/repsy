@@ -63,6 +63,7 @@ describe('RepositorySettingsComponent', () => {
       privateRepository: false,
       allowOverride: true,
       securityScanEnabled: true,
+      digestOnlyPull: false,
     });
     expect(component.mavenSettingsForm.getRawValue()).toEqual({
       privateRepository: false,
@@ -118,10 +119,20 @@ describe('RepositorySettingsComponent', () => {
         privateRepository: true,
         allowOverride: false,
         securityScanEnabled: false,
+        digestOnlyPull: false,
       });
       expect(component.mavenSettingsForm.get('privateRepository').value).toBeFalse();
       expect(component.mavenRepositorySettings).toBeUndefined();
     });
+  });
+
+  it('reads the digest-only pull setting of a docker repository (RPS-2784)', () => {
+    repoApi.getRepoSettings.and.returnValue(bare(settings({ digestOnlyPull: true })));
+    component.ngOnInit();
+
+    currentRepo$.next({ repoName: REPO, repoType: 'docker' });
+
+    expect(component.generalSettingsForm.get('digestOnlyPull').value).toBeTrue();
   });
 
   ['cargo', 'golang'].forEach((repoType) => {
@@ -137,6 +148,7 @@ describe('RepositorySettingsComponent', () => {
         privateRepository: true,
         allowOverride: true,
         securityScanEnabled: false,
+        digestOnlyPull: false,
       });
       expect(component.generalSettingsForm.valid).toBeTrue();
     });

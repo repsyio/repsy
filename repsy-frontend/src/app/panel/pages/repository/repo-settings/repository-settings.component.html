@@ -59,6 +59,13 @@
       <div><app-repo-storage [repoType]="repoType" [repoName]="activeRepository?.repoName" /></div>
       <div><app-repo-info [repoType]="repoType" [activeRepository]="activeRepository" /></div>
       @if (repoType === 'docker') {
+        <div>
+          <app-digest-only-pull
+            [parentForm]="generalSettingsForm"
+            [repoName]="activeRepository?.repoName"
+            (fetch)="getRepoSettings()"
+          />
+        </div>
         @if (activeRepository) {
           <div><app-cleanup-policy [activeRepository]="activeRepository" /></div>
         }

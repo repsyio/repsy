@@ -36,6 +36,7 @@ public final class ErrorConstants {
   public static final String CONNECTOR_TOKEN_LIMIT_REACHED = "connectorTokenLimitReached";
   public static final String CANNOT_DELETE_LAST_ADMIN_USER = "cannotDeleteLastAdminUser";
   public static final String CANNOT_DEMOTE_LAST_ADMIN_USER = "cannotDemoteLastAdminUser";
+  public static final String DIGEST_ONLY_PULL_UNSUPPORTED = "digestOnlyPullUnsupported";
   public static final String DOWNLOAD_TOKEN_EXPIRED = "downloadTokenExpired";
   public static final String INVALID_AUTH_TYPE = "invalidAuthType";
   public static final String INVALID_CONNECTOR_CODE = "invalidConnectorCode";

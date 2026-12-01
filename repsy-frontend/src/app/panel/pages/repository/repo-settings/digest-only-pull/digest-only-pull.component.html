@@ -1,0 +1,28 @@
+<section data-testid="settings-digest-only-pull" id="digest-only-pull" class="scroll-mt-[100px]">
+  <h3 class="w-full rounded-t-[12px] border border-[#404141] bg-[#101112] p-[24px] font-medium text-[#FDFDFD]">
+    <a [routerLink]="[]" fragment="digest-only-pull"> Pull by Digest Only </a>
+  </h3>
+  <div
+    class="flex flex-col gap-4 rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-[24px] sm:flex-row sm:gap-10"
+  >
+    <app-toggle
+      data-testid="settings-digest-only-pull-toggle"
+      class="w-[115px]"
+      [(checked)]="digestOnlyPull"
+      checkedLabel="On"
+      uncheckedLabel="Off"
+      [disabled]="isSaving"
+      (checkedChange)="changeDigestOnlyPull()"
+    />
+
+    <div class="text-[13px]">
+      <p class="text-[#FDFDFD]">
+        On: images are pulled by digest only (<code>image&#64;sha256:...</code>); a pull by tag is refused. A tag that
+        is moved can then never change what a client downloads. Pushing and listing tags are unaffected.
+      </p>
+      <p data-testid="settings-digest-only-pull-hint" class="text-[#9FA0A0]">
+        {{ digestOnlyPull ? 'Pulls by tag are refused.' : 'Images can be pulled by tag or by digest.' }}
+      </p>
+    </div>
+  </div>
+</section>

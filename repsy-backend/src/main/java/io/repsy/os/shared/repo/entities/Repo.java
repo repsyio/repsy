@@ -81,6 +81,10 @@ public class Repo {
   @Column(name = "pgp_key_server_lookup_enabled", nullable = false)
   private boolean pgpKeyServerLookupEnabled = true;
 
+  /** Docker only: a manifest is served by digest, never by tag (RPS-2784). */
+  @Column(name = "digest_only_pull", nullable = false)
+  private boolean digestOnlyPull;
+
   @Column(name = "disk_usage", nullable = false)
   private long diskUsage;
 

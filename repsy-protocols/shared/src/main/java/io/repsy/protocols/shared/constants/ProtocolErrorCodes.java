@@ -88,6 +88,7 @@ public final class ProtocolErrorCodes {
   public static final String DOCKER_MEDIA_TYPE_TOO_LONG = "dockerMediaTypeTooLong";
   public static final String DOCKER_PATH_INVALID = "dockerPathInvalid";
   public static final String DOCKER_PLATFORM_TOO_LONG = "dockerPlatformTooLong";
+  public static final String DOCKER_PULL_BY_TAG_DISABLED = "dockerPullByTagDisabled";
   public static final String DOCKER_REFERENCE_INVALID = "dockerReferenceInvalid";
   public static final String ERROR_OCCURRED = "errorOccurred";
   public static final String FILE_ALREADY_EXISTS = "fileAlreadyExists";
