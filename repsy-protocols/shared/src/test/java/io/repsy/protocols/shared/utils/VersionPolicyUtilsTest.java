@@ -151,6 +151,48 @@ class VersionPolicyUtilsTest {
     assertThat(VersionPolicyUtils.isValidSetting(policy, pattern)).isEqualTo(valid);
   }
 
+  // RE2/J copies what a counted repetition repeats while it compiles, so nested counts multiply: a
+  // short pattern can need more memory than the server has.
+  @ParameterizedTest(name = "{0}")
+  @ValueSource(
+      strings = {
+        "(a{100}){100}",
+        "((a{1000}){1000}){1000}",
+        "((a{10}){10}){11}",
+        "(a{40,}){40}",
+        "(a{1,40}){40}",
+        "(a{100})(?i){100}",
+        "(a{100})\\Q\\E{100}",
+        "a{99999999999}",
+      })
+  @DisplayName("a REGEX whose repetition counts multiply past the limit is neither stored nor used")
+  void repetitionOverTheLimitIsRefused(final String pattern) {
+    assertThat(VersionPolicyUtils.isValidSetting(VersionPolicy.REGEX, pattern)).isFalse();
+    assertThat(VersionPolicyUtils.isAccepted(VersionPolicy.REGEX, pattern, "a")).isFalse();
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @ValueSource(
+      strings = {
+        "a{1000}",
+        "((a{10}){10}){10}",
+        "v[0-9]{1,3}\\.0\\.0-[0-9]{14}-[0-9a-f]{12}",
+        "[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}(-rc\\.[0-9]{1,3})?",
+      })
+  @DisplayName("a REGEX whose repetition counts multiply up to the limit is a valid setting")
+  void repetitionWithinTheLimitIsValid(final String pattern) {
+    assertThat(VersionPolicyUtils.isValidSetting(VersionPolicy.REGEX, pattern)).isTrue();
+  }
+
+  @Test
+  @DisplayName("the repetition limit does not apply to a CALVER format, whose counts never nest")
+  void longCalVerFormatStaysValid() {
+    assertThat(
+            VersionPolicyUtils.isValidSetting(
+                VersionPolicy.CALVER, "YYYY.YYYY.YYYY.YYYY.YYYY.YYYY"))
+        .isTrue();
+  }
+
   @Test
   @DisplayName("a pattern longer than the column is not a valid setting")
   void tooLongPatternIsInvalid() {
