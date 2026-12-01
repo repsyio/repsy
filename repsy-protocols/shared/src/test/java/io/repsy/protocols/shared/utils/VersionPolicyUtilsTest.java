@@ -102,6 +102,19 @@ class VersionPolicyUtilsTest {
   }
 
   @Test
+  @DisplayName("a repo info without a policy (a test double) restricts nothing")
+  void missingPolicyRestrictsNothing() {
+    final var repo = repo(VersionPolicy.SEMVER, null, List.of());
+    repo.setVersionPolicy(null);
+
+    assertThat(VersionPolicyUtils.isEnforced(repo)).isFalse();
+    assertThatCode(() -> VersionPolicyUtils.checkUploadVersion(repo, "1.0"))
+        .doesNotThrowAnyException();
+    assertThatCode(() -> VersionPolicyUtils.checkDockerTag(repo, "nightly"))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
   @DisplayName("NONE accepts any version")
   void noneAcceptsAny() {
     assertThat(VersionPolicyUtils.isAccepted(VersionPolicy.NONE, null, "anything at all")).isTrue();

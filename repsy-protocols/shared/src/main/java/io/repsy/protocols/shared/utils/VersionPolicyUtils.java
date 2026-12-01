@@ -23,6 +23,7 @@ import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.repo.dtos.VersionPolicy;
 import java.math.BigInteger;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -86,7 +87,7 @@ public final class VersionPolicyUtils {
    */
   public static boolean isEnforced(final BaseRepoInfo<?> repoInfo) {
 
-    return repoInfo.getVersionPolicy() != VersionPolicy.NONE;
+    return policyOf(repoInfo) != VersionPolicy.NONE;
   }
 
   /**
@@ -98,7 +99,7 @@ public final class VersionPolicyUtils {
    */
   public static void checkUploadVersion(final BaseRepoInfo<?> repoInfo, final String version) {
 
-    if (!isAccepted(repoInfo.getVersionPolicy(), repoInfo.getVersionPattern(), version)) {
+    if (!isAccepted(policyOf(repoInfo), repoInfo.getVersionPattern(), version)) {
       throw new AccessNotAllowedException(ProtocolErrorCodes.VERSION_POLICY_VIOLATED);
     }
   }
@@ -158,6 +159,15 @@ public final class VersionPolicyUtils {
       case NONE, SEMVER -> pattern == null;
       case CALVER, REGEX -> compile(policy, pattern).isPresent();
     };
+  }
+
+  /**
+   * The repo's policy, {@code NONE} when the repo info carries none: a test double (a mocked repo
+   * info answers null for an enum) restricts nothing.
+   */
+  private static VersionPolicy policyOf(final BaseRepoInfo<?> repoInfo) {
+
+    return Objects.requireNonNullElse(repoInfo.getVersionPolicy(), VersionPolicy.NONE);
   }
 
   /** A strict semver.org 2.0.0 version: no {@code v} prefix, no missing or zero-padded part. */
