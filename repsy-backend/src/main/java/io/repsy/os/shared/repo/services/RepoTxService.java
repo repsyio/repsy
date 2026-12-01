@@ -100,7 +100,7 @@ public class RepoTxService {
   private static final int MAX_EXEMPT_TAGS = 20;
 
   /** A Docker tag, the OCI distribution grammar; it never holds the comma the column splits on. */
-  private static final Pattern DOCKER_TAG = Pattern.compile("[A-Za-z0-9_][A-Za-z0-9._-]{0,127}");
+  private static final Pattern DOCKER_TAG = Pattern.compile("\\w[\\w.-]{0,127}");
 
   private final RepoMapper repoConverter;
   private final RepoRepository repoRepository;

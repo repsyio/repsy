@@ -42,13 +42,16 @@ public final class VersionPolicyUtils {
   /** The longest pattern or CalVer format a repo may store ({@code version_pattern}). */
   public static final int MAX_PATTERN_LENGTH = 255;
 
+  /** A number without leading zeros: the pattern of the MAJOR, MINOR and MICRO tokens. */
+  private static final String NUMBER = "(?:0|[1-9][0-9]*)";
+
   /** The calver.org tokens, longest first so that {@code YYYY} is not read as {@code YY}. */
   private static final List<CalVerToken> CALVER_TOKENS =
       List.of(
           new CalVerToken("MODIFIER", "[0-9A-Za-z][0-9A-Za-z.-]*"),
-          new CalVerToken("MAJOR", "(?:0|[1-9][0-9]*)"),
-          new CalVerToken("MINOR", "(?:0|[1-9][0-9]*)"),
-          new CalVerToken("MICRO", "(?:0|[1-9][0-9]*)"),
+          new CalVerToken("MAJOR", NUMBER),
+          new CalVerToken("MINOR", NUMBER),
+          new CalVerToken("MICRO", NUMBER),
           new CalVerToken("YYYY", "[0-9]{4}"),
           new CalVerToken("YY", "(?:0|[1-9][0-9]{0,2})"),
           new CalVerToken("0Y", "(?:0[0-9]|[1-9][0-9]{1,2})"),
