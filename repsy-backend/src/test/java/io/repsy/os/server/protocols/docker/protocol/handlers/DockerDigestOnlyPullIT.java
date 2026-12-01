@@ -132,7 +132,8 @@ class DockerDigestOnlyPullIT extends AbstractIT {
 
     assertThat(pushed.getStatus()).as(pushed.getContentAsString()).isEqualTo(201);
     final var tags =
-        this.perform(
+        this.mockMvc
+            .perform(
                 get("/v2/{repo}/{image}/tags/list", repo.getName(), IMAGE)
                     .header(AUTHORIZATION, this.adminProtocolBearerToken())
                     .with(protocolPort()))

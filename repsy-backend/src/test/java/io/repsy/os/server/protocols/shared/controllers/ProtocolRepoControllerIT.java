@@ -1111,6 +1111,11 @@ class ProtocolRepoControllerIT extends AbstractIT {
       "privateRepo", "allowOverride", "securityScanEnabled"
     };
 
+    /** What GET returns for a Docker repo: the settings above plus digestOnlyPull (RPS-2784). */
+    private static final String[] DOCKER_SETTINGS_KEYS = {
+      "privateRepo", "allowOverride", "securityScanEnabled", "digestOnlyPull"
+    };
+
     /**
      * What GET returns for Cargo and Go: no {@code releases}/{@code snapshots} and no {@code
      * allowOverride}, because those formats never replace a published version (RPS-1435).
@@ -1160,9 +1165,10 @@ class ProtocolRepoControllerIT extends AbstractIT {
               RepoType.DOCKER, uniqueRepoName("dkr"), true, null);
 
       assertThat(this.settingsOf(repo))
-          .containsOnlyKeys(SETTINGS_KEYS_WITHOUT_RELEASES_SNAPSHOTS)
+          .containsOnlyKeys(DOCKER_SETTINGS_KEYS)
           .containsEntry("privateRepo", true)
-          .containsEntry("securityScanEnabled", true);
+          .containsEntry("securityScanEnabled", true)
+          .containsEntry("digestOnlyPull", false);
     }
 
     @Test
