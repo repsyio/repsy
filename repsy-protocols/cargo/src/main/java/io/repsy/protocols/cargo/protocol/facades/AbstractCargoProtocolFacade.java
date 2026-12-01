@@ -34,6 +34,7 @@ import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import io.repsy.protocols.shared.utils.RequestBodies;
 import io.repsy.protocols.shared.utils.SpooledUpload;
 import io.repsy.protocols.shared.utils.StoredUpload;
+import io.repsy.protocols.shared.utils.VersionPolicyUtils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
@@ -131,6 +132,8 @@ public abstract class AbstractCargoProtocolFacade<R, P> implements CargoProtocol
     final var published = CratePublishBodyUtils.getPublishRequest(inputStream, this.objectMapper);
 
     CratePublishRequestUtils.validatePublishRequest(published);
+    // Every crate publish is a new version: cargo never replaces one (RPS-2785).
+    VersionPolicyUtils.checkUploadVersion(repoInfo, published.vers());
 
     final var request = CratePublishRequestUtils.dropOverLongMetadata(published);
 

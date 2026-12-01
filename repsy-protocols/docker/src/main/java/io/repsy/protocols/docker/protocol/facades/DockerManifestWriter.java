@@ -44,6 +44,7 @@ import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.utils.BlobDigests;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
+import io.repsy.protocols.shared.utils.VersionPolicyUtils;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -79,6 +80,7 @@ final class DockerManifestWriter<R, P> {
 
     this.verifyReference(form);
     this.checkRepoAllowOverride(repoInfo, form.getTagName(), imageName, form.getDigest());
+    this.checkVersionPolicy(repoInfo, form.getTagName(), imageName);
 
     // Created in this transaction, after every check that needs no image: a push that fails from
     // here on rolls the new image back with everything else, so it never leaves an image that
@@ -161,6 +163,27 @@ final class DockerManifestWriter<R, P> {
 
     return this.dockerStorageService.writeInputStreamToPath(
         repoInfo.getName(), storagePath, inputStream);
+  }
+
+  /**
+   * Refuses a push by a new tag that the repo's version policy does not accept (RPS-2785). A push
+   * by digest, a tag on the repo's exempt list and a tag the image already has (a re-push or, with
+   * overriding allowed, a move) are never checked: only a new version is.
+   */
+  void checkVersionPolicy(
+      final BaseRepoInfo<R> repoInfo, final String reference, final String imageName) {
+
+    if (!VersionPolicyUtils.isEnforced(repoInfo) || BlobDigests.startsWithDigestPrefix(reference)) {
+      return;
+    }
+
+    final var existingTag =
+        this.manifestService.findActiveTagByNameAndRepoAndImage(
+            repoInfo.getId(), imageName, reference);
+
+    if (existingTag.isEmpty()) {
+      VersionPolicyUtils.checkDockerTag(repoInfo, reference);
+    }
   }
 
   /**

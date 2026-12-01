@@ -6325,6 +6325,9 @@ components:
             - usernameInUse
             - validationError
             - versionNotFound
+            - versionPolicyExemptTagsInvalid
+            - versionPolicyPatternInvalid
+            - versionPolicyViolated
             - vulnerabilityScanNotFound
             - wellknownKeyStoreHost
         traceId:
@@ -6358,6 +6361,19 @@ components:
       enum:
         - USER
         - ADMIN
+    VersionPolicy:
+      type: string
+      description: >-
+        Which version names an upload of a new version may use (RPS-2785). NONE accepts any; SEMVER
+        a semver.org 2.0.0 version; CALVER a version in the calver.org format of versionPattern;
+        REGEX a version that versionPattern matches in full. An upload the policy refuses is answered
+        403 versionPolicyViolated. Existing versions, downloads and proxied content are never
+        checked.
+      enum:
+        - NONE
+        - SEMVER
+        - CALVER
+        - REGEX
     RepoType:
       type: string
       description: >-
@@ -6817,6 +6833,25 @@ components:
             manifest by tag is refused with 403 dockerPullByTagDisabled, so a tag that is moved
             never changes what a client downloads. Blobs, the tag list and pushes are unaffected.
             Defaults to false.
+        versionPolicy:
+          $ref: "#/components/schemas/VersionPolicy"
+        versionPattern:
+          type: string
+          maxLength: 255
+          description: >-
+            The calver.org format (CALVER, such as YYYY.0M.MICRO) or the regular expression (REGEX,
+            RE2 syntax, matched against the whole version) of the version policy. Required for CALVER
+            and REGEX, refused for NONE and SEMVER (400 versionPolicyPatternInvalid). Changing the
+            policy without sending a pattern clears the stored one.
+        versionPolicyExemptTags:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+          description: >-
+            Docker only: tags such as latest that the version policy never checks. Each is a Docker
+            tag; refused for any other repo type or an invalid tag with 400
+            versionPolicyExemptTagsInvalid. An empty list clears it.
     RepoUpdateForm:
       type: object
       description: >-
@@ -6938,6 +6973,16 @@ components:
           description: >-
             Docker only; omitted for any other repo type. Whether a manifest can be pulled by digest
             only, never by tag.
+        versionPolicy:
+          $ref: "#/components/schemas/VersionPolicy"
+        versionPattern:
+          type: string
+          description: The CalVer format or regular expression of the version policy; omitted for NONE and SEMVER.
+        versionPolicyExemptTags:
+          type: array
+          items:
+            type: string
+          description: Docker only; omitted for any other repo type. The tags the version policy never checks.
       required:
         - privateRepo
         - securityScanEnabled

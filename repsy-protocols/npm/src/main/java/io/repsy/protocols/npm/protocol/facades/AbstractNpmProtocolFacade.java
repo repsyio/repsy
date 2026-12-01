@@ -37,6 +37,7 @@ import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.storage.RepoRef;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import io.repsy.protocols.shared.utils.StoredUpload;
+import io.repsy.protocols.shared.utils.VersionPolicyUtils;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
@@ -487,6 +488,13 @@ public abstract class AbstractNpmProtocolFacade<R, P> implements NpmProtocolFaca
       // refuses leaves no orphan tarball, and one it lets through never fails the row insert.
       NpmPublishLimits.checkScopeAndName(scopeName, packageName);
       NpmPublishLimits.checkVersion(versionName);
+
+      // A new version must follow the repo's version policy (RPS-2785); republishing a stored one
+      // changes an existing version and is judged by the override setting.
+      if (VersionPolicyUtils.isEnforced(repoInfo)
+          && !this.storedVersionNames(repoInfo, scopeName, packageName).contains(versionName)) {
+        VersionPolicyUtils.checkUploadVersion(repoInfo, versionName);
+      }
       NpmPublishLimits.checkDistTags(payload);
       NpmPublishLimits.dropOverLongFields(
           NpmPayloadUtils.extractVersionFromPayload(payload).getSecond());

@@ -37,6 +37,7 @@ import { PackageOverrideComponent } from './package-override/package-override.co
 import { RepoInfoComponent } from './repo-info/repo-info.component';
 import { RepoStorageComponent } from './repo-storage/repo-storage.component';
 import { SignatureComponent } from './signature/signature.component';
+import { VersionPolicyComponent } from './version-policy/version-policy.component';
 import { VisibilityComponent } from './visibility/visibility.component';
 import { VulnerabilityScanningComponent } from './vulnerability-scanning/vulnerability-scanning.component';
 
@@ -59,6 +60,7 @@ import { VulnerabilityScanningComponent } from './vulnerability-scanning/vulnera
     RepoStorageComponent,
     PackageOverrideComponent,
     DigestOnlyPullComponent,
+    VersionPolicyComponent,
     VulnerabilityScanningComponent,
     SignatureComponent,
     DeployTokenComponent,
@@ -88,6 +90,9 @@ export class RepositorySettingsComponent implements OnInit, OnDestroy {
       allowOverride: new FormControl(true, [Validators.required]),
       securityScanEnabled: new FormControl(true, [Validators.required]),
       digestOnlyPull: new FormControl(false),
+      versionPolicy: new FormControl('NONE'),
+      versionPattern: new FormControl<string | null>(null),
+      versionPolicyExemptTags: new FormControl<string[]>([]),
     });
 
     this.mavenSettingsForm = new FormGroup({
@@ -98,6 +103,9 @@ export class RepositorySettingsComponent implements OnInit, OnDestroy {
       securityScanEnabled: new FormControl(true, [Validators.required]),
       pgpVerifyAllSignaturesEnabled: new FormControl(false),
       pgpKeyServerLookupEnabled: new FormControl(true),
+      versionPolicy: new FormControl('NONE'),
+      versionPattern: new FormControl<string | null>(null),
+      versionPolicyExemptTags: new FormControl<string[]>([]),
     });
   }
 

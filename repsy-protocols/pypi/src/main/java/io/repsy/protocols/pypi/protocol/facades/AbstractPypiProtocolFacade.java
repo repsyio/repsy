@@ -34,6 +34,7 @@ import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.storage.RepoRef;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import io.repsy.protocols.shared.utils.StoredUpload;
+import io.repsy.protocols.shared.utils.VersionPolicyUtils;
 import java.io.IOException;
 import java.nio.file.Paths;
 import java.util.HashMap;
@@ -102,6 +103,7 @@ public abstract class AbstractPypiProtocolFacade<R, P> implements PypiProtocolFa
     uploadForm.setSha256Digest(actualDigest);
 
     this.checkOverridePermission(repoInfo, uploadForm, file);
+    this.checkVersionPolicy(repoInfo, uploadForm);
 
     final var packageUsage = this.savePackage(repoInfo, uploadForm, file);
 
@@ -157,6 +159,37 @@ public abstract class AbstractPypiProtocolFacade<R, P> implements PypiProtocolFa
 
     return this.pypiStorageService.getPackageArchiveFileList(
         repoInfo, packageNormalizedName, requiresPythonMap);
+  }
+
+  /**
+   * Refuses a new release whose version the repo's version policy does not accept (RPS-2785). A
+   * further file of a release the package already has (another wheel) is a change to an existing
+   * release and is not checked. The version is judged as declared, before normalisation.
+   */
+  private void checkVersionPolicy(
+      final BaseRepoInfo<R> repoInfo, final PackageUploadForm uploadForm) {
+
+    if (!VersionPolicyUtils.isEnforced(repoInfo)
+        || this.isExistingRelease(
+            repoInfo, uploadForm.getNormalizedName(), uploadForm.getVersion())) {
+      return;
+    }
+
+    VersionPolicyUtils.checkUploadVersion(repoInfo, uploadForm.getVersion());
+  }
+
+  private boolean isExistingRelease(
+      final BaseRepoInfo<R> repoInfo, final String normalizedName, final String version) {
+
+    if (!this.pypiPackageService.packageExists(repoInfo.getId(), normalizedName)) {
+      return false;
+    }
+
+    final var releaseVersion = ReleaseVersion.of(version).getVersion();
+    final var packageInfo = this.pypiPackageService.getPackage(repoInfo.getId(), normalizedName);
+
+    return this.pypiPackageService.getReleaseIndexListItemInfos(packageInfo.getId()).stream()
+        .anyMatch(release -> releaseVersion.equals(release.getVersion()));
   }
 
   @Override

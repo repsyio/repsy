@@ -226,6 +226,7 @@ public final class ProtocolErrorCodes {
   public static final String URL_VARIABLES_NOT_FOUND = "urlVariablesNotFound";
   public static final String VALIDATION_ERROR = "validationError";
   public static final String VERSION_NOT_FOUND = "versionNotFound";
+  public static final String VERSION_POLICY_VIOLATED = "versionPolicyViolated";
   public static final String VULNERABILITY_SCAN_NOT_FOUND = "vulnerabilityScanNotFound";
   public static final String WELLKNOWN_KEY_STORE_HOST = "wellknownKeyStoreHost";
 

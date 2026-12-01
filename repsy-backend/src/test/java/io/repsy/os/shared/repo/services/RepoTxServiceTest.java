@@ -36,6 +36,7 @@ import io.repsy.os.shared.repo.events.PgpVerifyAllSignaturesToggledEvent;
 import io.repsy.os.shared.repo.mappers.RepoMapper;
 import io.repsy.os.shared.repo.repositories.RepoRepository;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
+import io.repsy.protocols.shared.repo.dtos.VersionPolicy;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
@@ -630,6 +631,201 @@ class RepoTxServiceTest {
 
       assertThat(settings.getPgpVerifyAllSignaturesEnabled()).isTrue();
       assertThat(settings.getPgpKeyServerLookupEnabled()).isFalse();
+    }
+  }
+
+  /** RPS-2785: the version policy, its pattern and the Docker exempt tags. */
+  @Nested
+  @DisplayName("version policy setting")
+  class VersionPolicySetting {
+
+    private Repo storedRepoOfType(final RepoType type) {
+      final var repo = new Repo();
+      repo.setId(UUID.randomUUID());
+      repo.setType(type);
+      when(RepoTxServiceTest.this.repoRepository.findById(repo.getId()))
+          .thenReturn(Optional.of(repo));
+      return repo;
+    }
+
+    private void update(final Repo repo, final RepoSettingsForm form) {
+      RepoTxServiceTest.this.service.updateSettings(repo.getId(), form);
+    }
+
+    private void assertRefused(final Repo repo, final RepoSettingsForm form, final String code) {
+      final var repoId = repo.getId();
+
+      assertThatThrownBy(() -> RepoTxServiceTest.this.service.updateSettings(repoId, form))
+          .isInstanceOf(BadRequestException.class)
+          .hasMessage(code);
+      verify(RepoTxServiceTest.this.repoRepository, never()).save(any(Repo.class));
+    }
+
+    @Test
+    @DisplayName("a new repo accepts any version")
+    void newRepoHasNoPolicy() {
+      assertThat(new Repo().getVersionPolicy()).isEqualTo(VersionPolicy.NONE);
+    }
+
+    @Test
+    @DisplayName("SEMVER is stored without a pattern")
+    void semVerIsStored() {
+      final var repo = this.storedRepoOfType(RepoType.MAVEN);
+
+      this.update(
+          repo,
+          RepoSettingsForm.builder()
+              .versionPolicy(io.repsy.os.generated.model.VersionPolicy.SEMVER)
+              .build());
+
+      assertThat(repo.getVersionPolicy()).isEqualTo(VersionPolicy.SEMVER);
+      assertThat(repo.getVersionPattern()).isNull();
+    }
+
+    @Test
+    @DisplayName("REGEX and CALVER are stored with their pattern")
+    void patternPoliciesAreStored() {
+      final var maven = this.storedRepoOfType(RepoType.MAVEN);
+      final var npm = this.storedRepoOfType(RepoType.NPM);
+
+      this.update(
+          maven,
+          RepoSettingsForm.builder()
+              .versionPolicy(io.repsy.os.generated.model.VersionPolicy.REGEX)
+              .versionPattern("[0-9]+\\.[0-9]+")
+              .build());
+      this.update(
+          npm,
+          RepoSettingsForm.builder()
+              .versionPolicy(io.repsy.os.generated.model.VersionPolicy.CALVER)
+              .versionPattern("YYYY.0M.MICRO")
+              .build());
+
+      assertThat(maven.getVersionPattern()).isEqualTo("[0-9]+\\.[0-9]+");
+      assertThat(npm.getVersionPolicy()).isEqualTo(VersionPolicy.CALVER);
+      assertThat(npm.getVersionPattern()).isEqualTo("YYYY.0M.MICRO");
+    }
+
+    @Test
+    @DisplayName("a pattern policy without a valid pattern is refused")
+    void invalidPatternIsRefused() {
+      final var repo = this.storedRepoOfType(RepoType.MAVEN);
+
+      this.assertRefused(
+          repo,
+          RepoSettingsForm.builder()
+              .versionPolicy(io.repsy.os.generated.model.VersionPolicy.REGEX)
+              .build(),
+          "versionPolicyPatternInvalid");
+      this.assertRefused(
+          repo,
+          RepoSettingsForm.builder()
+              .versionPolicy(io.repsy.os.generated.model.VersionPolicy.REGEX)
+              .versionPattern("(")
+              .build(),
+          "versionPolicyPatternInvalid");
+      this.assertRefused(
+          repo,
+          RepoSettingsForm.builder()
+              .versionPolicy(io.repsy.os.generated.model.VersionPolicy.SEMVER)
+              .versionPattern("[0-9]+")
+              .build(),
+          "versionPolicyPatternInvalid");
+    }
+
+    @Test
+    @DisplayName("changing the policy without a pattern clears the stored one")
+    void changingThePolicyClearsThePattern() {
+      final var repo = this.storedRepoOfType(RepoType.MAVEN);
+      repo.setVersionPolicy(VersionPolicy.REGEX);
+      repo.setVersionPattern("[0-9]+");
+
+      this.update(
+          repo,
+          RepoSettingsForm.builder()
+              .versionPolicy(io.repsy.os.generated.model.VersionPolicy.NONE)
+              .build());
+
+      assertThat(repo.getVersionPolicy()).isEqualTo(VersionPolicy.NONE);
+      assertThat(repo.getVersionPattern()).isNull();
+    }
+
+    @Test
+    @DisplayName("a form without the policy keeps the policy and its pattern")
+    void absentPolicyKeepsEverything() {
+      final var repo = this.storedRepoOfType(RepoType.MAVEN);
+      repo.setVersionPolicy(VersionPolicy.REGEX);
+      repo.setVersionPattern("[0-9]+");
+
+      this.update(repo, RepoSettingsForm.builder().privateRepo(true).build());
+
+      assertThat(repo.getVersionPolicy()).isEqualTo(VersionPolicy.REGEX);
+      assertThat(repo.getVersionPattern()).isEqualTo("[0-9]+");
+    }
+
+    @Test
+    @DisplayName("a Docker repo stores its exempt tags, an empty list clears them")
+    void dockerExemptTags() {
+      final var repo = this.storedRepoOfType(RepoType.DOCKER);
+
+      this.update(
+          repo,
+          RepoSettingsForm.builder()
+              .versionPolicyExemptTags(List.of("latest", "stable", "latest"))
+              .build());
+      assertThat(repo.getVersionPolicyExemptTags()).isEqualTo("latest,stable");
+
+      this.update(repo, RepoSettingsForm.builder().versionPolicyExemptTags(List.of()).build());
+      assertThat(repo.getVersionPolicyExemptTags()).isNull();
+    }
+
+    @Test
+    @DisplayName("exempt tags are refused for a non-Docker repo, an invalid tag or too many tags")
+    void invalidExemptTagsAreRefused() {
+      final var npm = this.storedRepoOfType(RepoType.NPM);
+      final var docker = this.storedRepoOfType(RepoType.DOCKER);
+      final var tooMany = java.util.stream.IntStream.range(0, 21).mapToObj(i -> "t" + i).toList();
+
+      this.assertRefused(
+          npm,
+          RepoSettingsForm.builder().versionPolicyExemptTags(List.of("latest")).build(),
+          "versionPolicyExemptTagsInvalid");
+      this.assertRefused(
+          docker,
+          RepoSettingsForm.builder().versionPolicyExemptTags(List.of("a,b")).build(),
+          "versionPolicyExemptTagsInvalid");
+      this.assertRefused(
+          docker,
+          RepoSettingsForm.builder().versionPolicyExemptTags(tooMany).build(),
+          "versionPolicyExemptTagsInvalid");
+    }
+
+    @Test
+    @DisplayName("the settings show the policy, and the exempt tags for Docker only")
+    void settingsShowThePolicy() {
+      final var docker = this.storedRepoOfType(RepoType.DOCKER);
+      final var npm = this.storedRepoOfType(RepoType.NPM);
+      for (final var repo : List.of(docker, npm)) {
+        when(RepoTxServiceTest.this.repoConverter.toRepoInfo(repo))
+            .thenReturn(
+                RepoInfo.builder()
+                    .id(repo.getId())
+                    .name("repo")
+                    .type(repo.getType())
+                    .versionPolicy(VersionPolicy.CALVER)
+                    .versionPattern("YYYY.0M.MICRO")
+                    .versionPolicyExemptTags(List.of("latest"))
+                    .build());
+      }
+
+      final var dockerSettings = RepoTxServiceTest.this.service.getRepoSettings(docker.getId());
+      final var npmSettings = RepoTxServiceTest.this.service.getRepoSettings(npm.getId());
+
+      assertThat(dockerSettings.getVersionPolicy())
+          .isEqualTo(io.repsy.os.generated.model.VersionPolicy.CALVER);
+      assertThat(dockerSettings.getVersionPattern()).isEqualTo("YYYY.0M.MICRO");
+      assertThat(dockerSettings.getVersionPolicyExemptTags()).containsExactly("latest");
+      assertThat(npmSettings.getVersionPolicyExemptTags()).isNull();
     }
   }
 

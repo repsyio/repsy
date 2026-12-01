@@ -18,6 +18,8 @@ package io.repsy.os.shared.repo.mappers;
 import io.repsy.os.generated.model.RepoListInfo;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.repo.entities.Repo;
+import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -28,4 +30,13 @@ public interface RepoMapper {
   RepoInfo toRepoInfo(Repo repo);
 
   RepoListInfo toRepoListInfo(Repo repo);
+
+  /** The Docker tags the version policy never checks, stored comma-separated (RPS-2785). */
+  default List<String> toExemptTags(final @Nullable String tags) {
+    if (tags == null || tags.isBlank()) {
+      return List.of();
+    }
+
+    return List.of(tags.split(","));
+  }
 }

@@ -33,6 +33,8 @@ import io.repsy.os.shared.repo.repositories.RepoRepository;
 import io.repsy.os.shared.repo.utils.RepoUtils;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
+import io.repsy.protocols.shared.repo.dtos.VersionPolicy;
+import io.repsy.protocols.shared.utils.VersionPolicyUtils;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -43,6 +45,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -91,6 +94,12 @@ public class RepoTxService {
    * setting is refused for any other type, like the PGP settings above.
    */
   private static final Set<RepoType> DIGEST_ONLY_PULL_SUPPORTED_TYPES = EnumSet.of(RepoType.DOCKER);
+
+  /** The most tags a Docker repo may exempt from its version policy (RPS-2785). */
+  private static final int MAX_EXEMPT_TAGS = 20;
+
+  /** A Docker tag, the OCI distribution grammar; it never holds the comma the column splits on. */
+  private static final Pattern DOCKER_TAG = Pattern.compile("[A-Za-z0-9_][A-Za-z0-9._-]{0,127}");
 
   private final RepoMapper repoConverter;
   private final RepoRepository repoRepository;
@@ -227,6 +236,7 @@ public class RepoTxService {
         settings.getPgpVerifyAllSignaturesEnabled(), repo::setPgpVerifyAllSignaturesEnabled);
     applyIfPresent(settings.getPgpKeyServerLookupEnabled(), repo::setPgpKeyServerLookupEnabled);
     applyIfPresent(settings.getDigestOnlyPull(), repo::setDigestOnlyPull);
+    applyVersionPolicy(repo, settings);
 
     this.repoRepository.save(repo);
 
@@ -324,6 +334,11 @@ public class RepoTxService {
             supportsPgp ? repoInfo.isPgpVerifyAllSignaturesEnabled() : null)
         .pgpKeyServerLookupEnabled(supportsPgp ? repoInfo.isPgpKeyServerLookupEnabled() : null)
         .digestOnlyPull(digestOnlyPullOf(repoInfo))
+        .versionPolicy(
+            io.repsy.os.generated.model.VersionPolicy.fromValue(repoInfo.getVersionPolicy().name()))
+        .versionPattern(repoInfo.getVersionPattern())
+        .versionPolicyExemptTags(
+            repoInfo.getType() == RepoType.DOCKER ? repoInfo.getVersionPolicyExemptTags() : null)
         .build();
   }
 
@@ -421,6 +436,63 @@ public class RepoTxService {
     return DIGEST_ONLY_PULL_SUPPORTED_TYPES.contains(repoInfo.getType())
         ? repoInfo.isDigestOnlyPull()
         : null;
+  }
+
+  /**
+   * Applies the version policy fields of the form (RPS-2785). Changing the policy without a pattern
+   * clears the stored pattern; the resulting policy and pattern must be a valid pair, and exempt
+   * tags are Docker only and must be Docker tags.
+   *
+   * @throws BadRequestException {@code versionPolicyPatternInvalid} or {@code
+   *     versionPolicyExemptTagsInvalid}
+   */
+  private static void applyVersionPolicy(final Repo repo, final RepoSettingsForm settings) {
+
+    final var formPolicy = settings.getVersionPolicy();
+    final var policy =
+        formPolicy == null ? repo.getVersionPolicy() : VersionPolicy.valueOf(formPolicy.getValue());
+    final var pattern = patternAfter(repo, settings, policy);
+
+    if (!VersionPolicyUtils.isValidSetting(policy, pattern)) {
+      throw new BadRequestException(ErrorConstants.VERSION_POLICY_PATTERN_INVALID);
+    }
+
+    repo.setVersionPolicy(policy);
+    repo.setVersionPattern(pattern);
+
+    final var exemptTags = settings.getVersionPolicyExemptTags();
+
+    if (exemptTags != null) {
+      repo.setVersionPolicyExemptTags(exemptTagsOf(repo, exemptTags));
+    }
+  }
+
+  /** The pattern the repo keeps: the form's, none for a changed policy, or the stored one. */
+  private static @Nullable String patternAfter(
+      final Repo repo, final RepoSettingsForm settings, final VersionPolicy policy) {
+
+    final var formPattern = settings.getVersionPattern();
+
+    if (formPattern != null) {
+      return formPattern.isBlank() ? null : formPattern;
+    }
+
+    return policy == repo.getVersionPolicy() ? repo.getVersionPattern() : null;
+  }
+
+  /** The exempt tags of a Docker repo as stored (comma-separated), or null for an empty list. */
+  private static @Nullable String exemptTagsOf(final Repo repo, final List<String> tags) {
+
+    final var valid =
+        repo.getType() == RepoType.DOCKER
+            && tags.size() <= MAX_EXEMPT_TAGS
+            && tags.stream().allMatch(tag -> DOCKER_TAG.matcher(tag).matches());
+
+    if (!valid) {
+      throw new BadRequestException(ErrorConstants.VERSION_POLICY_EXEMPT_TAGS_INVALID);
+    }
+
+    return tags.isEmpty() ? null : String.join(",", tags.stream().distinct().toList());
   }
 
   private void rejectDigestOnlyPullForUnsupportedType(

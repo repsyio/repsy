@@ -45,6 +45,7 @@ import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.storage.RepoRef;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import io.repsy.protocols.shared.utils.StoredUpload;
+import io.repsy.protocols.shared.utils.VersionPolicyUtils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -111,6 +112,14 @@ public abstract class AbstractNuGetProtocolFacade<I> implements NuGetProtocolFac
       final var repoInfo = ProtocolContextUtils.<I>getRepoInfo(context);
 
       checkVersionAllowance(metadata.version(), repoInfo);
+
+      // A new version must follow the repo's version policy (RPS-2785); a re-upload changes an
+      // existing one and is judged by the override setting below.
+      if (VersionPolicyUtils.isEnforced(repoInfo)
+          && !this.packageService.versionExists(
+              repoInfo, metadata.packageId(), metadata.version())) {
+        VersionPolicyUtils.checkUploadVersion(repoInfo, metadata.version());
+      }
 
       if (!repoInfo.isAllowOverride()
           && this.packageService.versionExists(

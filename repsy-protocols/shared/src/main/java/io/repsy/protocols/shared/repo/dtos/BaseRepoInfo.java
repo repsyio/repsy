@@ -16,6 +16,7 @@
 package io.repsy.protocols.shared.repo.dtos;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import java.util.List;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -49,6 +50,15 @@ public class BaseRepoInfo<I> {
 
   /** Docker only: a manifest is served by digest, never by tag (RPS-2784). */
   private boolean digestOnlyPull;
+
+  /** Which version names an upload may use (RPS-2785); {@code NONE} accepts any. */
+  @Builder.Default private VersionPolicy versionPolicy = VersionPolicy.NONE;
+
+  /** The calver.org format of {@code CALVER}, or the pattern of {@code REGEX}; null otherwise. */
+  private @Nullable String versionPattern;
+
+  /** Docker only: tags such as {@code latest} that the version policy never checks (RPS-2785). */
+  @Builder.Default private List<String> versionPolicyExemptTags = List.of();
 
   private RepoType type;
 }

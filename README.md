@@ -858,6 +858,26 @@ writes; it **never** manages, so a CI credential can publish but cannot delete w
 with every repository on the instance; to keep repositories apart between teams, run one Repsy
 instance per team.
 
+### Version policy (RPS-2785)
+
+A repository can restrict the version names a **new** upload may use (repository settings,
+"Version Policy"; API: `versionPolicy`, `versionPattern` and, for Docker, `versionPolicyExemptTags`
+in `PUT /api/repos/{repoName}/settings`). Off (`NONE`) by default.
+
+- `SEMVER`: a [semver.org 2.0.0](https://semver.org) version. `1.0` and `v1.2.3` are refused; use
+  `REGEX` for such versions.
+- `CALVER`: a [calver.org](https://calver.org) format such as `YYYY.0M.MICRO` (tokens `YYYY`, `YY`,
+  `0Y`, `MM`, `0M`, `WW`, `0W`, `DD`, `0D`, `MAJOR`, `MINOR`, `MICRO`, `MODIFIER`; separators
+  `. - _ +`). Month, week and day are checked to be in range.
+- `REGEX`: a regular expression (RE2 syntax) that must match the whole version. It runs on RE2/J,
+  which matches in linear time, so no pattern can make an upload hang.
+
+An upload the policy refuses is answered `403` with `versionPolicyViolated`. Only a new version is
+checked: another file of an existing version, a redeploy, a new SNAPSHOT build of a registered
+version, a deprecate, yank or tag change, every download and proxied content are not. Go versions
+are judged without their `v` (`v1.2.3` as `1.2.3`). For Docker the version is the tag: a push by
+digest and the tags on the repository's exempt list (`latest`, `stable`, ...) are never checked.
+
 ### Docker Registry Semantics
 
 - **Manifests are content-addressed.** A manifest is stored once per image and digest and stays

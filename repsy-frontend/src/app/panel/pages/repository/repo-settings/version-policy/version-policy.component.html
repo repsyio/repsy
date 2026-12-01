@@ -1,0 +1,84 @@
+<section data-testid="settings-version-policy" id="version-policy" class="scroll-mt-[100px]">
+  <h3 class="w-full rounded-t-[12px] border border-[#404141] bg-[#101112] p-[24px] font-medium text-[#FDFDFD]">
+    <a [routerLink]="[]" fragment="version-policy"> Version Policy </a>
+  </h3>
+  <div class="rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-[24px]">
+    <form [formGroup]="form" class="flex flex-col gap-4" (ngSubmit)="save()">
+      <p class="text-[13px] text-[#9FA0A0]">
+        Restricts the version names a new upload may use. Existing versions and downloads are never affected.
+      </p>
+
+      <div class="flex flex-col gap-1">
+        <label for="version-policy" class="text-sm text-[#9FA0A0]">Policy</label>
+        <select
+          id="version-policy"
+          data-testid="settings-version-policy-select"
+          formControlName="policy"
+          class="input-text-secondary w-full pr-10 sm:w-[240px]"
+        >
+          <option value="NONE">Any version</option>
+          <option value="SEMVER">Semantic Versioning (1.2.3)</option>
+          <option value="CALVER">Calendar Versioning</option>
+          <option value="REGEX">Regular expression</option>
+        </select>
+      </div>
+
+      @if (needsPattern) {
+        <div class="flex flex-col gap-1">
+          <label for="version-pattern" class="text-sm text-[#9FA0A0]">
+            {{ form.controls.policy.value === 'CALVER' ? 'CalVer format' : 'Regular expression (whole version)' }}
+          </label>
+          <input
+            id="version-pattern"
+            data-testid="settings-version-policy-pattern"
+            formControlName="pattern"
+            maxlength="255"
+            class="input-text-secondary w-full"
+            [placeholder]="form.controls.policy.value === 'CALVER' ? 'YYYY.0M.MICRO' : '[0-9]+\\.[0-9]+\\.[0-9]+'"
+          />
+          @if (form.controls.policy.value === 'CALVER') {
+            <div class="flex flex-wrap gap-2 pt-1">
+              @for (preset of calVerPresets; track preset) {
+                <button
+                  type="button"
+                  class="repsy-btn-secondary text-[12px]"
+                  [attr.data-testid]="'settings-version-policy-preset-' + preset"
+                  (click)="usePreset(preset)"
+                >
+                  {{ preset }}
+                </button>
+              }
+            </div>
+            <p class="text-[12px] text-[#9FA0A0]">
+              Tokens: YYYY, YY, 0Y, MM, 0M, WW, 0W, DD, 0D, MAJOR, MINOR, MICRO, MODIFIER; separators . - _ +
+            </p>
+          }
+        </div>
+      }
+
+      @if (isDocker) {
+        <div class="flex flex-col gap-1">
+          <label for="version-exempt-tags" class="text-sm text-[#9FA0A0]">Tags the policy never checks</label>
+          <input
+            id="version-exempt-tags"
+            data-testid="settings-version-policy-exempt-tags"
+            formControlName="exemptTags"
+            class="input-text-secondary w-full"
+            placeholder="latest, stable"
+          />
+        </div>
+      }
+
+      <div>
+        <button
+          type="submit"
+          data-testid="settings-version-policy-save"
+          class="repsy-btn-confirm"
+          [disabled]="isSaving || (needsPattern && !form.controls.pattern.value.trim())"
+        >
+          Save
+        </button>
+      </div>
+    </form>
+  </div>
+</section>
