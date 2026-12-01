@@ -6844,14 +6844,14 @@ components:
             and REGEX, refused for NONE and SEMVER (400 versionPolicyPatternInvalid). Changing the
             policy without sending a pattern clears the stored one.
         versionPolicyExemptTags:
-          type: array
-          maxItems: 20
-          items:
-            type: string
+          type: string
+          maxLength: 2048
           description: >-
-            Docker only: tags such as latest that the version policy never checks. Each is a Docker
-            tag; refused for any other repo type or an invalid tag with 400
-            versionPolicyExemptTagsInvalid. An empty list clears it.
+            Docker only: the tags, such as latest, that the version policy never checks, separated
+            by commas or blanks (at most 20). Omitted keeps the stored tags and an empty string
+            clears them. Refused for any other repo type or an invalid tag with 400
+            versionPolicyExemptTagsInvalid. A string, not a list, so that omitting it and clearing
+            it differ.
     RepoUpdateForm:
       type: object
       description: >-

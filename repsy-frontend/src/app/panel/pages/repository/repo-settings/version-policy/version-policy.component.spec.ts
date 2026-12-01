@@ -104,7 +104,7 @@ describe('VersionPolicyComponent', () => {
     expect(lastSentForm(repoApi.updateRepoSettings, 1)).toEqual({
       versionPolicy: 'SEMVER',
       versionPattern: '',
-      versionPolicyExemptTags: ['latest', 'stable', 'nightly'],
+      versionPolicyExemptTags: 'latest,stable,nightly',
     });
   });
 

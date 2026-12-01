@@ -764,18 +764,20 @@ class RepoTxServiceTest {
     }
 
     @Test
-    @DisplayName("a Docker repo stores its exempt tags, an empty list clears them")
+    @DisplayName(
+        "a Docker repo stores its exempt tags, an omitted field keeps them, an empty one clears them")
     void dockerExemptTags() {
       final var repo = this.storedRepoOfType(RepoType.DOCKER);
 
       this.update(
           repo,
-          RepoSettingsForm.builder()
-              .versionPolicyExemptTags(List.of("latest", "stable", "latest"))
-              .build());
+          RepoSettingsForm.builder().versionPolicyExemptTags(" latest, stable latest,").build());
       assertThat(repo.getVersionPolicyExemptTags()).isEqualTo("latest,stable");
 
-      this.update(repo, RepoSettingsForm.builder().versionPolicyExemptTags(List.of()).build());
+      this.update(repo, RepoSettingsForm.builder().privateRepo(true).build());
+      assertThat(repo.getVersionPolicyExemptTags()).isEqualTo("latest,stable");
+
+      this.update(repo, RepoSettingsForm.builder().versionPolicyExemptTags("").build());
       assertThat(repo.getVersionPolicyExemptTags()).isNull();
     }
 
@@ -784,15 +786,16 @@ class RepoTxServiceTest {
     void invalidExemptTagsAreRefused() {
       final var npm = this.storedRepoOfType(RepoType.NPM);
       final var docker = this.storedRepoOfType(RepoType.DOCKER);
-      final var tooMany = java.util.stream.IntStream.range(0, 21).mapToObj(i -> "t" + i).toList();
+      final var tooMany =
+          String.join(",", java.util.stream.IntStream.range(0, 21).mapToObj(i -> "t" + i).toList());
 
       this.assertRefused(
           npm,
-          RepoSettingsForm.builder().versionPolicyExemptTags(List.of("latest")).build(),
+          RepoSettingsForm.builder().versionPolicyExemptTags("latest").build(),
           "versionPolicyExemptTagsInvalid");
       this.assertRefused(
           docker,
-          RepoSettingsForm.builder().versionPolicyExemptTags(List.of("a,b")).build(),
+          RepoSettingsForm.builder().versionPolicyExemptTags("ok,-bad").build(),
           "versionPolicyExemptTagsInvalid");
       this.assertRefused(
           docker,

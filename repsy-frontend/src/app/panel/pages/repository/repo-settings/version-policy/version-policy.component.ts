@@ -91,8 +91,10 @@ export class VersionPolicyComponent implements OnInit {
     // Only the fields this section owns are sent: the rest of the form was loaded when the page opened.
     const form: RepoSettingsForm = { versionPolicy: policy, versionPattern };
 
+    // Sent as one string: omitting it keeps the stored tags, an empty string clears them.
+    const exemptTags = this.isDocker ? this.exemptTagList() : [];
     if (this.isDocker) {
-      form.versionPolicyExemptTags = this.exemptTagList();
+      form.versionPolicyExemptTags = exemptTags.join(',');
     }
 
     this.isSaving = true;
@@ -101,7 +103,7 @@ export class VersionPolicyComponent implements OnInit {
         this.parentForm.patchValue({
           versionPolicy: policy,
           versionPattern: versionPattern || null,
-          versionPolicyExemptTags: form.versionPolicyExemptTags ?? [],
+          versionPolicyExemptTags: exemptTags,
         });
         this.toastService.show('Version policy saved', 'success');
         this.fetch.emit();

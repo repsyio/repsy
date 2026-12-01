@@ -73,7 +73,7 @@ public final class VersionPolicyUtils {
    */
   public static boolean isEnforced(final BaseRepoInfo<?> repoInfo) {
 
-    return repoInfo.getVersionPolicy() != VersionPolicy.NONE;
+    return policyOf(repoInfo) != VersionPolicy.NONE;
   }
 
   /**
@@ -85,7 +85,7 @@ public final class VersionPolicyUtils {
    */
   public static void checkUploadVersion(final BaseRepoInfo<?> repoInfo, final String version) {
 
-    if (!isAccepted(repoInfo.getVersionPolicy(), repoInfo.getVersionPattern(), version)) {
+    if (!isAccepted(policyOf(repoInfo), repoInfo.getVersionPattern(), version)) {
       throw new AccessNotAllowedException(ProtocolErrorCodes.VERSION_POLICY_VIOLATED);
     }
   }
@@ -101,7 +101,9 @@ public final class VersionPolicyUtils {
    */
   public static void checkDockerTag(final BaseRepoInfo<?> repoInfo, final String reference) {
 
-    if (reference.indexOf(':') >= 0 || repoInfo.getVersionPolicyExemptTags().contains(reference)) {
+    final var exemptTags = repoInfo.getVersionPolicyExemptTags();
+
+    if (reference.indexOf(':') >= 0 || (exemptTags != null && exemptTags.contains(reference))) {
       return;
     }
 
@@ -144,6 +146,19 @@ public final class VersionPolicyUtils {
       case NONE, SEMVER -> pattern == null;
       case CALVER, REGEX -> compile(policy, pattern).isPresent();
     };
+  }
+
+  /**
+   * The repo's policy, {@code NONE} when the repo info carries none: a repo info built before the
+   * column existed (a product that has not yet ported the setting, or a test double) restricts
+   * nothing.
+   */
+  @SuppressWarnings("ConstantValue")
+  private static VersionPolicy policyOf(final BaseRepoInfo<?> repoInfo) {
+
+    final @Nullable VersionPolicy policy = repoInfo.getVersionPolicy();
+
+    return policy == null ? VersionPolicy.NONE : policy;
   }
 
   /** A strict semver.org 2.0.0 version: no {@code v} prefix, no missing or zero-padded part. */

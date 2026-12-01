@@ -35,6 +35,7 @@ import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import io.repsy.protocols.shared.repo.dtos.VersionPolicy;
 import io.repsy.protocols.shared.utils.VersionPolicyUtils;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -337,8 +338,7 @@ public class RepoTxService {
         .versionPolicy(
             io.repsy.os.generated.model.VersionPolicy.fromValue(repoInfo.getVersionPolicy().name()))
         .versionPattern(repoInfo.getVersionPattern())
-        .versionPolicyExemptTags(
-            repoInfo.getType() == RepoType.DOCKER ? repoInfo.getVersionPolicyExemptTags() : null)
+        .versionPolicyExemptTags(exemptTagsShownFor(repoInfo))
         .build();
   }
 
@@ -431,6 +431,11 @@ public class RepoTxService {
     }
   }
 
+  /** The version policy exempt tags of a Docker repo, null for any other type (RPS-2785). */
+  private static @Nullable List<String> exemptTagsShownFor(final RepoInfo repoInfo) {
+    return repoInfo.getType() == RepoType.DOCKER ? repoInfo.getVersionPolicyExemptTags() : null;
+  }
+
   /** The digest-only pull setting of a Docker repo, null for any other type (RPS-2784). */
   private static @Nullable Boolean digestOnlyPullOf(final RepoInfo repoInfo) {
     return DIGEST_ONLY_PULL_SUPPORTED_TYPES.contains(repoInfo.getType())
@@ -480,11 +485,14 @@ public class RepoTxService {
     return policy == repo.getVersionPolicy() ? repo.getVersionPattern() : null;
   }
 
-  /** The exempt tags of a Docker repo as stored (comma-separated), or null for an empty list. */
-  private static @Nullable String exemptTagsOf(final Repo repo, final List<String> tags) {
+  /** The exempt tags of a Docker repo as stored (comma-separated), or null for none. */
+  private static @Nullable String exemptTagsOf(final Repo repo, final String typed) {
+
+    final var tags =
+        Arrays.stream(typed.split("[\\s,]+")).filter(tag -> !tag.isEmpty()).distinct().toList();
 
     final var valid =
-        repo.getType() == RepoType.DOCKER
+        (tags.isEmpty() || repo.getType() == RepoType.DOCKER)
             && tags.size() <= MAX_EXEMPT_TAGS
             && tags.stream().allMatch(tag -> DOCKER_TAG.matcher(tag).matches());
 
@@ -492,7 +500,7 @@ public class RepoTxService {
       throw new BadRequestException(ErrorConstants.VERSION_POLICY_EXEMPT_TAGS_INVALID);
     }
 
-    return tags.isEmpty() ? null : String.join(",", tags.stream().distinct().toList());
+    return tags.isEmpty() ? null : String.join(",", tags);
   }
 
   private void rejectDigestOnlyPullForUnsupportedType(
