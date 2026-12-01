@@ -51,4 +51,6 @@ public final class ErrorConstants {
   public static final String SESSION_EXPIRED = "sessionExpired";
   public static final String USERNAME_IN_USE = "usernameInUse";
   public static final String USER_NOT_FOUND = "userNotFound";
+  public static final String VERSION_POLICY_EXEMPT_TAGS_INVALID = "versionPolicyExemptTagsInvalid";
+  public static final String VERSION_POLICY_PATTERN_INVALID = "versionPolicyPatternInvalid";
 }

@@ -34,6 +34,7 @@ import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.storage.RepoRef;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import io.repsy.protocols.shared.utils.StoredUpload;
+import io.repsy.protocols.shared.utils.VersionPolicyUtils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
@@ -154,6 +155,12 @@ final class HelmClassicChartFacade<I> {
       final InputStream chartStream,
       final HelmChartForm form,
       final @Nullable HelmChartInfo replaced) {
+
+    // A new version must follow the repo's version policy (RPS-2785); a replaced one is a change to
+    // an existing artifact. Thrown before the file is written, so the row is rolled back alone.
+    if (replaced == null) {
+      VersionPolicyUtils.checkUploadVersion(repoInfo, form.getVersion());
+    }
 
     StoredUpload.runOrDiscard(
         () -> this.helmStorageService.saveChart(repoInfo.getName(), storagePath, chartStream),

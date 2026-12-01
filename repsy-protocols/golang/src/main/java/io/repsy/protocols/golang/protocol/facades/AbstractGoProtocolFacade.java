@@ -35,6 +35,7 @@ import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import io.repsy.protocols.shared.utils.RequestBodies;
 import io.repsy.protocols.shared.utils.SpooledUpload;
 import io.repsy.protocols.shared.utils.StoredUpload;
+import io.repsy.protocols.shared.utils.VersionPolicyUtils;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -139,6 +140,10 @@ public abstract class AbstractGoProtocolFacade<I> implements GoProtocolFacade {
     final var decodedPath = GoVersionUtils.decodeModulePath(modulePath);
 
     rejectInvalidIdentifiers(decodedPath, version);
+    // Every module upload is a new version (Go never replaces one). Go writes a version with a "v",
+    // which the policy does not see: v1.2.3 is judged as 1.2.3 (RPS-2785).
+    VersionPolicyUtils.checkUploadVersion(
+        repoInfo, version.startsWith("v") ? version.substring(1) : version);
 
     // A client that declares an oversized body is refused before any of it is read.
     if (contentLength > this.maxModuleZipBytes) {

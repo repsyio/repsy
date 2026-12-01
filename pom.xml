@@ -118,6 +118,12 @@
         <artifactId>semver4j</artifactId>
         <version>6.1.0</version>
       </dependency>
+      <!-- RPS-2785: the version policy runs user-written patterns; RE2/J matches in linear time (no ReDoS). -->
+      <dependency>
+        <groupId>com.google.re2j</groupId>
+        <artifactId>re2j</artifactId>
+        <version>1.8</version>
+      </dependency>
       <dependency>
         <groupId>org.springdoc</groupId>
         <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>

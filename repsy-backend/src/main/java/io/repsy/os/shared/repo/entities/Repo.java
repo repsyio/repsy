@@ -17,6 +17,7 @@ package io.repsy.os.shared.repo.entities;
 
 import io.repsy.core.uuidv7.UuidV7;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
+import io.repsy.protocols.shared.repo.dtos.VersionPolicy;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -84,6 +85,21 @@ public class Repo {
   /** Docker only: a manifest is served by digest, never by tag (RPS-2784). */
   @Column(name = "digest_only_pull", nullable = false)
   private boolean digestOnlyPull;
+
+  /** Which version names an upload may use (RPS-2785). */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "version_policy", nullable = false)
+  private VersionPolicy versionPolicy = VersionPolicy.NONE;
+
+  /** The CalVer format or regular expression of the version policy, null for NONE and SEMVER. */
+  @Column(name = "version_pattern")
+  private @Nullable String versionPattern;
+
+  /**
+   * Docker only: the tags the version policy never checks, comma-separated (a tag has no comma).
+   */
+  @Column(name = "version_policy_exempt_tags", length = 2048)
+  private @Nullable String versionPolicyExemptTags;
 
   @Column(name = "disk_usage", nullable = false)
   private long diskUsage;

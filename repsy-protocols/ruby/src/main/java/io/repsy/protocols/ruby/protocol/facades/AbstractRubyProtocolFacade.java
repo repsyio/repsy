@@ -34,6 +34,7 @@ import io.repsy.protocols.shared.storage.RepoRef;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import io.repsy.protocols.shared.utils.SpooledUpload;
 import io.repsy.protocols.shared.utils.StoredUpload;
+import io.repsy.protocols.shared.utils.VersionPolicyUtils;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
@@ -170,6 +171,12 @@ public abstract class AbstractRubyProtocolFacade<I> implements RubyProtocolFacad
       final SpooledUpload gem,
       final boolean replacesExisting)
       throws IOException {
+
+    // A new version must follow the repo's version policy (RPS-2785). Thrown inside the row's
+    // transaction and before the file is written, so the row is rolled back alone.
+    if (!replacesExisting) {
+      VersionPolicyUtils.checkUploadVersion(repoInfo, metadata.getVersion());
+    }
 
     this.refreshVersionsChecksum(repoInfo, metadata.getName());
 

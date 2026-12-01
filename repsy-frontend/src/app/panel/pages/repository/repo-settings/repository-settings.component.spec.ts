@@ -64,6 +64,9 @@ describe('RepositorySettingsComponent', () => {
       allowOverride: true,
       securityScanEnabled: true,
       digestOnlyPull: false,
+      versionPolicy: 'NONE',
+      versionPattern: null,
+      versionPolicyExemptTags: [],
     });
     expect(component.mavenSettingsForm.getRawValue()).toEqual({
       privateRepository: false,
@@ -73,6 +76,9 @@ describe('RepositorySettingsComponent', () => {
       securityScanEnabled: true,
       pgpVerifyAllSignaturesEnabled: false,
       pgpKeyServerLookupEnabled: true,
+      versionPolicy: 'NONE',
+      versionPattern: null,
+      versionPolicyExemptTags: [],
     });
   });
 
@@ -120,6 +126,9 @@ describe('RepositorySettingsComponent', () => {
         allowOverride: false,
         securityScanEnabled: false,
         digestOnlyPull: false,
+        versionPolicy: 'NONE',
+        versionPattern: null,
+        versionPolicyExemptTags: [],
       });
       expect(component.mavenSettingsForm.get('privateRepository').value).toBeFalse();
       expect(component.mavenRepositorySettings).toBeUndefined();
@@ -149,6 +158,9 @@ describe('RepositorySettingsComponent', () => {
         allowOverride: true,
         securityScanEnabled: false,
         digestOnlyPull: false,
+        versionPolicy: 'NONE',
+        versionPattern: null,
+        versionPolicyExemptTags: [],
       });
       expect(component.generalSettingsForm.valid).toBeTrue();
     });
@@ -175,6 +187,9 @@ describe('RepositorySettingsComponent', () => {
       securityScanEnabled: false,
       pgpVerifyAllSignaturesEnabled: true,
       pgpKeyServerLookupEnabled: false,
+      versionPolicy: 'NONE',
+      versionPattern: null,
+      versionPolicyExemptTags: [],
     });
     expect(component.repositorySettings).toBeUndefined();
     expect(component.generalSettingsForm.get('privateRepository').value).toBeFalse();
@@ -197,6 +212,9 @@ describe('RepositorySettingsComponent', () => {
       // NuGet's settings carry no PGP fields, so its form keeps their defaults.
       pgpVerifyAllSignaturesEnabled: false,
       pgpKeyServerLookupEnabled: true,
+      versionPolicy: 'NONE',
+      versionPattern: null,
+      versionPolicyExemptTags: [],
     });
     expect(component.generalSettingsForm.get('privateRepository').value).toBeFalse();
     expect(component.mavenRepositorySettings).toBeUndefined();

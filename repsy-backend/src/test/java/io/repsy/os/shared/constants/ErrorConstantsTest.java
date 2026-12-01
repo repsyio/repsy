@@ -55,6 +55,8 @@ class ErrorConstantsTest {
           "repoNameReserved",
           "sessionExpired",
           "userNotFound",
+          "versionPolicyExemptTagsInvalid",
+          "versionPolicyPatternInvalid",
           "usernameInUse");
 
   static List<String> values(final Class<?> holder) throws IllegalAccessException {

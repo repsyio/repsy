@@ -42,6 +42,7 @@ import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.repo.dtos.Permission;
 import io.repsy.protocols.shared.utils.BlobDigests;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
+import io.repsy.protocols.shared.utils.VersionPolicyUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
@@ -241,6 +242,9 @@ public abstract class AbstractHelmOciManifestPushProtocolMethodHandler<I>
     final var existingChart =
         this.facade.findChartByNameAndVersion(context, metadata.getName(), metadata.getVersion());
     if (existingChart.isEmpty()) {
+      // A new chart version must follow the repo's version policy (RPS-2785). Judged on the
+      // chart's own version: the by-digest request of a two-step push stores it first.
+      VersionPolicyUtils.checkUploadVersion(repoInfo, metadata.getVersion());
       return;
     }
     if (existingChart.get().digest().equals(layerDigest)) {

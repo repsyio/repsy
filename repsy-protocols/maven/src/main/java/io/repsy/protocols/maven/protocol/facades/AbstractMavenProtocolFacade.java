@@ -44,6 +44,7 @@ import io.repsy.protocols.shared.utils.EntryTooLargeException;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import io.repsy.protocols.shared.utils.RequestBodies;
 import io.repsy.protocols.shared.utils.SpooledUpload;
+import io.repsy.protocols.shared.utils.VersionPolicyUtils;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -301,6 +302,7 @@ public abstract class AbstractMavenProtocolFacade<I> implements MavenProtocolFac
     }
 
     this.artifactService.checkDeploymentRules(repoInfo, versionType, storagePath);
+    this.checkVersionPolicy(repoInfo, storagePath, fileName);
 
     if (isSignatureToVerify(content, repoInfo, storagePath)) {
       // A signature is well below 1 KB, and it is read once here to be verified and then stored.
@@ -697,6 +699,50 @@ public abstract class AbstractMavenProtocolFacade<I> implements MavenProtocolFac
     return content == null
         && SignatureFileUtils.isSignatureToVerify(
             storagePath, repoInfo.isPgpVerifyAllSignaturesEnabled());
+  }
+
+  /**
+   * Refuses an artifact file of a new version whose version the repo's version policy does not
+   * accept (RPS-2785). Metadata, checksums and signatures are not versions, and a file of a version
+   * the artifact already has (another file, a redeploy, a new timestamped build of a SNAPSHOT) is a
+   * change to an existing version. A SNAPSHOT is judged by its declared version, {@code
+   * 1.0-SNAPSHOT}.
+   */
+  private void checkVersionPolicy(
+      final BaseRepoInfo<I> repoInfo, final StoragePath storagePath, final String fileName) {
+
+    if (!VersionPolicyUtils.isEnforced(repoInfo)) {
+      return;
+    }
+
+    final var gav = versionedArtifactGav(storagePath, fileName);
+
+    if (gav != null && !this.isRegisteredVersion(repoInfo, gav)) {
+      VersionPolicyUtils.checkUploadVersion(repoInfo, resolveLogicalVersion(gav));
+    }
+  }
+
+  /** The coordinates of an artifact file, or null for metadata, a checksum or a signature. */
+  private static @Nullable Gav versionedArtifactGav(
+      final StoragePath storagePath, final String fileName) {
+
+    if (!MavenGavUtils.isFileSuitableForGavExtraction(fileName)) {
+      return null;
+    }
+
+    final var gav = MavenGavUtils.getGavByFile(storagePath);
+
+    return gav == null || gav.isHash() || gav.isSignature() ? null : gav;
+  }
+
+  private boolean isRegisteredVersion(final BaseRepoInfo<I> repoInfo, final Gav gav) {
+
+    final var version = resolveLogicalVersion(gav);
+
+    return this.artifactService
+        .getRegisteredVersions(repoInfo, gav.getGroupId(), gav.getArtifactId())
+        .stream()
+        .anyMatch(registered -> version.equals(registered.versionName()));
   }
 
   private static String resolveLogicalVersion(final Gav gav) {

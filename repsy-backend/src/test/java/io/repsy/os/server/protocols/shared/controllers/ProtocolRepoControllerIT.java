@@ -102,7 +102,7 @@ class ProtocolRepoControllerIT extends AbstractIT {
   private static final String REPO_SCOPE_NOT_MATCHED_TEXT = "Repository scope does not match.";
 
   private static final String[] SETTINGS_KEYS = {
-    "privateRepo", "releases", "snapshots", "allowOverride", "securityScanEnabled"
+    "privateRepo", "releases", "snapshots", "allowOverride", "securityScanEnabled", "versionPolicy"
   };
 
   /** What GET returns for a Maven repo: the settings plus the two PGP ones (RPS-1188, RPS-1204). */
@@ -113,7 +113,8 @@ class ProtocolRepoControllerIT extends AbstractIT {
     "allowOverride",
     "securityScanEnabled",
     "pgpVerifyAllSignaturesEnabled",
-    "pgpKeyServerLookupEnabled"
+    "pgpKeyServerLookupEnabled",
+    "versionPolicy"
   };
 
   private static final String[] STORAGE_ITEM_KEYS = {
@@ -1142,12 +1143,17 @@ class ProtocolRepoControllerIT extends AbstractIT {
      * repo type whose publish path does not consult them (RPS-1210).
      */
     private static final String[] SETTINGS_KEYS_WITHOUT_RELEASES_SNAPSHOTS = {
-      "privateRepo", "allowOverride", "securityScanEnabled"
+      "privateRepo", "allowOverride", "securityScanEnabled", "versionPolicy"
     };
 
     /** What GET returns for a Docker repo: the settings above plus digestOnlyPull (RPS-2784). */
     private static final String[] DOCKER_SETTINGS_KEYS = {
-      "privateRepo", "allowOverride", "securityScanEnabled", "digestOnlyPull"
+      "privateRepo",
+      "allowOverride",
+      "securityScanEnabled",
+      "digestOnlyPull",
+      "versionPolicy",
+      "versionPolicyExemptTags"
     };
 
     /**
@@ -1155,7 +1161,7 @@ class ProtocolRepoControllerIT extends AbstractIT {
      * allowOverride}, because those formats never replace a published version (RPS-1435).
      */
     private static final String[] SETTINGS_KEYS_WITHOUT_ALLOW_OVERRIDE = {
-      "privateRepo", "securityScanEnabled"
+      "privateRepo", "securityScanEnabled", "versionPolicy"
     };
 
     private Map<String, Object> settingsOf(final Repo repo) throws Exception {
