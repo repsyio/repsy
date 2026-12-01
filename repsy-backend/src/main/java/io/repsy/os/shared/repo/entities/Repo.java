@@ -98,7 +98,7 @@ public class Repo {
   /**
    * Docker only: the tags the version policy never checks, comma-separated (a tag has no comma).
    */
-  @Column(name = "version_policy_exempt_tags")
+  @Column(name = "version_policy_exempt_tags", length = 2048)
   private @Nullable String versionPolicyExemptTags;
 
   @Column(name = "disk_usage", nullable = false)
