@@ -63,6 +63,21 @@ describe('DockerConfigComponent', () => {
     });
   });
 
+  it('pulls by digest, and says so, in a repository that serves digests only (RPS-2784)', () => {
+    environment.repoBaseUrl = 'http://localhost:15090';
+    const component = new DockerConfigComponent();
+    component.repoName = 'my-repo';
+    component.imageName = 'app';
+    component.tagName = 'v1';
+    component.digestOnlyPull = true;
+    component.ngOnInit();
+
+    expect(component.markdown).toContain('docker pull localhost:15090/my-repo/app@sha256:<digest>');
+    expect(component.markdown).toContain('image: localhost:15090/my-repo/app@sha256:<digest>');
+    expect(component.markdown).toContain('serves images by digest only');
+    expect(component.markdown).not.toContain('app:v1');
+  });
+
   it('uses a password placeholder that never spells the deploy token marker', () => {
     environment.repoBaseUrl = 'http://localhost:15090';
 

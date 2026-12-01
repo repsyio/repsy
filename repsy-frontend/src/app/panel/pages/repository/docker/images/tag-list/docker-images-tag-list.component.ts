@@ -42,7 +42,7 @@ import { ByteFormatter } from '../../../../../shared/utils/byte-formatter';
 import { SecurityService } from '../../../../security/services/security.service';
 import { DeleteUntaggedManifestsComponent } from '../../../repo-settings/delete-untagged-manifests/delete-untagged-manifests.component';
 import { DockerConfigComponent } from '../../config/docker-config.component';
-import { getRepoDomain } from '../../docker-repo-util';
+import { dockerImageReference } from '../../docker-repo-util';
 import { TagListItem } from '../../dtos/tag-list-item';
 import { DockerService } from '../../services/docker.service';
 
@@ -112,7 +112,9 @@ export class DockerImagesTagListComponent implements OnDestroy {
       if (repo) {
         this.activeRepo = { ...repo };
         this.imageName = this.route.snapshot.paramMap.get('imageName');
-        this.installText = `docker pull ${getRepoDomain()}/${this.activeRepo.repoName}/${this.imageName}`;
+        this.installText = `docker pull ${dockerImageReference(this.activeRepo.repoName, this.imageName, {
+          digestOnlyPull: this.activeRepo.digestOnlyPull,
+        })}`;
         this.fetchTags();
         this.fetchSecuritySummary();
       }

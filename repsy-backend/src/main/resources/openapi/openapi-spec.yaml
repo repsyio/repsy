@@ -7012,6 +7012,12 @@ components:
           type: boolean
         private:
           type: boolean
+        digestOnlyPull:
+          type: boolean
+          description: >-
+            Whether the repository serves Docker manifests by digest only (RPS-2784), so the web UI
+            offers `docker pull image@sha256:...` instead of a tag. False for a repository that is
+            not a Docker one.
       required:
         - canRead
         - canWrite

@@ -32,7 +32,7 @@ import { ScrollRegionDirective } from '../../../../../shared/directives/scroll-r
 import { BreadcrumbSecurityLinkService } from '../../../../../shared/services/breadcrumb-security-link.service';
 import { versionLoadError } from '../../../../../shared/utils/version-load-error.utils';
 import { RepoLookupService } from '../../../repo-entry/repo-lookup.service';
-import { getRepoDomain } from '../../docker-repo-util';
+import { dockerImageReference } from '../../docker-repo-util';
 import { DockerService } from '../../services/docker.service';
 
 type Classifiers = Record<string, [string]>;
@@ -119,7 +119,11 @@ export class DockerImagesTagDetailComponent implements OnDestroy {
       )
       .subscribe({
         next: (tagInfo: TagDetail) => {
-          this.installText = `docker pull ${getRepoDomain()}/${this.activeRepo.repoName}/${tagInfo.imageName}:${tagInfo.name}`;
+          this.installText = `docker pull ${dockerImageReference(this.activeRepo.repoName, tagInfo.imageName, {
+            tag: tagInfo.name,
+            digest: tagInfo.digest,
+            digestOnlyPull: this.activeRepo.digestOnlyPull,
+          })}`;
           this.tagInfo = tagInfo;
           this.loadManifestText(tagInfo.digest);
           this.loadConfigText(tagInfo.configDigest);
