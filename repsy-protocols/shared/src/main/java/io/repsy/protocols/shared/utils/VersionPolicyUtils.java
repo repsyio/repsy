@@ -21,6 +21,7 @@ import io.repsy.core.error_handling.exceptions.AccessNotAllowedException;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.repo.dtos.VersionPolicy;
+import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
 import lombok.experimental.UtilityClass;
@@ -41,6 +42,15 @@ public final class VersionPolicyUtils {
 
   /** The longest pattern or CalVer format a repo may store ({@code version_pattern}). */
   public static final int MAX_PATTERN_LENGTH = 255;
+
+  /**
+   * What the repetition counts of a regular expression may multiply to: RE2/J's own limit of a
+   * single count.
+   */
+  public static final int MAX_REPETITION_PRODUCT = 1000;
+
+  /** {@code {n}}, {@code {n,}} or {@code {n,m}}: group 1 is n, group 2 is m when there is one. */
+  private static final Pattern REPETITION = Pattern.compile("\\{([0-9]+)(?:,([0-9]*))?\\}");
 
   /** A number without leading zeros: the pattern of the MAJOR, MINOR and MICRO tokens. */
   private static final String NUMBER = "(?:0|[1-9][0-9]*)";
@@ -137,7 +147,8 @@ public final class VersionPolicyUtils {
 
   /**
    * Whether a policy and its pattern can be stored: {@code CALVER} and {@code REGEX} need a valid
-   * pattern of at most {@link #MAX_PATTERN_LENGTH} characters, the other policies none.
+   * pattern of at most {@link #MAX_PATTERN_LENGTH} characters, the other policies none. The
+   * repetition counts of a {@code REGEX} may multiply to {@link #MAX_REPETITION_PRODUCT} at most.
    *
    * @param policy The policy to store
    * @param pattern Its pattern, possibly absent
@@ -176,7 +187,7 @@ public final class VersionPolicyUtils {
   private static Optional<Pattern> compile(
       final VersionPolicy policy, final @Nullable String pattern) {
 
-    if (pattern == null || pattern.isBlank() || pattern.length() > MAX_PATTERN_LENGTH) {
+    if (pattern == null || !isSafeToCompile(policy, pattern)) {
       return Optional.empty();
     }
 
@@ -186,6 +197,36 @@ public final class VersionPolicyUtils {
     } catch (final PatternSyntaxException | IllegalArgumentException _) {
       return Optional.empty();
     }
+  }
+
+  /** A CalVer format becomes a regex of our own making, in which no count repeats another. */
+  private static boolean isSafeToCompile(final VersionPolicy policy, final String pattern) {
+
+    return !pattern.isBlank()
+        && pattern.length() <= MAX_PATTERN_LENGTH
+        && (policy != VersionPolicy.REGEX || isWithinRepetitionLimit(pattern));
+  }
+
+  /**
+   * Whether RE2/J can compile the regex in bounded memory. It copies what a counted repetition
+   * repeats, so nested counts multiply and a short pattern could exhaust the heap. All counts of
+   * the text are multiplied, nested or not: telling nesting apart needs a parser, and one that
+   * disagreed with RE2/J's would be a way around the limit. An escaped brace is counted too, which
+   * only errs on the strict side.
+   */
+  private static boolean isWithinRepetitionLimit(final String regex) {
+
+    final var repetitions = REPETITION.matcher(regex);
+    var product = BigInteger.ONE;
+
+    while (repetitions.find()) {
+      final var upper = repetitions.group(2);
+      final var count = upper == null || upper.isEmpty() ? repetitions.group(1) : upper;
+
+      product = product.multiply(new BigInteger(count).max(BigInteger.ONE));
+    }
+
+    return product.compareTo(BigInteger.valueOf(MAX_REPETITION_PRODUCT)) <= 0;
   }
 
   /**

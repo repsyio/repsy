@@ -6841,8 +6841,10 @@ components:
           description: >-
             The calver.org format (CALVER, such as YYYY.0M.MICRO) or the regular expression (REGEX,
             RE2 syntax, matched against the whole version) of the version policy. Required for CALVER
-            and REGEX, refused for NONE and SEMVER (400 versionPolicyPatternInvalid). Changing the
-            policy without sending a pattern clears the stored one.
+            and REGEX, refused for NONE and SEMVER (400 versionPolicyPatternInvalid). The repetition
+            counts of a regular expression, such as the 4 and the 2 of [0-9]{4}-[0-9]{2}, may
+            multiply to 1000 at most. Changing the policy without sending a pattern clears the stored
+            one.
         versionPolicyExemptTags:
           type: string
           maxLength: 2048
