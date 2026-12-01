@@ -27,7 +27,7 @@ import lombok.experimental.UtilityClass;
  * nor an upstream lookup gets around it.
  */
 @UtilityClass
-public final class DockerPullGuards {
+public final class DockerPullPolicyUtils {
 
   /**
    * Refuses a pull by tag when the repo serves manifests by digest only. A reference with a {@code

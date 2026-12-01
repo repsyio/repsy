@@ -41,6 +41,7 @@ class ErrorConstantsTest {
           "cannotDemoteLastAdminUser",
           "connectorRedirectUriNotRegistered",
           "connectorTokenLimitReached",
+          "digestOnlyPullUnsupported",
           "downloadTokenExpired",
           "invalidAuthType",
           "invalidConnectorCode",
