@@ -633,6 +633,101 @@ class RepoTxServiceTest {
     }
   }
 
+  /** RPS-2784: the digest-only pull setting applies to Docker only. */
+  @Nested
+  @DisplayName("Docker digest-only pull setting")
+  class DigestOnlyPull {
+
+    private Repo storedRepoOfType(final RepoType type) {
+      final var repo = new Repo();
+      repo.setId(UUID.randomUUID());
+      repo.setType(type);
+      when(RepoTxServiceTest.this.repoRepository.findById(repo.getId()))
+          .thenReturn(Optional.of(repo));
+      return repo;
+    }
+
+    private void stubInfo(final Repo repo) {
+      when(RepoTxServiceTest.this.repoConverter.toRepoInfo(repo))
+          .thenReturn(
+              RepoInfo.builder()
+                  .id(repo.getId())
+                  .name("repo")
+                  .type(repo.getType())
+                  .digestOnlyPull(repo.isDigestOnlyPull())
+                  .build());
+    }
+
+    @Test
+    @DisplayName("a new repo serves manifests by tag too")
+    void newRepoAllowsPullByTag() {
+      assertThat(new Repo().isDigestOnlyPull()).isFalse();
+    }
+
+    @Test
+    @DisplayName("a Docker repo switches it on and saves it")
+    void dockerRepoSwitchesItOn() {
+      final var repo = this.storedRepoOfType(RepoType.DOCKER);
+
+      RepoTxServiceTest.this.service.updateSettings(
+          repo.getId(), RepoSettingsForm.builder().digestOnlyPull(true).build());
+
+      assertThat(repo.isDigestOnlyPull()).isTrue();
+      verify(RepoTxServiceTest.this.repoRepository).save(repo);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(
+        value = RepoType.class,
+        names = {"MAVEN", "NPM", "PYPI", "CARGO", "GOLANG", "HELM", "RUBY", "NUGET"})
+    @DisplayName("is rejected for a repo that is not a Docker one")
+    void isRejectedForANonDockerRepo(final RepoType type) {
+      final var repo = this.storedRepoOfType(type);
+      final var repoId = repo.getId();
+      final var settings = RepoSettingsForm.builder().digestOnlyPull(true).build();
+
+      assertThatThrownBy(() -> RepoTxServiceTest.this.service.updateSettings(repoId, settings))
+          .isInstanceOf(BadRequestException.class)
+          .hasMessage("digestOnlyPullUnsupported");
+
+      assertThat(repo.isDigestOnlyPull()).isFalse();
+      verify(RepoTxServiceTest.this.repoRepository, never()).save(any(Repo.class));
+    }
+
+    @Test
+    @DisplayName("a form without it leaves it as it is")
+    void absentFieldKeepsTheValue() {
+      final var repo = this.storedRepoOfType(RepoType.DOCKER);
+      repo.setDigestOnlyPull(true);
+
+      RepoTxServiceTest.this.service.updateSettings(
+          repo.getId(), RepoSettingsForm.builder().privateRepo(true).build());
+
+      assertThat(repo.isDigestOnlyPull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("is read back for a Docker repo")
+    void isReadBackForADockerRepo() {
+      final var repo = this.storedRepoOfType(RepoType.DOCKER);
+      repo.setDigestOnlyPull(true);
+      this.stubInfo(repo);
+
+      assertThat(RepoTxServiceTest.this.service.getRepoSettings(repo.getId()).getDigestOnlyPull())
+          .isTrue();
+    }
+
+    @Test
+    @DisplayName("is omitted for a repo that is not a Docker one")
+    void isOmittedForANonDockerRepo() {
+      final var repo = this.storedRepoOfType(RepoType.NPM);
+      this.stubInfo(repo);
+
+      assertThat(RepoTxServiceTest.this.service.getRepoSettings(repo.getId()).getDigestOnlyPull())
+          .isNull();
+    }
+  }
+
   @Nested
   @DisplayName("repo lookups for the protocol services (RPS-2055)")
   class Lookups {

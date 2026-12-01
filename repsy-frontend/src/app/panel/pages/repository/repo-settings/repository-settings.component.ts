@@ -31,6 +31,7 @@ import { DeleteOrphanLayersComponent } from './delete-orphan-layers/delete-orpha
 import { DeleteRepoComponent } from './delete-repo/delete-repo.component';
 import { DeleteUntaggedManifestsComponent } from './delete-untagged-manifests/delete-untagged-manifests.component';
 import { DeployTokenComponent } from './deploy-token/deploy-token.component';
+import { DigestOnlyPullComponent } from './digest-only-pull/digest-only-pull.component';
 import { MavenVersionAllowanceComponent } from './maven-version-allowance/maven-version-allowance.component';
 import { PackageOverrideComponent } from './package-override/package-override.component';
 import { RepoInfoComponent } from './repo-info/repo-info.component';
@@ -57,6 +58,7 @@ import { VulnerabilityScanningComponent } from './vulnerability-scanning/vulnera
     MavenVersionAllowanceComponent,
     RepoStorageComponent,
     PackageOverrideComponent,
+    DigestOnlyPullComponent,
     VulnerabilityScanningComponent,
     SignatureComponent,
     DeployTokenComponent,
@@ -85,6 +87,7 @@ export class RepositorySettingsComponent implements OnInit, OnDestroy {
       privateRepository: new FormControl(false, [Validators.required]),
       allowOverride: new FormControl(true, [Validators.required]),
       securityScanEnabled: new FormControl(true, [Validators.required]),
+      digestOnlyPull: new FormControl(false),
     });
 
     this.mavenSettingsForm = new FormGroup({

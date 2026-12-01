@@ -57,6 +57,7 @@ dockerImageNameInvalid
 dockerMediaTypeTooLong
 dockerPathInvalid
 dockerPlatformTooLong
+dockerPullByTagDisabled
 dockerReferenceInvalid
 errorOccurred
 fileAlreadyExists

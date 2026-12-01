@@ -25,6 +25,7 @@ import io.repsy.protocols.docker.shared.tag.dtos.BaseManifestDetail;
 import io.repsy.protocols.docker.shared.tag.dtos.BaseTagDetail;
 import io.repsy.protocols.docker.shared.tag.dtos.ManifestDetails;
 import io.repsy.protocols.docker.shared.tag.services.ManifestService;
+import io.repsy.protocols.docker.shared.utils.DockerPullPolicyUtils;
 import io.repsy.protocols.oci.utils.OciDigestUtils;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
@@ -52,6 +53,8 @@ final class DockerManifestReader<R, P> {
       throws IOException {
 
     final var repoInfo = ProtocolContextUtils.<R>getRepoInfo(context);
+
+    DockerPullPolicyUtils.rejectPullByTag(repoInfo, manifestReference);
 
     final var imageInfo =
         this.imageService.getImageInfoByRepoIdAndName(repoInfo.getId(), imageName);

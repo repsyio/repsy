@@ -873,6 +873,13 @@ instance per team.
   repository allows overriding) moves the pointer; the manifest it pointed at before stays stored
   and pullable by its digest. Pushing the manifest a tag already points at changes nothing.
   Deleting a tag in the web UI removes the pointer only, in the same way.
+- **"Pull by Digest Only"** (repository settings, Docker repositories; API: `digestOnlyPull` in
+  `PUT /api/repos/{repoName}/settings`, off by default, RPS-2784) protects clients against a tag
+  that is moved, for example a supply chain attack that pushes a new image under a known tag. When
+  it is on, a `GET` or `HEAD` of a manifest by tag is refused with `403 DENIED`
+  (`dockerPullByTagDisabled`), and an image is pulled only as `docker pull repo/image@sha256:...`.
+  Pulls by digest, blobs, the tag list and pushes (by tag too) are unaffected, so the tag list and
+  the web UI still show which digest to pin. Use it together with denying overrides.
 - **An image lives as long as it stores a manifest.** Deleting the last tag of an image does not
   delete the image: its manifests stay pullable by digest, so the web UI keeps listing it as "No
   tags", with how many untagged manifests it still stores and their size, and its page offers

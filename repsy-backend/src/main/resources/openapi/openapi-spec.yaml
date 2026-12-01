@@ -6167,6 +6167,7 @@ components:
             - deprecationMessageTooLong
             - digestMismatch
             - digestMissing
+            - digestOnlyPullUnsupported
             - distTagNameTooLong
             - dockerDigestAlgorithmUnsupported
             - dockerDigestInvalid
@@ -6174,6 +6175,7 @@ components:
             - dockerMediaTypeTooLong
             - dockerPathInvalid
             - dockerPlatformTooLong
+            - dockerPullByTagDisabled
             - dockerReferenceInvalid
             - downloadTokenExpired
             - errorOccurred
@@ -6807,6 +6809,14 @@ components:
             false, a signature made with a key that is not registered on the repository is refused
             with 404 artifactSigningKeyNotRegistered, without asking any public key server (for
             installs that cannot reach the internet). Defaults to true.
+        digestOnlyPull:
+          type: boolean
+          description: >-
+            Docker only; rejected with 400 digestOnlyPullUnsupported for any other repo type. When
+            true, a manifest is pulled by digest only (image@sha256:...): a pull or a HEAD of a
+            manifest by tag is refused with 403 dockerPullByTagDisabled, so a tag that is moved
+            never changes what a client downloads. Blobs, the tag list and pushes are unaffected.
+            Defaults to false.
     RepoUpdateForm:
       type: object
       description: >-
@@ -6923,6 +6933,11 @@ components:
           description: >-
             Maven only; omitted for any other repo type. Whether public key servers are asked for a
             signer's key that is not registered on the repository.
+        digestOnlyPull:
+          type: boolean
+          description: >-
+            Docker only; omitted for any other repo type. Whether a manifest can be pulled by digest
+            only, never by tag.
       required:
         - privateRepo
         - securityScanEnabled
