@@ -590,6 +590,11 @@ normal) gives one `::warning::` annotation. An API error is also only a warning;
   `GITHUB_REPOSITORY=repsyio/repsy .github/scripts/nightly-state.sh sonarcloud.yml e2e-nightly.yml`.
 
 
+A release tag also tells `repsyio/repsy-mono` (job `notify-mono`, `repository_dispatch` `os-released` with the tag, sent
+with the `repsy-release-bot` App token once both images are pushed). Its `deploy-repsy-os-s3.yml` builds the `repsy-s3`
+image for the hosted instance and opens a pull request in `repsyio/repsy-hetzner-apps`; merging that deploys
+packages.repsy.io (RPS-2580). If the dispatch was lost, run **Deploy | Repsy OS S3** in repsy-mono by hand with the tag.
+
 ## Keeping the pnpm pin up to date
 
 The pnpm version is a literal in `.github/actions/setup-pnpm/action.yml`, the `Dockerfile` and every

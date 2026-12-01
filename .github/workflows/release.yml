@@ -186,6 +186,35 @@ jobs:
           git commit -m "New Release '${{ env.DOCKER_IMAGE_TAG }}'"
           git push origin main
 
+  # RPS-2580: packages.repsy.io runs the repsy-s3 image that repsyio/repsy-mono derives from a release
+  # (deploy-repsy-os-s3.yml there, which then proposes the deployment). It starts from the application
+  # image of this tag, and the deployment takes the scanner image of the same tag, so repsy-mono is told
+  # only once both exist. It does not hold the chart release.
+  notify-mono:
+    if: github.ref_type == 'tag'
+    needs: [build-and-push, build-and-push-scanner]
+    runs-on: repsy-sm
+    timeout-minutes: 10
+    steps:
+      - name: Create the GitHub App token for repsy-mono
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.REPSY_BOT_APP_ID }}
+          private-key: ${{ secrets.REPSY_BOT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: repsy-mono
+
+      - name: Send os-released
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY_OWNER}/repsy-mono/dispatches" \
+            -f event_type=os-released \
+            -f "client_payload[tag]=${GITHUB_REF_NAME}"
+          echo "Sent os-released ${GITHUB_REF_NAME} to ${GITHUB_REPOSITORY_OWNER}/repsy-mono" >> "$GITHUB_STEP_SUMMARY"
+
   # RPS-1399: a release tag of this repository publishes the Helm chart (repsyio/repsy-os-helm,
   # RELEASING.md). The chart's release workflow installs the chart on kind with the application
   # image and the scanner image of the same version, so the tag is pushed only once both images
