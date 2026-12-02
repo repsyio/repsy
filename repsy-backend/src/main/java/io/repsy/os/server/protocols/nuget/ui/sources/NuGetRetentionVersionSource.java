@@ -19,7 +19,7 @@ import io.repsy.libs.storage.core.dtos.BaseUsages;
 import io.repsy.os.server.protocols.nuget.shared.packages.repositories.NuGetPackageVersionRepository;
 import io.repsy.os.server.protocols.nuget.ui.facades.NuGetApiFacade;
 import io.repsy.os.server.protocols.shared.retention.dtos.RetentionVersion;
-import io.repsy.os.server.protocols.shared.sources.RetentionVersionSource;
+import io.repsy.os.server.protocols.shared.retention.sources.RetentionVersionSource;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import java.util.List;

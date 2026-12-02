@@ -19,8 +19,8 @@ import io.repsy.libs.storage.core.dtos.BaseUsages;
 import io.repsy.os.server.protocols.ruby.shared.ruby_gem.repositories.RubyGemVersionRepository;
 import io.repsy.os.server.protocols.ruby.ui.facades.RubyApiFacade;
 import io.repsy.os.server.protocols.shared.retention.dtos.RetentionVersion;
+import io.repsy.os.server.protocols.shared.retention.sources.RetentionVersionSource;
 import io.repsy.os.server.protocols.shared.retention.utils.RetentionRuleUtils;
-import io.repsy.os.server.protocols.shared.sources.RetentionVersionSource;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import java.util.List;
@@ -58,8 +58,11 @@ public class RubyRetentionVersionSource implements RetentionVersionSource {
     return this.versionRepository.findAllCompactByRepoId(repoInfo.getStorageKey()).stream()
         .map(
             v ->
-                RetentionVersion.of(
+                new RetentionVersion(
                     v.getGemName(),
+                    // Each platform keeps its own newest builds: a java build of the newest
+                    // version must not lose its place to the ruby build of the same version.
+                    v.getGemName() + "@" + v.getPlatform(),
                     encode(v.getVersion(), v.getPlatform()),
                     v.getCreatedAt(),
                     RetentionRuleUtils.isRubyGemsPrerelease(v.getVersion()),

@@ -106,8 +106,10 @@ class RubyRetentionIT extends AbstractRetentionSourceIT {
     this.publish(repo, "1.0.0", "java", 89);
     this.publish(repo, "1.1.0", 60);
     this.publish(repo, "1.2.0", 10);
+    this.publish(repo, "1.2.0", "java", 10);
     this.publish(repo, "1.3.0", 5);
     this.publish(repo, "2.0.0", 0);
+    this.publish(repo, "2.0.0", "java", 0);
     final var usageBefore = this.settledDiskUsage(repo);
     final var rules = rules(2, 30, null, false);
     this.enable(repo, rules);
@@ -116,8 +118,10 @@ class RubyRetentionIT extends AbstractRetentionSourceIT {
     this.run(repo);
 
     assertThat(previewed).containsExactly("1.0.0", "1.0.0-java", "1.1.0");
-    assertThat(this.storedVersions(repo)).containsExactlyInAnyOrder("1.2.0", "1.3.0", "2.0.0");
-    assertThat(this.indexVersions(repo)).containsExactlyInAnyOrder("1.2.0", "1.3.0", "2.0.0");
+    assertThat(this.storedVersions(repo))
+        .containsExactlyInAnyOrder("1.2.0", "1.2.0-java", "1.3.0", "2.0.0", "2.0.0-java");
+    assertThat(this.indexVersions(repo))
+        .containsExactlyInAnyOrder("1.2.0", "1.2.0-java", "1.3.0", "2.0.0", "2.0.0-java");
     final var run = this.lastRun(repo);
     assertThat(run)
         .containsEntry("status", "SUCCEEDED")
@@ -130,19 +134,20 @@ class RubyRetentionIT extends AbstractRetentionSourceIT {
   }
 
   @Test
-  @DisplayName("a platform build is deleted alone when the rules select only it")
-  void platformBuildIsDeletedAlone() throws Exception {
+  @DisplayName("each platform keeps its own newest builds, and a build is deleted alone")
+  void eachPlatformKeepsItsOwnNewestBuilds() throws Exception {
     final var repo = this.createRepo(RepoType.RUBY);
     this.publish(repo, "1.0.0", "java", 90);
     this.publish(repo, "1.0.0", 5);
     this.publish(repo, "1.1.0", 1);
-    final var rules = rules(2, 30, null, false);
+    this.publish(repo, "1.1.0", "java", 1);
+    final var rules = rules(1, 30, null, false);
     this.enable(repo, rules);
 
     this.run(repo);
 
-    assertThat(this.storedVersions(repo)).containsExactlyInAnyOrder("1.0.0", "1.1.0");
-    assertThat(this.indexVersions(repo)).containsExactlyInAnyOrder("1.0.0", "1.1.0");
+    assertThat(this.storedVersions(repo)).containsExactlyInAnyOrder("1.0.0", "1.1.0", "1.1.0-java");
+    assertThat(this.indexVersions(repo)).containsExactlyInAnyOrder("1.0.0", "1.1.0", "1.1.0-java");
     assertThat(this.lastRun(repo)).containsEntry("deletedVersions", 1);
   }
 
