@@ -116,6 +116,7 @@
     "repo-collection-controller": "repos",
     "repo-lookup-controller": "lookup",
     "repo-security-summary-controller": "security-scans",
+    "retention-policy-controller": "retention-policy",
     "ruby-gem-api-controller": "ruby-gems",
     "security-scan-controller": "security-scans",
     "server-info-controller": "server-info",
