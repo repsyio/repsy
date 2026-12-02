@@ -1,0 +1,238 @@
+<section data-testid="settings-retention-policy" id="retention-policy" class="scroll-mt-[100px]">
+  <div class="flex w-full items-center justify-between rounded-t-[12px] border border-[#404141] bg-[#101112] p-[24px]">
+    <h3 class="font-medium text-[#FDFDFD]">
+      <a [routerLink]="[]" fragment="retention-policy"> Retention Policy </a>
+    </h3>
+    <app-toggle
+      data-testid="retention-policy-toggle"
+      checkedLabel="Enabled"
+      uncheckedLabel="Disabled"
+      [checked]="enabled"
+      [disabled]="loading || submitting"
+      (checkedChange)="onToggleChange($event)"
+    />
+  </div>
+
+  <div class="rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-[24px]">
+    <div class="mb-6 flex flex-col-reverse items-center justify-between gap-2 sm:flex-row">
+      <p class="text-[14px] text-[#9FA0A0]">
+        Automatically delete old package versions based on rules you define. The newest versions of every package are
+        always kept, and nothing is deleted while the policy is disabled.
+      </p>
+      @if (!editMode) {
+        <div class="flex flex-shrink-0 gap-2">
+          @if (enabled) {
+            <button
+              data-testid="retention-policy-run"
+              (click)="onRunNow()"
+              [disabled]="submitting"
+              class="repsy-btn-secondary"
+            >
+              Run now
+            </button>
+          }
+          <button data-testid="retention-policy-edit" (click)="toggleEditMode()" class="repsy-btn-secondary">
+            Edit
+          </button>
+        </div>
+      }
+    </div>
+
+    @if (formatHint) {
+      <p data-testid="retention-policy-format-hint" class="mb-4 text-[13px] text-[#9FA0A0]">{{ formatHint }}</p>
+    }
+
+    @if (!editMode && policy) {
+      <p data-testid="retention-policy-status" class="text-[14px] text-[#FDFDFD]">
+        {{
+          enabled
+            ? 'Retention runs ' +
+              cadenceLabel +
+              ': keeps the newest ' +
+              policy.keepLastN +
+              ' versions of every package' +
+              (policy.keepDays > 0 ? ' and anything younger than ' + policy.keepDays + ' days' : '')
+            : 'Retention does not run'
+        }}
+      </p>
+    }
+
+    @if (editMode) {
+      <form [formGroup]="form" class="flex flex-col gap-4" (ngSubmit)="save()">
+        <div class="flex flex-col gap-1">
+          <label for="retentionCadence" class="text-sm text-[#9FA0A0]">Run retention:</label>
+          <select id="retentionCadence" formControlName="cadence" class="input-text-secondary w-full pr-10">
+            @for (opt of cadenceOptions; track opt.value) {
+              <option [value]="opt.value">{{ opt.label }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <label for="retentionKeepLastN" class="text-sm text-[#9FA0A0]">Keep the most recent:</label>
+          <select id="retentionKeepLastN" formControlName="keepLastN" class="input-text-secondary w-full">
+            @for (opt of keepNOptions; track opt) {
+              <option [ngValue]="opt">{{ opt }} version{{ opt === 1 ? '' : 's' }}</option>
+            }
+          </select>
+          <p class="mt-1 text-xs text-[#9FA0A0]">How many versions to always keep for each package.</p>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <label for="retentionKeepDays" class="text-sm text-[#9FA0A0]">Delete versions older than:</label>
+          <select id="retentionKeepDays" formControlName="keepDays" class="input-text-secondary w-full">
+            @for (opt of olderThanOptions; track opt.value) {
+              <option [ngValue]="opt.value">{{ opt.label }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <label for="retentionPackageRegex" class="text-sm text-[#9FA0A0]">Apply to packages matching:</label>
+          <input
+            type="text"
+            id="retentionPackageRegex"
+            data-testid="retention-policy-package-regex"
+            formControlName="packageRegex"
+            class="input-text-secondary w-full"
+            placeholder="e.g., .*"
+          />
+          <p class="mt-1 text-xs text-[#9FA0A0]">
+            A regex matched against the whole package name. Use .* for every package.
+          </p>
+          @if (form.controls.packageRegex.hasError('required') && form.controls.packageRegex.touched) {
+            <p class="text-body2 text-error">• This field is required</p>
+          }
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <label for="retentionKeepVersionRegex" class="text-sm text-[#9FA0A0]">Never delete versions matching:</label>
+          <input
+            type="text"
+            id="retentionKeepVersionRegex"
+            data-testid="retention-policy-keep-regex"
+            formControlName="keepVersionRegex"
+            class="input-text-secondary w-full"
+            placeholder="e.g., .*-lts|1\.0\..*"
+          />
+          <p class="mt-1 text-xs text-[#9FA0A0]">
+            A regex matched against the whole version. Leave empty to protect no version by pattern.
+          </p>
+        </div>
+
+        <label class="flex cursor-pointer items-start gap-3 text-[14px] text-white">
+          <input
+            type="checkbox"
+            class="mt-1"
+            data-testid="retention-policy-prerelease-only"
+            formControlName="prereleaseOnly"
+          />
+          <span>
+            Delete prereleases only
+            <span class="block text-[13px] text-[#9FA0A0]">
+              Only versions such as 1.0.0-beta.1, 2.0rc1 or Maven SNAPSHOT builds are deleted.
+            </span>
+          </span>
+        </label>
+
+        @if (preview) {
+          <div data-testid="retention-policy-preview" class="rounded-[8px] border border-[#404141] p-4">
+            <p class="mb-2 text-[14px] text-[#FDFDFD]">
+              The next run would delete {{ preview.versionCount }} version{{
+                preview.versionCount === 1 ? '' : 's'
+              }}
+              ({{ formatBytes(preview.totalBytes) }}).
+            </p>
+            @if (preview.versions.length > 0) {
+              <ul class="max-h-[240px] overflow-y-auto text-[13px] text-[#9FA0A0]">
+                @for (v of preview.versions; track v.packageName + '@' + v.version) {
+                  <li data-testid="retention-policy-preview-item">
+                    {{ v.packageName }} {{ v.version }} · {{ v.createdAt | date: 'mediumDate' }}
+                    @if (v.size !== undefined && v.size !== null) {
+                      · {{ formatBytes(v.size) }}
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
+
+        <div class="mt-4 flex justify-end gap-2">
+          <button type="button" (click)="toggleEditMode()" class="repsy-btn-secondary w-full sm:w-auto">Cancel</button>
+          <button
+            type="button"
+            data-testid="retention-policy-preview-button"
+            (click)="onPreview()"
+            class="repsy-btn-secondary w-full sm:w-auto"
+            [disabled]="form.invalid || previewing"
+          >
+            Preview
+          </button>
+          <button
+            type="submit"
+            data-testid="retention-policy-save"
+            class="repsy-btn-confirm w-full sm:w-auto"
+            [disabled]="form.invalid || !form.dirty || submitting"
+          >
+            Save changes
+          </button>
+        </div>
+        <p class="text-right text-xs text-[#9FA0A0]">Saving moves the next run to the new cadence.</p>
+      </form>
+    }
+
+    <div class="mt-6">
+      <div class="mb-2 flex items-center justify-between">
+        <h4 class="text-[14px] text-[#FDFDFD]">Recent runs</h4>
+        <button
+          data-testid="retention-policy-refresh-runs"
+          (click)="onRefreshRuns()"
+          class="text-[13px] text-[#9FA0A0]"
+        >
+          Refresh
+        </button>
+      </div>
+      @if (runs.length === 0) {
+        <p data-testid="retention-policy-no-runs" class="text-[13px] text-[#9FA0A0]">The policy has not run yet.</p>
+      } @else {
+        <ul class="flex flex-col gap-2">
+          @for (run of runs; track run.id) {
+            <li data-testid="retention-policy-run-item" class="rounded-[8px] border border-[#404141] p-3 text-[13px]">
+              <button
+                type="button"
+                class="flex w-full justify-between text-left text-[#FDFDFD]"
+                (click)="onToggleRun(run)"
+              >
+                <span>
+                  {{ run.startedAt | date: 'medium' }} · {{ run.manual ? 'manual' : 'scheduled' }} ·
+                  <span [attr.data-testid]="'retention-policy-run-status'">{{ run.status }}</span>
+                </span>
+                <span class="text-[#9FA0A0]">
+                  {{ run.deletedVersions }} deleted · {{ formatBytes(run.freedBytes) }}
+                  @if (run.failedVersions > 0) {
+                    · {{ run.failedVersions }} failed
+                  }
+                </span>
+              </button>
+              @if (run.errorMessage) {
+                <p class="text-error mt-1">{{ run.errorMessage }}</p>
+              }
+              @if (openRunId === run.id) {
+                <ul class="mt-2 text-[#9FA0A0]">
+                  @for (v of runVersions; track v.packageName + '@' + v.version + v.deletedAt) {
+                    <li data-testid="retention-policy-run-version">
+                      {{ v.packageName }} {{ v.version }} · {{ formatBytes(v.freedBytes) }}
+                    </li>
+                  } @empty {
+                    <li>No version was deleted.</li>
+                  }
+                </ul>
+              }
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  </div>
+</section>

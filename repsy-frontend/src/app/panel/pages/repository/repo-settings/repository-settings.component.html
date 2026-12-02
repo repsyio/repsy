@@ -81,6 +81,9 @@
         <div><app-delete-untagged-manifests [activeRepository]="activeRepository" /></div>
         <div><app-delete-orphan-layers [activeRepository]="activeRepository" /></div>
       }
+      @if (repoType !== 'docker' && activeRepository) {
+        <div><app-retention-policy [activeRepository]="activeRepository" [repoType]="repoType" /></div>
+      }
       <div><app-delete-repo [repoType]="repoType" [activeRepository]="activeRepository" /></div>
     </div>
   } @else {

@@ -36,6 +36,7 @@ import { MavenVersionAllowanceComponent } from './maven-version-allowance/maven-
 import { PackageOverrideComponent } from './package-override/package-override.component';
 import { RepoInfoComponent } from './repo-info/repo-info.component';
 import { RepoStorageComponent } from './repo-storage/repo-storage.component';
+import { RetentionPolicyComponent } from './retention-policy/retention-policy.component';
 import { SignatureComponent } from './signature/signature.component';
 import { VersionPolicyComponent } from './version-policy/version-policy.component';
 import { VisibilityComponent } from './visibility/visibility.component';
@@ -54,6 +55,7 @@ import { VulnerabilityScanningComponent } from './vulnerability-scanning/vulnera
     NgOptimizedImage,
     DeleteRepoComponent,
     CleanupPolicyComponent,
+    RetentionPolicyComponent,
     DeleteUntaggedManifestsComponent,
     DeleteOrphanLayersComponent,
     MavenVersionAllowanceComponent,
