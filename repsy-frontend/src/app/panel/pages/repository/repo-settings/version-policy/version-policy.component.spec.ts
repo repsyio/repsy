@@ -18,6 +18,7 @@ import { FormControl, FormGroup } from '@angular/forms';
 import { of, throwError } from 'rxjs';
 
 import { ReposApi, VersionPolicy } from '../../../../../../generated/api';
+import { SelectorComponent } from '../../../../shared/components/selector/selector.component';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { RepoType } from '../../../../shared/dtos/repo/repo-type';
 import { lastSentForm } from '../testing/repo-settings-spec-helpers';
@@ -34,11 +35,17 @@ function parentForm(policy = 'NONE', pattern: string | null = null, exemptTags: 
   });
 }
 
-// RPS-2785: the section sends only the version policy fields and keeps the page form in step.
+// RPS-2785: labelled rows; the selector saves at once, a valid pattern when it is entered, tags as they change.
 describe('VersionPolicyComponent', () => {
   let component: VersionPolicyComponent;
   let repoApi: jasmine.SpyObj<ReposApi>;
   let toastService: jasmine.SpyObj<ToastService>;
+
+  function open(type: string, form: FormGroup): void {
+    component.repoType = type;
+    component.parentForm = form;
+    component.ngOnInit();
+  }
 
   beforeEach(() => {
     repoApi = jasmine.createSpyObj<ReposApi>('ReposApi', ['updateRepoSettings']);
@@ -47,76 +54,115 @@ describe('VersionPolicyComponent', () => {
 
     component = new VersionPolicyComponent(repoApi, toastService);
     component.repoName = REPO;
-    component.repoType = RepoType.MAVEN;
   });
 
-  it('starts from the policy, pattern and exempt tags of the parent form', () => {
-    component.repoType = RepoType.DOCKER;
-    component.parentForm = parentForm('REGEX', '[0-9]+', ['latest', 'stable']);
-    component.ngOnInit();
+  it('starts from the stored policy, pattern and exempt tags', () => {
+    open(RepoType.DOCKER, parentForm('CALVER', 'YYYY.0M.MICRO', ['latest', 'stable']));
 
-    expect(component.form.getRawValue()).toEqual({
-      policy: VersionPolicy.Regex,
-      pattern: '[0-9]+',
-      exemptTags: 'latest, stable',
-    });
-    expect(component.needsPattern).toBeTrue();
+    expect(component.selectedOption).toBe('CalVer');
+    expect(component.pattern).toBe('YYYY.0M.MICRO');
+    expect(component.check.error).toBeNull();
+    expect(component.check.example).toMatch(/^\d{4}\.\d{2}\.0$/);
+    expect(component.exemptTags).toEqual(['latest', 'stable']);
   });
 
-  it('saves SEMVER without a pattern and sends no exempt tags for a non-Docker repository', () => {
-    component.parentForm = parentForm();
-    component.ngOnInit();
-    component.form.controls.policy.setValue(VersionPolicy.Semver);
-    component.form.controls.pattern.setValue('left over');
+  it('saves SemVer as soon as it is chosen, without a pattern', () => {
+    open(RepoType.MAVEN, parentForm());
 
-    component.save();
+    component.selectPolicy('SemVer');
 
     expect(repoApi.updateRepoSettings.calls.mostRecent().args[0]).toBe(REPO);
     expect(lastSentForm(repoApi.updateRepoSettings, 1)).toEqual({ versionPolicy: 'SEMVER', versionPattern: '' });
-    expect(component.parentForm.get('versionPolicy').value).toBe(VersionPolicy.Semver);
+    expect(component.policy).toBe(VersionPolicy.Semver);
     expect(toastService.show).toHaveBeenCalledOnceWith('Version policy saved', 'success');
   });
 
-  it('fills a CalVer preset into the pattern and saves it', () => {
-    component.parentForm = parentForm();
-    component.ngOnInit();
-    component.form.controls.policy.setValue(VersionPolicy.Calver);
+  it('waits for a pattern after CalVer is chosen, and a preset saves it', () => {
+    open(RepoType.NPM, parentForm());
+
+    component.selectPolicy('CalVer');
+    expect(repoApi.updateRepoSettings).not.toHaveBeenCalled();
 
     component.usePreset('YYYY.0M.MICRO');
-    component.save();
 
     expect(lastSentForm(repoApi.updateRepoSettings, 1)).toEqual({
       versionPolicy: 'CALVER',
       versionPattern: 'YYYY.0M.MICRO',
     });
-    expect(component.parentForm.get('versionPattern').value).toBe('YYYY.0M.MICRO');
   });
 
-  it('sends the exempt tags of a Docker repository, split on commas and blanks', () => {
-    component.repoType = RepoType.DOCKER;
-    component.parentForm = parentForm();
-    component.ngOnInit();
-    component.form.controls.policy.setValue(VersionPolicy.Semver);
-    component.form.controls.exemptTags.setValue(' latest,stable  nightly ,');
+  it('shows the error of an invalid pattern and does not send it', () => {
+    open(RepoType.NPM, parentForm());
+    component.selectPolicy('CalVer');
 
-    component.save();
+    component.pattern = 'htrhfervger54tr';
+    component.checkTyped();
+    component.savePattern();
 
+    expect(component.check.error).toContain('is not a CalVer token');
+    expect(repoApi.updateRepoSettings).not.toHaveBeenCalled();
+  });
+
+  it('saves a valid regex once, and not an empty or unchanged one', () => {
+    open(RepoType.MAVEN, parentForm());
+    component.selectPolicy('regex');
+
+    component.pattern = '  ';
+    component.savePattern();
+    component.pattern = '[0-9]+\\.[0-9]+';
+    component.savePattern();
+    component.savePattern();
+
+    expect(repoApi.updateRepoSettings).toHaveBeenCalledTimes(1);
     expect(lastSentForm(repoApi.updateRepoSettings, 1)).toEqual({
-      versionPolicy: 'SEMVER',
-      versionPattern: '',
-      versionPolicyExemptTags: 'latest,stable,nightly',
+      versionPolicy: 'REGEX',
+      versionPattern: '[0-9]+\\.[0-9]+',
     });
   });
 
-  it('keeps the page form and unlocks the button when saving fails', () => {
+  it('adds typed Docker tags as chips and saves them as one string', () => {
+    open(RepoType.DOCKER, parentForm('SEMVER', null, ['latest']));
+
+    component.newTag = 'stable, nightly';
+    component.addTags();
+
+    expect(component.exemptTags).toEqual(['latest', 'stable', 'nightly']);
+    expect(component.newTag).toBe('');
+    expect(lastSentForm(repoApi.updateRepoSettings, 1)).toEqual({ versionPolicyExemptTags: 'latest,stable,nightly' });
+  });
+
+  it('removes a chip and saves, and refuses an invalid tag without sending it', () => {
+    open(RepoType.DOCKER, parentForm('SEMVER', null, ['latest', 'stable']));
+
+    component.removeTag('stable');
+    expect(lastSentForm(repoApi.updateRepoSettings, 1)).toEqual({ versionPolicyExemptTags: 'latest' });
+
+    component.newTag = '-bad';
+    component.addTags();
+    expect(component.tagError).toBe('"-bad" is not a valid Docker tag');
+    expect(repoApi.updateRepoSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds the typed tag on Enter or a comma', () => {
+    open(RepoType.DOCKER, parentForm());
+    component.newTag = 'latest';
+    const comma = new KeyboardEvent('keydown', { key: ',' });
+
+    component.onTagKey(comma);
+
+    expect(lastSentForm(repoApi.updateRepoSettings, 1)).toEqual({ versionPolicyExemptTags: 'latest' });
+  });
+
+  it('puts the selector back to the stored policy when saving fails', () => {
     repoApi.updateRepoSettings.and.returnValue(throwError(() => new Error('boom')));
-    component.parentForm = parentForm();
-    component.ngOnInit();
-    component.form.controls.policy.setValue(VersionPolicy.Semver);
+    open(RepoType.MAVEN, parentForm('SEMVER'));
+    component.selector = { selectedOption: 'any' } as SelectorComponent;
 
-    component.save();
+    component.selectPolicy('any');
 
-    expect(component.parentForm.get('versionPolicy').value).toBe('NONE');
+    expect(component.selectedOption).toBe('SemVer');
+    expect(component.selector.selectedOption).toBe('SemVer');
+    expect(component.policy).toBe(VersionPolicy.Semver);
     expect(component.isSaving).toBeFalse();
     expect(toastService.show).not.toHaveBeenCalled();
   });

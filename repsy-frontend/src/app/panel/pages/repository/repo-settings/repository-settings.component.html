@@ -26,6 +26,15 @@
       </div>
 
       <div>
+        <app-version-policy
+          [parentForm]="repoType === 'maven' || repoType === 'nuget' ? mavenSettingsForm : generalSettingsForm"
+          [repoType]="repoType"
+          [repoName]="activeRepository?.repoName"
+          (fetch)="getRepoSettings()"
+        />
+      </div>
+
+      <div>
         <app-vulnerability-scanning
           [parentForm]="repoType === 'maven' || repoType === 'nuget' ? mavenSettingsForm : generalSettingsForm"
           [repoType]="repoType"
@@ -58,14 +67,6 @@
       <div><app-deploy-token [repoType]="repoType" [activeRepository]="activeRepository"></app-deploy-token></div>
       <div><app-repo-storage [repoType]="repoType" [repoName]="activeRepository?.repoName" /></div>
       <div><app-repo-info [repoType]="repoType" [activeRepository]="activeRepository" /></div>
-      <div>
-        <app-version-policy
-          [parentForm]="repoType === 'maven' || repoType === 'nuget' ? mavenSettingsForm : generalSettingsForm"
-          [repoType]="repoType"
-          [repoName]="activeRepository?.repoName"
-          (fetch)="getRepoSettings()"
-        />
-      </div>
       @if (repoType === 'docker') {
         <div>
           <app-digest-only-pull
