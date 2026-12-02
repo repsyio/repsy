@@ -102,11 +102,10 @@ class VersionPolicyUtilsTest {
   }
 
   @Test
-  @DisplayName("a repo info without a policy (built before the column existed) restricts nothing")
+  @DisplayName("a repo info without a policy (a test double) restricts nothing")
   void missingPolicyRestrictsNothing() {
     final var repo = repo(VersionPolicy.SEMVER, null, List.of());
     repo.setVersionPolicy(null);
-    repo.setVersionPolicyExemptTags(null);
 
     assertThat(VersionPolicyUtils.isEnforced(repo)).isFalse();
     assertThatCode(() -> VersionPolicyUtils.checkUploadVersion(repo, "1.0"))

@@ -23,6 +23,7 @@ import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.repo.dtos.VersionPolicy;
 import java.math.BigInteger;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -114,9 +115,7 @@ public final class VersionPolicyUtils {
    */
   public static void checkDockerTag(final BaseRepoInfo<?> repoInfo, final String reference) {
 
-    final var exemptTags = repoInfo.getVersionPolicyExemptTags();
-
-    if (reference.indexOf(':') >= 0 || (exemptTags != null && exemptTags.contains(reference))) {
+    if (reference.indexOf(':') >= 0 || repoInfo.getVersionPolicyExemptTags().contains(reference)) {
       return;
     }
 
@@ -163,16 +162,12 @@ public final class VersionPolicyUtils {
   }
 
   /**
-   * The repo's policy, {@code NONE} when the repo info carries none: a repo info built before the
-   * column existed (a product that has not yet ported the setting, or a test double) restricts
-   * nothing.
+   * The repo's policy, {@code NONE} when the repo info carries none: a test double (a mocked repo
+   * info answers null for an enum) restricts nothing.
    */
-  @SuppressWarnings("ConstantValue")
   private static VersionPolicy policyOf(final BaseRepoInfo<?> repoInfo) {
 
-    final @Nullable VersionPolicy policy = repoInfo.getVersionPolicy();
-
-    return policy == null ? VersionPolicy.NONE : policy;
+    return Objects.requireNonNullElse(repoInfo.getVersionPolicy(), VersionPolicy.NONE);
   }
 
   /** A strict semver.org 2.0.0 version: no {@code v} prefix, no missing or zero-padded part. */
