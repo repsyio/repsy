@@ -40,6 +40,7 @@ import {
   VersionAllowanceSection,
   VisibilitySection,
 } from './toggles.js';
+import { RetentionPolicySection } from './retention-policy.js';
 import { VersionPolicySection } from './version-policy.js';
 
 export class RepoSettingsPage extends UiPage {
@@ -53,6 +54,8 @@ export class RepoSettingsPage extends UiPage {
   readonly packageOverride: PackageOverrideSection;
   readonly allowance: VersionAllowanceSection;
   readonly versionPolicy: VersionPolicySection;
+  /** Every type but Docker (RPS-2803). */
+  readonly retentionPolicy: RetentionPolicySection;
   /** Docker only (RPS-2784). */
   readonly digestOnlyPull: DigestOnlyPullSection;
   readonly pgp: PgpSection;
@@ -77,6 +80,7 @@ export class RepoSettingsPage extends UiPage {
     this.packageOverride = new PackageOverrideSection(page);
     this.allowance = new VersionAllowanceSection(page);
     this.versionPolicy = new VersionPolicySection(page);
+    this.retentionPolicy = new RetentionPolicySection(page);
     this.digestOnlyPull = new DigestOnlyPullSection(page);
     this.pgp = new PgpSection(page);
     this.tokens = new DeployTokensSection(page);

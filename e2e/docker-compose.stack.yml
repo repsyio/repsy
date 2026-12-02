@@ -64,6 +64,10 @@ services:
       # (see target.ts: canTuneThrottle is false for a "remote" target, which cannot do this).
       AUTH_THROTTLE_MAX_FAILURES: '100000'
       AUTH_THROTTLE_WINDOW_SECONDS: '60'
+      # The retention scheduler (RPS-2799) polls every minute after a three-minute start delay;
+      # tests/api/retention-policy.spec.ts waits for a requested run, so poll every few seconds.
+      RETENTION_INITIAL_DELAY: PT5S
+      RETENTION_INTERVAL: PT5S
     healthcheck:
       # No actuator in this image; the SPA's static root is served once the app is fully up.
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://localhost:8080/']
