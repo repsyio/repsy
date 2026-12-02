@@ -34,7 +34,13 @@ import {
 import { DeployTokensSection } from './deploy-tokens.js';
 import { PgpSection } from './pgp.js';
 import { RepoInfoSection } from './repo-info.js';
-import { PackageOverrideSection, VersionAllowanceSection, VisibilitySection } from './toggles.js';
+import {
+  DigestOnlyPullSection,
+  PackageOverrideSection,
+  VersionAllowanceSection,
+  VisibilitySection,
+} from './toggles.js';
+import { VersionPolicySection } from './version-policy.js';
 
 export class RepoSettingsPage extends UiPage {
   readonly shell: Shell;
@@ -46,6 +52,9 @@ export class RepoSettingsPage extends UiPage {
   readonly visibility: VisibilitySection;
   readonly packageOverride: PackageOverrideSection;
   readonly allowance: VersionAllowanceSection;
+  readonly versionPolicy: VersionPolicySection;
+  /** Docker only (RPS-2784). */
+  readonly digestOnlyPull: DigestOnlyPullSection;
   readonly pgp: PgpSection;
   readonly tokens: DeployTokensSection;
   readonly storage: StorageSection;
@@ -67,6 +76,8 @@ export class RepoSettingsPage extends UiPage {
     this.visibility = new VisibilitySection(page);
     this.packageOverride = new PackageOverrideSection(page);
     this.allowance = new VersionAllowanceSection(page);
+    this.versionPolicy = new VersionPolicySection(page);
+    this.digestOnlyPull = new DigestOnlyPullSection(page);
     this.pgp = new PgpSection(page);
     this.tokens = new DeployTokensSection(page);
     this.storage = new StorageSection(page);
@@ -90,6 +101,13 @@ export class RepoSettingsPage extends UiPage {
   async expectLoaded(): Promise<void> {
     await expect(this.root).toBeVisible();
     await expect(this.title).toHaveText('Repository Settings');
+  }
+
+  /** The `data-testid`s of the page's sections, top to bottom. */
+  async sectionOrder(): Promise<string[]> {
+    return this.root
+      .locator('section[data-testid]')
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid') ?? ''));
   }
 
   /** Reloads the page and waits until it is rendered again. */

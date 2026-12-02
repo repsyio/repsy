@@ -117,3 +117,15 @@ export class VersionAllowanceSection {
     return ids.map((id) => id.replace('selector-option-', ''));
   }
 }
+
+/** Docker only (RPS-2784): checked = On (`digestOnlyPull: true`, pulls by tag are refused), unchecked = Off. */
+export class DigestOnlyPullSection extends ToggleSection {
+  constructor(page: Page) {
+    super(
+      page,
+      'settings-digest-only-pull',
+      'settings-digest-only-pull-toggle',
+      'settings-digest-only-pull-hint',
+    );
+  }
+}
