@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.codehaus.plexus.util.xml.pull.XmlPullParserException;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
 
 public interface MavenStorageService<I> {
@@ -148,6 +149,33 @@ public interface MavenStorageService<I> {
    */
   long replacePluginPrefixInGroupMetadata(
       BaseRepoInfo<I> repoInfo, String groupId, PluginPrefixChange change) throws IOException;
+
+  /**
+   * Soft-deletes every file of one timestamped build of a {@code SNAPSHOT} version (RPS-2801): the
+   * files {@link io.repsy.protocols.maven.shared.utils.SnapshotNameUtils#snapshotBuildVersionOf}
+   * assigns to {@code buildVersion}, so every classifier and extension with its checksums and
+   * signatures. The other builds, the literal {@code SNAPSHOT} files and the version-level {@code
+   * maven-metadata.xml} stay. A directory that is gone frees nothing.
+   *
+   * @return the bytes freed
+   */
+  long deleteSnapshotBuild(
+      UUID repoId, String groupId, String artifactId, String version, String buildVersion);
+
+  /**
+   * Removes one timestamped build from the version-level {@code maven-metadata.xml} of a {@code
+   * SNAPSHOT} version (RPS-2801); see {@code MavenMetadataStore#deleteSnapshotBuildFromMetadata}.
+   *
+   * @return the change of the disk usage of the repository, negative when the files shrank
+   */
+  BaseUsages deleteSnapshotBuildFromMetadata(
+      BaseRepoInfo<I> repoInfo,
+      String groupId,
+      String artifactId,
+      String version,
+      String buildVersion,
+      @Nullable String newestBuildVersion)
+      throws IOException;
 
   Path getPath(String groupId, String artifactId);
 

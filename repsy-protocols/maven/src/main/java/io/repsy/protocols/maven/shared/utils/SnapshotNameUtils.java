@@ -23,6 +23,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -36,6 +37,12 @@ public class SnapshotNameUtils {
 
   private static final String SNAPSHOT_MAIN_FILE_MARKER =
       "(?:SNAPSHOT|(\\d{8}\\.\\d{6})-(\\d+))\\.";
+
+  /** A timestamped build at the start of a file name, after {@code <artifactId>-<base>-}. */
+  private static final String TIMESTAMPED_BUILD_MARKER = "(\\d{8}\\.\\d{6})-(\\d+)[.-]";
+
+  /** The timestamp and the build number at the end of a timestamped build version. */
+  private static final Pattern BUILD_VERSION_SUFFIX = Pattern.compile("(\\d{8}\\.\\d{6})-(\\d+)$");
 
   private static final SnapshotBuild LITERAL_SNAPSHOT = new SnapshotBuild("", BigInteger.ZERO);
 
@@ -139,6 +146,76 @@ public class SnapshotNameUtils {
     }
 
     return newestName;
+  }
+
+  /**
+   * The timestamped version of the build that a file of a {@code SNAPSHOT} version directory
+   * belongs to (RPS-2801): {@code 1.0-20261201.101010-7} for {@code lib-1.0-20261201.101010-7.jar},
+   * its classifier files ({@code -sources.jar}), checksums and signatures. A literal {@code
+   * SNAPSHOT} file, the version-level {@code maven-metadata.xml} and a file of another artifact
+   * belong to no build.
+   *
+   * @param artifactId the artifactId of the version
+   * @param version the {@code ...-SNAPSHOT} version, also the name of the directory
+   * @param fileName the name of a file directly in the version directory
+   * @return the build version, or {@code null} when the file belongs to no timestamped build
+   */
+  public static @Nullable String snapshotBuildVersionOf(
+      final String artifactId, final String version, final String fileName) {
+
+    if (!version.endsWith(SNAPSHOT_SUFFIX)) {
+      return null;
+    }
+
+    final var stem = version.substring(0, version.length() - SNAPSHOT_SUFFIX.length());
+    final var matcher =
+        Pattern.compile(Pattern.quote(artifactId + "-" + stem) + TIMESTAMPED_BUILD_MARKER)
+            .matcher(fileName);
+
+    return matcher.lookingAt() ? stem + matcher.group(1) + "-" + matcher.group(2) : null;
+  }
+
+  /**
+   * The timestamped builds the files of a {@code SNAPSHOT} version directory hold, oldest first (by
+   * deploy timestamp, then build number), each once (RPS-2801).
+   *
+   * @see #snapshotBuildVersionOf
+   */
+  public static List<String> snapshotBuildVersions(
+      final String artifactId, final String version, final Collection<String> fileNames) {
+
+    return fileNames.stream()
+        .map(name -> snapshotBuildVersionOf(artifactId, version, name))
+        .filter(Objects::nonNull)
+        .distinct()
+        .sorted(Comparator.comparing(SnapshotNameUtils::buildOf))
+        .toList();
+  }
+
+  /**
+   * The {@code <timestamp>} and {@code <buildNumber>} of a timestamped build version, {@code
+   * 20261201.101010} and {@code 7} for {@code 1.0-20261201.101010-7}, or {@code null} when the
+   * version is not a timestamped build.
+   */
+  public static @Nullable TimestampedBuild timestampedBuildOf(final String buildVersion) {
+
+    final var matcher = BUILD_VERSION_SUFFIX.matcher(buildVersion);
+
+    return matcher.find()
+        ? new TimestampedBuild(matcher.group(1), new BigInteger(matcher.group(2)))
+        : null;
+  }
+
+  /** The deploy timestamp ({@code yyyyMMdd.HHmmss}) and the build number of a snapshot build. */
+  public record TimestampedBuild(String timestamp, BigInteger buildNumber) {}
+
+  private static SnapshotBuild buildOf(final String buildVersion) {
+
+    final var build = timestampedBuildOf(buildVersion);
+
+    return build == null
+        ? LITERAL_SNAPSHOT
+        : new SnapshotBuild(build.timestamp(), build.buildNumber());
   }
 
   private static List<String> newestBuild(final List<String> signable, final Pattern buildPattern) {

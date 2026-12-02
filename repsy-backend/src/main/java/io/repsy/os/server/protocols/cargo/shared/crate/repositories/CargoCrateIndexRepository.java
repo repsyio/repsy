@@ -15,11 +15,13 @@
  */
 package io.repsy.os.server.protocols.cargo.shared.crate.repositories;
 
+import io.repsy.os.server.protocols.cargo.shared.crate.dtos.CargoRetentionVersionItem;
 import io.repsy.os.server.protocols.cargo.shared.crate.entities.CargoCrateIndex;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -32,4 +34,13 @@ public interface CargoCrateIndexRepository extends JpaRepository<CargoCrateIndex
   List<CargoCrateIndex> findAllByCrateId(UUID crateId);
 
   Optional<CargoCrateIndex> findByCrateIdAndVers(UUID crateId, String vers);
+
+  /** Every version of every crate of the repo, yanked ones too, for the retention policy. */
+  @Query(
+      """
+      select c.name as crateName, i.vers as version, i.createdAt as createdAt
+      from CargoCrateIndex i
+      join i.crate c
+      where c.repo.id = :repoId""")
+  List<CargoRetentionVersionItem> findRetentionVersions(UUID repoId);
 }

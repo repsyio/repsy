@@ -15,6 +15,7 @@
  */
 package io.repsy.os.server.protocols.nuget.shared.packages.repositories;
 
+import io.repsy.os.server.protocols.nuget.shared.packages.dtos.NuGetRetentionVersionItem;
 import io.repsy.os.server.protocols.nuget.shared.packages.entities.NuGetPackageVersion;
 import java.util.List;
 import java.util.Optional;
@@ -79,4 +80,15 @@ public interface NuGetPackageVersionRepository extends JpaRepository<NuGetPackag
       @Param("packageId") UUID packageId, @Param("pattern") String pattern, Pageable pageable);
 
   boolean existsByNugetPackageId(UUID packageId);
+
+  /** Every version of every package of the repo, for its retention policy (RPS-2800). */
+  @Query(
+      """
+      select p.packageId as packageName, v.version as version, v.createdAt as createdAt,
+        v.prerelease as prerelease
+      from NuGetPackageVersion v
+        join v.nugetPackage p
+      where p.repo.id = :repoId
+      """)
+  List<NuGetRetentionVersionItem> findRetentionVersionsByRepoId(@Param("repoId") UUID repoId);
 }

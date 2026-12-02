@@ -15,6 +15,7 @@
  */
 package io.repsy.os.server.protocols.pypi.shared.python_package.repositories;
 
+import io.repsy.os.server.protocols.pypi.shared.python_package.dtos.PypiRetentionVersionItem;
 import io.repsy.os.server.protocols.pypi.shared.python_package.dtos.ReleaseListItem;
 import io.repsy.os.server.protocols.pypi.shared.python_package.entities.Release;
 import io.repsy.protocols.pypi.shared.python_package.dtos.ReleaseVersionRequiresPython;
@@ -61,4 +62,13 @@ public interface ReleaseRepository extends JpaRepository<Release, UUID> {
   List<Release> findAllByPypiPackageIdOrderByCreatedAtDesc(UUID packageId);
 
   int countAllByPypiPackageId(UUID packageId);
+
+  /** Every release of every package of the repo, for the retention policy (RPS-2800). */
+  @Query(
+      """
+      select p.normalizedName as packageName, r.version as version, r.createdAt as createdAt
+      from Release r
+      join r.pypiPackage p
+      where p.repo.id = :repoId""")
+  List<PypiRetentionVersionItem> findRetentionVersions(UUID repoId);
 }

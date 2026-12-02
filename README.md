@@ -662,6 +662,12 @@ Deleting `1.0.0+a` when there is no such entry (the usual case) still deletes `1
 | `PASSWORD_RESET_MARKER_ENABLED` | Reset a user's password when a file named after the user is created in `PASSWORD_RESET_MARKER_DIR`. Nothing is reachable over the network: it takes write access to that directory. See [Forgot admin password?](#forgot-admin-password). Set it to `false` to switch the feature off | `true` |
 | `PASSWORD_RESET_MARKER_DIR` | Directory watched for password reset marker files. The Docker image sets it to `/app/data/password-reset`, on the persisted volume, whatever `STORAGE_BASE_PATH` is | `<STORAGE_BASE_PATH>/password-reset` (`/app/data/password-reset` in the image) |
 | `PASSWORD_RESET_MARKER_POLL_INTERVAL` | How often a running instance looks into the directory (ISO-8601 duration, at least `PT1S`). A marker created while the application is stopped is applied once at startup | `PT5S` |
+| `RETENTION_ENABLED` | Run the retention policies of the repos (every format but Docker, which has its cleanup policy). A policy is created disabled and deletes nothing until a manager of the repo enables it in the repo settings; set this to `false` to switch every policy off | `true` |
+| `RETENTION_INTERVAL` | How often the scheduler looks for due retention policies, which is also how late "Run now" can start (ISO-8601 duration) | `PT1M` |
+| `RETENTION_INITIAL_DELAY` | How long after startup the first retention pass runs (ISO-8601 duration) | `PT3M` |
+| `RETENTION_BATCH_SIZE` | The most retention policies one pass runs | `20` |
+| `RETENTION_MAX_DELETIONS_PER_RUN` | The most versions one run of a policy deletes, the oldest first; the next run goes on | `500` |
+| `RETENTION_HISTORY_RETENTION` | How long the history of the retention runs is kept (ISO-8601 duration) | `P90D` |
 | `ABANDONED_UPLOAD_CLEANUP_ENABLED` | Periodically delete Docker and Helm OCI blob uploads that were started and never finished (aborted pushes), and release the disk usage they were charged for | `true` |
 | `ABANDONED_UPLOAD_TTL` | How long an upload can go without receiving data before it counts as abandoned (ISO-8601 duration) | `PT24H` |
 | `ABANDONED_UPLOAD_CLEANUP_INTERVAL` | How often the cleanup runs (ISO-8601 duration) | `PT1H` |

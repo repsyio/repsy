@@ -173,6 +173,37 @@ public class ArtifactSignatureService {
   }
 
   /**
+   * Forgets the verified signatures of the files of one timestamped {@code SNAPSHOT} build that a
+   * retention policy deleted (RPS-2801). Only the newest build counts for {@code signed}, and it is
+   * never the one deleted, so the flag stays as it is.
+   */
+  public void forgetSnapshotBuild(
+      final UUID repoId,
+      final String groupName,
+      final String artifactName,
+      final String version,
+      final String buildVersion) {
+
+    this.artifactQueryService
+        .findArtifact(repoId, groupName, artifactName)
+        .flatMap(
+            artifact ->
+                this.artifactVersionRepository.findByArtifactIdAndVersionName(
+                    artifact.getId(), version))
+        .ifPresent(
+            artifactVersion ->
+                this.versionSignatureRepository
+                    .findFileNamesByArtifactVersionId(artifactVersion.getId())
+                    .stream()
+                    .filter(
+                        name ->
+                            buildVersion.equals(
+                                SnapshotNameUtils.snapshotBuildVersionOf(
+                                    artifactName, version, name)))
+                    .forEach(name -> this.forget(artifactVersion, name)));
+  }
+
+  /**
    * Sets {@code version.signed} from what the version directory holds now and what has a verified
    * signature, the way a repo that verifies every signature does.
    *

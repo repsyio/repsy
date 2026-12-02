@@ -16,6 +16,7 @@
 package io.repsy.os.server.protocols.maven.shared.artifact.repositories;
 
 import io.repsy.os.server.protocols.maven.shared.artifact.dtos.ArtifactVersionListItem;
+import io.repsy.os.server.protocols.maven.shared.artifact.dtos.ArtifactVersionRetentionItem;
 import io.repsy.os.server.protocols.maven.shared.artifact.entities.ArtifactVersion;
 import io.repsy.protocols.maven.shared.artifact.dtos.RegisteredVersion;
 import java.util.List;
@@ -108,6 +109,21 @@ public interface ArtifactVersionRepository extends JpaRepository<ArtifactVersion
       """)
   List<RegisteredVersion> findRegisteredVersions(
       UUID repoId, String groupName, String artifactName);
+
+  /**
+   * Every version of every artifact of a repo, with the artifact's release, in one query: what a
+   * retention policy chooses from (RPS-2801).
+   */
+  @Query(
+      """
+        select new io.repsy.os.server.protocols.maven.shared.artifact.dtos.ArtifactVersionRetentionItem(
+          a.groupName, a.artifactName, av.versionName, av.type,
+          coalesce(av.createdAt, av.lastUpdatedAt), a.release)
+        from ArtifactVersion av
+        join av.artifact a
+        where a.repo.id = :repoId
+      """)
+  List<ArtifactVersionRetentionItem> findRetentionItemsByRepoId(UUID repoId);
 
   List<ArtifactVersion> findByArtifactId(UUID artifactId);
 
