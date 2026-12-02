@@ -88,7 +88,11 @@ async function tagsOf(repoName: string, image: string): Promise<string[]> {
   return (JSON.parse(res.body.toString('utf8')) as { tags?: string[] }).tags ?? [];
 }
 
-test.describe('docker > version policy (RPS-2785)', { tag: '@settings' }, () => {
+// @cloud-skip: the panel calls use the OS paths (no `{repoOwner}`); Repsy Cloud runs its own copy,
+// `repsy-cloud/e2e/protocols-api/docker/version-policy.spec.ts`.
+const TAGS = { tag: ['@settings', '@cloud-skip'] };
+
+test.describe('docker > version policy (RPS-2785)', TAGS, () => {
   test.setTimeout(240_000);
 
   test('docker > a SemVer policy refuses a crane push of tag 1.0 with 403 DENIED and accepts tag 1.0.1', async ({

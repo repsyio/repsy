@@ -85,7 +85,11 @@ async function storedDigestOnlyPull(repoName: string) {
   };
 }
 
-test.describe('docker > pull by digest only (RPS-2784)', { tag: '@settings' }, () => {
+// @cloud-skip: the panel calls use the OS paths (no `{repoOwner}`); Repsy Cloud runs its own copy,
+// `repsy-cloud/e2e/protocols-api/docker/digest-only-pull.spec.ts`.
+const TAGS = { tag: ['@settings', '@cloud-skip'] };
+
+test.describe('docker > pull by digest only (RPS-2784)', TAGS, () => {
   test.setTimeout(240_000);
 
   test('docker > digestOnlyPull round-trips through settings and permissions and is refused for an npm repo', async ({
