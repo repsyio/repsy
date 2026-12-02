@@ -19,10 +19,12 @@ import io.repsy.libs.protocol.router.PathParser;
 import io.repsy.libs.protocol.router.ProtocolContext;
 import io.repsy.protocols.docker.protocol.DockerProtocolProvider;
 import io.repsy.protocols.docker.protocol.facades.DockerProtocolFacade;
+import io.repsy.protocols.docker.shared.utils.DockerPullPolicyUtils;
 import io.repsy.protocols.oci.dtos.OciManifestInfo;
 import io.repsy.protocols.oci.handlers.AbstractOciManifestCheckProtocolMethodHandler;
 import io.repsy.protocols.shared.handlers.HandlerRoute;
 import io.repsy.protocols.shared.repo.dtos.Permission;
+import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Optional;
 import org.springframework.http.HttpMethod;
@@ -50,8 +52,32 @@ public abstract class AbstractDockerManifestCheckProtocolMethodHandler<I>
       final String reference)
       throws Exception {
 
+    final var repoInfo = ProtocolContextUtils.getRepoInfo(context);
+
+    // RPS-2797: containerd checks the tag before every push, so a digest-only repo answers a
+    // pusher's HEAD by tag. Asked only when the tag would be refused, so no other HEAD pays for it.
+    if (DockerPullPolicyUtils.refusesTag(repoInfo, reference)
+        && this.mayPush(context, request, name)) {
+      context.addProperty(DockerPullPolicyUtils.TAG_HEAD_BY_PUSHER, true);
+    }
+
     return Optional.of(
         DockerManifests.toOci(
             this.facade.getManifest(context, reference, name, request.getServletPath())));
+  }
+
+  /**
+   * Whether the caller may push to the image the HEAD names, so that a digest-only repo answers its
+   * HEAD by tag (RPS-2797). Each product checks it against its own credentials; nobody may by
+   * default.
+   *
+   * @param context The request's context
+   * @param request The HEAD request
+   * @param name The image name from the path
+   * @return {@code true} when the caller's credential may push to the image
+   */
+  protected boolean mayPush(
+      final ProtocolContext context, final HttpServletRequest request, final String name) {
+    return false;
   }
 }

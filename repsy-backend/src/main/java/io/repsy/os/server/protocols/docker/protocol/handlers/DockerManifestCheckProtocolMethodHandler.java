@@ -16,9 +16,13 @@
 package io.repsy.os.server.protocols.docker.protocol.handlers;
 
 import io.repsy.libs.protocol.router.PathParser;
+import io.repsy.libs.protocol.router.ProtocolContext;
+import io.repsy.os.server.protocols.docker.shared.auth.services.DockerAuthenticator;
 import io.repsy.protocols.docker.protocol.DockerProtocolProvider;
 import io.repsy.protocols.docker.protocol.facades.DockerProtocolFacade;
 import io.repsy.protocols.docker.protocol.handlers.AbstractDockerManifestCheckProtocolMethodHandler;
+import io.repsy.protocols.shared.utils.ProtocolContextUtils;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
@@ -27,10 +31,25 @@ import org.springframework.stereotype.Component;
 public class DockerManifestCheckProtocolMethodHandler
     extends AbstractDockerManifestCheckProtocolMethodHandler<UUID> {
 
+  private final DockerAuthenticator authenticator;
+
   public DockerManifestCheckProtocolMethodHandler(
       @Qualifier("osDockerPathParser") final PathParser basePathParser,
       final DockerProtocolFacade<UUID> dockerFacade,
-      final DockerProtocolProvider provider) {
+      final DockerProtocolProvider provider,
+      final DockerAuthenticator authenticator) {
     super(basePathParser, dockerFacade, provider);
+    this.authenticator = authenticator;
+  }
+
+  /** A token issued with {@code push} on {@code <repo>/<image>}, as {@code /v2/token} names it. */
+  @Override
+  protected boolean mayPush(
+      final ProtocolContext context, final HttpServletRequest request, final String name) {
+
+    final var repoName = ProtocolContextUtils.getRepoInfo(context).getName();
+
+    return this.authenticator.grantsPush(
+        this.authenticator.emulateAuthHeader(request), repoName + "/" + name);
   }
 }

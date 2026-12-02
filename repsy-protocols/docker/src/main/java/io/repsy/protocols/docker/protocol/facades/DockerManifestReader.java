@@ -54,7 +54,7 @@ final class DockerManifestReader<R, P> {
 
     final var repoInfo = ProtocolContextUtils.<R>getRepoInfo(context);
 
-    DockerPullPolicyUtils.rejectPullByTag(repoInfo, manifestReference);
+    DockerPullPolicyUtils.rejectPullByTag(context, repoInfo, manifestReference);
 
     final var imageInfo =
         this.imageService.getImageInfoByRepoIdAndName(repoInfo.getId(), imageName);

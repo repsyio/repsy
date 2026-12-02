@@ -16,6 +16,7 @@
 package io.repsy.protocols.docker.shared.utils;
 
 import io.repsy.core.error_handling.exceptions.AccessNotAllowedException;
+import io.repsy.libs.protocol.router.ProtocolContext;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import lombok.experimental.UtilityClass;
@@ -30,18 +31,41 @@ import lombok.experimental.UtilityClass;
 public final class DockerPullPolicyUtils {
 
   /**
-   * Refuses a pull by tag when the repo serves manifests by digest only. A reference with a {@code
-   * :} is a digest (a tag can never contain one), whatever its algorithm: an unsupported or
-   * malformed digest is left to the normal lookup, which answers it as before.
+   * The context property a manifest HEAD sets when its caller may push to the image (RPS-2797).
+   * containerd's pusher (BuildKit, nerdctl) asks {@code HEAD .../manifests/<tag>} before every push
+   * and goes on only after a 200 or a 404, so a digest-only repo answers that HEAD for a pusher. A
+   * pusher may overwrite the tag anyway, so the digest tells it nothing it could not set itself.
+   */
+  public static final String TAG_HEAD_BY_PUSHER = "dockerTagHeadByPusher";
+
+  /**
+   * Whether the repo refuses this reference: a tag in a repo that serves manifests by digest only.
+   * A reference with a {@code :} is a digest (a tag can never contain one), whatever its algorithm:
+   * an unsupported or malformed digest is left to the normal lookup, which answers it as before.
    *
+   * @param repoInfo The repo the manifest is pulled from
+   * @param reference The tag or digest from the pull path
+   * @return {@code true} for a tag in a digest-only repo
+   */
+  public static boolean refusesTag(final BaseRepoInfo<?> repoInfo, final String reference) {
+    return repoInfo.isDigestOnlyPull() && reference.indexOf(':') < 0;
+  }
+
+  /**
+   * Refuses a pull by tag when the repo serves manifests by digest only, unless the request is the
+   * HEAD of a caller that may push ({@link #TAG_HEAD_BY_PUSHER}).
+   *
+   * @param context The request's context
    * @param repoInfo The repo the manifest is pulled from
    * @param reference The tag or digest from the pull path
    * @throws AccessNotAllowedException {@code dockerPullByTagDisabled} for a tag in a digest-only
    *     repo
    */
-  public static void rejectPullByTag(final BaseRepoInfo<?> repoInfo, final String reference) {
+  public static void rejectPullByTag(
+      final ProtocolContext context, final BaseRepoInfo<?> repoInfo, final String reference) {
 
-    if (repoInfo.isDigestOnlyPull() && reference.indexOf(':') < 0) {
+    if (refusesTag(repoInfo, reference)
+        && !Boolean.TRUE.equals(context.<Boolean>getProperty(TAG_HEAD_BY_PUSHER))) {
       throw new AccessNotAllowedException(ProtocolErrorCodes.DOCKER_PULL_BY_TAG_DISABLED);
     }
   }

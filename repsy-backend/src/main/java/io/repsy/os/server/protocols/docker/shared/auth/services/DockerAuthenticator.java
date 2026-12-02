@@ -15,6 +15,7 @@
  */
 package io.repsy.os.server.protocols.docker.shared.auth.services;
 
+import static io.repsy.os.shared.auth.utils.AuthUtils.AUTH_BEARER;
 import static io.repsy.os.shared.auth.utils.AuthUtils.TIMEOUT_ACCESS_TOKEN;
 import static io.repsy.os.shared.auth.utils.AuthUtils.extractCredentialsFromBasicToken;
 import static io.repsy.os.shared.auth.utils.AuthUtils.isBasicToken;
@@ -280,6 +281,34 @@ public class DockerAuthenticator extends ProtocolAuthService implements DockerAu
 
     if (!DockerScopes.allowsPermission(grants, name, permission)) {
       throw new UnAuthorizedException(ProtocolErrorCodes.UN_AUTHORIZED);
+    }
+  }
+
+  /**
+   * Whether the request's Docker token was issued with {@code push} on the image (RPS-2797): a
+   * digest-only repo then answers its HEAD by tag, which containerd sends before every push. The
+   * grants of a token are narrowed to the caller's role when {@code /v2/token} issues it, so they
+   * are the whole check. Any other credential, an expired, revoked or forged token among them, is
+   * simply {@code false}: nothing here counts as a failed login.
+   *
+   * @param authHeader The request's {@code Authorization} header
+   * @param name The {@code <repo>/<image>} the request addresses
+   * @return {@code true} when the token may push to the image
+   */
+  public boolean grantsPush(final @Nullable String authHeader, final String name) {
+
+    if (authHeader == null || !isBearerToken(authHeader)) {
+      return false;
+    }
+
+    try {
+      this.rejectRevokedToken(authHeader.substring(AUTH_BEARER.length()));
+
+      final var grants = this.jwtUtils.extractAccess(authHeader, TokenRealm.PROTOCOL);
+
+      return grants != null && DockerScopes.allowsPermission(grants, name, Permission.WRITE);
+    } catch (final UnAuthorizedException _) {
+      return false;
     }
   }
 

@@ -21,10 +21,13 @@ import static io.repsy.os.server.shared.http.BareBodyAssertions.expectNoContent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.jayway.jsonpath.JsonPath;
 import io.repsy.os.AbstractIT;
+import io.repsy.os.shared.auth.utils.AuthUtils;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.os.shared.usage.services.UsageUpdateService;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
@@ -34,7 +37,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.context.WebApplicationContext;
 
 /**
@@ -99,6 +104,65 @@ class DockerDigestOnlyPullIT extends AbstractIT {
         .isEqualTo("DENIED");
     assertThat(JsonPath.<String>read(refused.getContentAsString(), "$.errors[0].detail"))
         .isEqualTo("dockerPullByTagDisabled");
+  }
+
+  /** A token from {@code /v2/token} for {@code actions} on the image, as a Docker client asks. */
+  private String dockerToken(final Repo repo, final String actions) throws Exception {
+    final var response =
+        this.send(
+            post("/v2/token")
+                .header(AUTHORIZATION, basicAuth(SEEDED_ADMIN_USERNAME, SEEDED_ADMIN_PASSWORD))
+                .param("scope", "repository:%s/%s:%s".formatted(repo.getName(), IMAGE, actions)));
+
+    assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(200);
+
+    return AuthUtils.AUTH_BEARER + JsonPath.<String>read(response.getContentAsString(), "$.token");
+  }
+
+  private MockHttpServletResponse manifest(
+      final MockHttpServletRequestBuilder request, final String token) throws Exception {
+    return this.send(request.header(AUTHORIZATION, token));
+  }
+
+  private MockHttpServletResponse send(final MockHttpServletRequestBuilder request)
+      throws Exception {
+    return this.mockMvc.perform(request.with(protocolPort())).andReturn().getResponse();
+  }
+
+  private static String manifestPath(final Repo repo, final String reference) {
+    return "/v2/%s/%s/manifests/%s".formatted(repo.getName(), IMAGE, reference);
+  }
+
+  @Test
+  @DisplayName("a HEAD by tag with a push token is answered, as containerd checks before a push")
+  void headByTagOfPusherIsAnswered() throws Exception {
+    final var pushed = this.pushedRepo();
+    final var repo = this.withDigestOnlyPull(pushed.repo(), true);
+    final var token = this.dockerToken(repo, "pull,push");
+
+    final var existing = this.manifest(head(manifestPath(repo, TAG)), token);
+    assertThat(existing.getStatus()).isEqualTo(200);
+    assertThat(existing.getHeader("Docker-Content-Digest")).isEqualTo(pushed.digest());
+
+    assertThat(this.manifest(head(manifestPath(repo, "v2")), token).getStatus()).isEqualTo(404);
+  }
+
+  @Test
+  @DisplayName("a HEAD by tag with a pull-only token is refused")
+  void headByTagOfPullOnlyTokenIsRefused() throws Exception {
+    final var repo = this.withDigestOnlyPull(this.pushedRepo().repo(), true);
+    final var token = this.dockerToken(repo, "pull");
+
+    assertThat(this.manifest(head(manifestPath(repo, TAG)), token).getStatus()).isEqualTo(403);
+  }
+
+  @Test
+  @DisplayName("a GET by tag with a push token is still refused")
+  void getByTagOfPusherIsRefused() throws Exception {
+    final var repo = this.withDigestOnlyPull(this.pushedRepo().repo(), true);
+    final var token = this.dockerToken(repo, "pull,push");
+
+    assertThat(this.manifest(get(manifestPath(repo, TAG)), token).getStatus()).isEqualTo(403);
   }
 
   @Test
