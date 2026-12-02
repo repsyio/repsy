@@ -3,58 +3,50 @@
     <a [routerLink]="[]" fragment="version-policy"> Version Policy </a>
   </h3>
   <div
-    class="flex flex-col gap-5 rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-[24px] text-[13px]"
+    class="flex flex-col gap-4 rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-[24px] sm:flex-row sm:gap-10"
   >
-    <div class="grid gap-2 sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-6">
-      <span id="version-policy-label" class="pt-[10px] text-[#9FA0A0]">Policy</span>
-      <div class="flex flex-col gap-2">
-        <app-selector
-          data-testid="settings-version-policy-selector"
-          class="w-full sm:max-w-[220px]"
-          labelledBy="version-policy-label"
-          [(selectedOption)]="selectedOption"
-          [options]="options"
-          [disabled]="isSaving"
-          (choose)="selectPolicy($event)"
-        />
-        <p data-testid="settings-version-policy-hint" class="text-[#9FA0A0]">
-          @switch (policy) {
-            @case ('SEMVER') {
-              Only <span class="text-white">Semantic Versioning</span> versions can be uploaded, e.g. 1.2.3 or
-              2.0.0-rc.1.
-            }
-            @case ('CALVER') {
-              Only versions in the <span class="text-white">CalVer</span> format below can be uploaded.
-            }
-            @case ('REGEX') {
-              Only versions the <span class="text-white">regular expression</span> below matches in full can be
-              uploaded.
-            }
-            @default {
-              Any version name can be uploaded.
-            }
-          }
-          Existing versions are never checked.
-        </p>
-      </div>
-    </div>
+    <app-selector
+      data-testid="settings-version-policy-selector"
+      class="min-w-[150px]"
+      [selectedOption]="selectedOption"
+      [options]="options"
+      [disabled]="isSaving"
+      (choose)="selectPolicy($event)"
+    />
 
-    @if (needsPattern) {
-      <div class="grid gap-2 sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-6">
-        <label for="version-policy-pattern" class="pt-[10px] text-[#9FA0A0]">
-          {{ policy === 'CALVER' ? 'Format' : 'Pattern' }}
-        </label>
+    <div class="flex min-w-0 flex-1 flex-col gap-3 text-[13px]">
+      <p data-testid="settings-version-policy-hint" class="text-[#9FA0A0]">
+        @switch (policy) {
+          @case ('SEMVER') {
+            Only <span class="text-white">Semantic Versioning</span> versions can be uploaded, e.g. 1.2.3 or 2.0.0-rc.1.
+          }
+          @case ('CALVER') {
+            Only versions in the <span class="text-white">CalVer</span> format below can be uploaded.
+          }
+          @case ('REGEX') {
+            Only versions the <span class="text-white">regular expression</span> below matches in full can be uploaded.
+          }
+          @default {
+            Any version name can be uploaded.
+          }
+        }
+        Existing versions are never checked.
+      </p>
+
+      @if (needsPattern) {
         <div class="flex flex-col gap-2 sm:max-w-[420px]">
           <div class="relative">
             <input
-              id="version-policy-pattern"
               data-testid="settings-version-policy-pattern"
-              class="input-text-secondary w-full pr-[90px]"
+              class="input-text-secondary w-full pr-[70px]"
               maxlength="255"
+              [attr.aria-label]="policy === 'CALVER' ? 'CalVer format' : 'Regular expression'"
               [style.border-color]="check.error ? '#E5484D' : null"
               [(ngModel)]="pattern"
               [disabled]="isSaving"
-              [placeholder]="policy === 'CALVER' ? 'YYYY.0M.MICRO' : '[0-9]+\\.[0-9]+\\.[0-9]+'"
+              [placeholder]="
+                policy === 'CALVER' ? 'CalVer format, e.g. YYYY.0M.MICRO' : 'Regular expression, e.g. [0-9]+\\.[0-9]+'
+              "
               (ngModelChange)="checkTyped()"
               (keydown.enter)="savePattern()"
               (blur)="savePattern()"
@@ -90,12 +82,9 @@
             </div>
           }
         </div>
-      </div>
-    }
+      }
 
-    @if (isDocker) {
-      <div class="grid gap-2 sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-6">
-        <label for="version-policy-exempt-tags" class="pt-[10px] text-[#9FA0A0]">Exempt tags</label>
+      @if (isDocker) {
         <div class="flex flex-col gap-2 sm:max-w-[420px]">
           <div
             class="flex min-h-[40px] flex-wrap items-center gap-2 rounded-lg border border-[#404141] px-2 py-[5px]"
@@ -119,10 +108,10 @@
               </span>
             }
             <input
-              id="version-policy-exempt-tags"
               data-testid="settings-version-policy-exempt-tags"
-              class="min-w-[120px] flex-1 bg-transparent text-[13px] text-white outline-none placeholder:text-[#5E5F5F]"
-              [placeholder]="exemptTags.length ? 'Add a tag' : 'latest, stable'"
+              aria-label="Tags the version policy never checks"
+              class="min-w-[160px] flex-1 bg-transparent text-[13px] text-white outline-none placeholder:text-[#5E5F5F]"
+              [placeholder]="exemptTags.length ? 'Add a tag' : 'Exempt tags, e.g. latest, stable'"
               [(ngModel)]="newTag"
               [disabled]="isSaving"
               (keydown)="onTagKey($event)"
@@ -135,7 +124,7 @@
             <p class="text-[12px] text-[#9FA0A0]">Docker tags the policy never checks.</p>
           }
         </div>
-      </div>
-    }
+      }
+    </div>
   </div>
 </section>

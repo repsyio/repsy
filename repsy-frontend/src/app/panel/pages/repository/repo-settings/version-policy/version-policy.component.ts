@@ -97,7 +97,7 @@ export class VersionPolicyComponent implements OnInit {
 
   /** A policy without a pattern is saved at once; CalVer and Regex wait for a valid pattern. */
   selectPolicy(label: string): void {
-    this.policy = this.policyOf(label);
+    this.showPolicy(this.policyOf(label));
 
     if (!this.needsPattern) {
       this.pattern = '';
@@ -208,13 +208,21 @@ export class VersionPolicyComponent implements OnInit {
     });
   }
 
-  /** Puts the selector and fields back to what the repository has. */
-  private showStored(): void {
-    this.policy = this.storedPolicy;
-    this.selectedOption = POLICY_LABELS[this.storedPolicy];
+  /**
+   * The one place the shown policy changes: the selector, the hint and the fields all follow it, so the selector can
+   * never show a policy the hint does not describe (the selector keeps its own copy, so it is set directly too).
+   */
+  private showPolicy(policy: VersionPolicy): void {
+    this.policy = policy;
+    this.selectedOption = POLICY_LABELS[policy];
     if (this.selector) {
       this.selector.selectedOption = this.selectedOption;
     }
+  }
+
+  /** Puts the selector and fields back to what the repository has. */
+  private showStored(): void {
+    this.showPolicy(this.storedPolicy);
     this.pattern = this.storedPattern;
     this.exemptTags = [...this.storedExemptTags];
     this.check =
