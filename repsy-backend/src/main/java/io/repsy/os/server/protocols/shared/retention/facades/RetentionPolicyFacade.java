@@ -131,7 +131,7 @@ public class RetentionPolicyFacade {
     }
 
     try {
-      final var now = Instant.now();
+      final var now = RetentionPolicyService.now();
 
       for (final var policy :
           this.policyService.findDuePolicies(now, this.properties.batchSize())) {

@@ -21,7 +21,7 @@ import io.repsy.os.server.protocols.maven.shared.artifact.repositories.ArtifactV
 import io.repsy.os.server.protocols.maven.shared.artifact.services.SnapshotBuildService;
 import io.repsy.os.server.protocols.maven.shared.artifact.services.components.ArtifactDeleter;
 import io.repsy.os.server.protocols.shared.retention.dtos.RetentionVersion;
-import io.repsy.os.server.protocols.shared.sources.RetentionVersionSource;
+import io.repsy.os.server.protocols.shared.retention.sources.RetentionVersionSource;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.protocols.maven.shared.artifact.dtos.ArtifactVersionType;
 import io.repsy.protocols.maven.shared.utils.SnapshotNameUtils;

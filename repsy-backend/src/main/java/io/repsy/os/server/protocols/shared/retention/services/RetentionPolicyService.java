@@ -26,6 +26,7 @@ import io.repsy.os.server.protocols.shared.retention.utils.RetentionRuleUtils;
 import io.repsy.os.shared.repo.services.RepoTxService;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -82,7 +83,7 @@ public class RetentionPolicyService {
     final var policy = this.requirePolicy(repoId);
 
     policy.setEnabled(enabled);
-    policy.setNextRunAt(enabled ? Instant.now() : null);
+    policy.setNextRunAt(enabled ? now() : null);
     policy.setRunRequested(false);
 
     return toItem(this.policyRepository.save(policy));
@@ -98,7 +99,7 @@ public class RetentionPolicyService {
       throw new BadRequestException(ProtocolErrorCodes.RETENTION_POLICY_DISABLED);
     }
 
-    policy.setNextRunAt(Instant.now());
+    policy.setNextRunAt(now());
     policy.setRunRequested(true);
     this.policyRepository.save(policy);
   }
@@ -122,9 +123,18 @@ public class RetentionPolicyService {
       return false;
     }
 
-    final var next = now.plus(policy.getCadence().getDuration());
+    final var next = now.plus(policy.getCadence().getDuration()).truncatedTo(ChronoUnit.MICROS);
 
     return this.policyRepository.claim(policy.getId(), expected, now, next) == 1;
+  }
+
+  /**
+   * The current instant at the precision the database stores, so a window read back compares equal
+   * to the one written (the claim matches on it).
+   */
+  public static Instant now() {
+
+    return Instant.now().truncatedTo(ChronoUnit.MICROS);
   }
 
   /** The rules of the form, after checking its patterns (400 {@code invalidRegex}). */

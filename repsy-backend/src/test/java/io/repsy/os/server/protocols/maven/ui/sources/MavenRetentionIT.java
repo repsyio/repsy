@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import io.repsy.os.AbstractIT;
 import io.repsy.os.server.protocols.maven.shared.storage.services.MavenStorageService;
 import io.repsy.os.server.protocols.shared.retention.dtos.RetentionVersion;
-import io.repsy.os.server.protocols.shared.retention.services.RetentionPolicyFacade;
+import io.repsy.os.server.protocols.shared.retention.facades.RetentionPolicyFacade;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.os.shared.repo.services.RepoTxService;
 import io.repsy.os.shared.user.entities.User;
