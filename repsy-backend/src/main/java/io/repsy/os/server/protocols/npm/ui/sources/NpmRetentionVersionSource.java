@@ -20,8 +20,8 @@ import io.repsy.os.server.protocols.npm.shared.npm_package.dtos.NpmRetentionVers
 import io.repsy.os.server.protocols.npm.shared.npm_package.repositories.PackageVersionRepository;
 import io.repsy.os.server.protocols.npm.ui.facades.NpmApiFacade;
 import io.repsy.os.server.protocols.shared.retention.dtos.RetentionVersion;
+import io.repsy.os.server.protocols.shared.retention.sources.RetentionVersionSource;
 import io.repsy.os.server.protocols.shared.retention.utils.RetentionRuleUtils;
-import io.repsy.os.server.protocols.shared.sources.RetentionVersionSource;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import java.io.IOException;

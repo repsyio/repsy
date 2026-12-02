@@ -20,8 +20,8 @@ import io.repsy.os.server.protocols.pypi.shared.python_package.dtos.PypiRetentio
 import io.repsy.os.server.protocols.pypi.shared.python_package.repositories.ReleaseRepository;
 import io.repsy.os.server.protocols.pypi.ui.facades.PypiApiFacade;
 import io.repsy.os.server.protocols.shared.retention.dtos.RetentionVersion;
+import io.repsy.os.server.protocols.shared.retention.sources.RetentionVersionSource;
 import io.repsy.os.server.protocols.shared.retention.utils.RetentionRuleUtils;
-import io.repsy.os.server.protocols.shared.sources.RetentionVersionSource;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import java.util.List;

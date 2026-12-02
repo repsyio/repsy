@@ -20,8 +20,8 @@ import io.repsy.os.server.protocols.cargo.shared.crate.dtos.CargoRetentionVersio
 import io.repsy.os.server.protocols.cargo.shared.crate.repositories.CargoCrateIndexRepository;
 import io.repsy.os.server.protocols.cargo.ui.facades.CargoApiFacade;
 import io.repsy.os.server.protocols.shared.retention.dtos.RetentionVersion;
+import io.repsy.os.server.protocols.shared.retention.sources.RetentionVersionSource;
 import io.repsy.os.server.protocols.shared.retention.utils.RetentionRuleUtils;
-import io.repsy.os.server.protocols.shared.sources.RetentionVersionSource;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import java.io.IOException;

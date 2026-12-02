@@ -23,7 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.jayway.jsonpath.JsonPath;
 import io.repsy.os.AbstractIT;
 import io.repsy.os.server.protocols.shared.RetentionFixtures;
-import io.repsy.os.server.protocols.shared.retention.services.RetentionPolicyFacade;
+import io.repsy.os.server.protocols.shared.retention.facades.RetentionPolicyFacade;
 import io.repsy.os.shared.user.entities.UserRole;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import java.io.ByteArrayOutputStream;
