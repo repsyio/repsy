@@ -15,6 +15,7 @@
  */
 package io.repsy.os.server.protocols.npm.shared.npm_package.repositories;
 
+import io.repsy.os.server.protocols.npm.shared.npm_package.dtos.NpmRetentionVersionItem;
 import io.repsy.os.server.protocols.npm.shared.npm_package.dtos.PackageVersionListItem;
 import io.repsy.os.server.protocols.npm.shared.npm_package.entities.PackageVersion;
 import java.util.List;
@@ -52,4 +53,19 @@ public interface PackageVersionRepository extends JpaRepository<PackageVersion, 
       and p.id = :packageId""")
   Page<PackageVersionListItem> findAllByNpmPackageIdContainsVersion(
       UUID packageId, String version, Pageable pageable);
+
+  /**
+   * Every version of every package of the repo, for the retention policy (RPS-2800), in one query.
+   * A version is pinned when a dist-tag points to it or it is the package's {@code latest}.
+   */
+  @Query(
+      """
+      select p.scope as scope, p.name as name, pv.version as version, pv.createdAt as createdAt,
+        case when (p.latest = pv.version
+          or exists (select 1 from PackageDistTag t where t.packageVersion = pv))
+          then true else false end as pinned
+      from PackageVersion pv
+      join pv.npmPackage p
+      where p.repo.id = :repoId""")
+  List<NpmRetentionVersionItem> findRetentionVersions(UUID repoId);
 }
