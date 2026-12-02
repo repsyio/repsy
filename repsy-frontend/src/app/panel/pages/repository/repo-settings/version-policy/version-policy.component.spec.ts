@@ -153,6 +153,19 @@ describe('VersionPolicyComponent', () => {
     expect(lastSentForm(repoApi.updateRepoSettings, 1)).toEqual({ versionPolicyExemptTags: 'latest' });
   });
 
+  it('keeps the selector on the policy the hint describes, as each choice is made', () => {
+    open(RepoType.DOCKER, parentForm());
+    component.selector = { selectedOption: 'any' } as SelectorComponent;
+
+    component.selectPolicy('CalVer');
+    expect(component.policy).toBe(VersionPolicy.Calver);
+    expect(component.selector.selectedOption).toBe('CalVer');
+
+    component.selectPolicy('regex');
+    expect(component.policy).toBe(VersionPolicy.Regex);
+    expect(component.selector.selectedOption).toBe('regex');
+  });
+
   it('puts the selector back to the stored policy when saving fails', () => {
     repoApi.updateRepoSettings.and.returnValue(throwError(() => new Error('boom')));
     open(RepoType.MAVEN, parentForm('SEMVER'));

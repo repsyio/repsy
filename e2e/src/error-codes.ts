@@ -48,6 +48,8 @@ export const ERROR_CODES = {
   CRATE_NOT_FOUND: 'crateNotFound',
   CRATE_VERSION_NOT_FOUND: 'crateVersionNotFound',
   DEPLOY_TOKEN_NOT_REVOCABLE: 'deployTokenNotRevocable',
+  DIGEST_ONLY_PULL_UNSUPPORTED: 'digestOnlyPullUnsupported',
+  DOCKER_PULL_BY_TAG_DISABLED: 'dockerPullByTagDisabled',
   DOWNLOAD_TOKEN_EXPIRED: 'downloadTokenExpired',
   ERROR_OCCURRED: 'errorOccurred',
   FILE_ALREADY_EXISTS: 'fileAlreadyExists',
@@ -113,4 +115,7 @@ export const ERROR_CODES = {
   UNKNOWN_PATH: 'unknownPath',
   VALIDATION_ERROR: 'validationError',
   VERSION_NOT_FOUND: 'versionNotFound',
+  VERSION_POLICY_EXEMPT_TAGS_INVALID: 'versionPolicyExemptTagsInvalid',
+  VERSION_POLICY_PATTERN_INVALID: 'versionPolicyPatternInvalid',
+  VERSION_POLICY_VIOLATED: 'versionPolicyViolated',
 } as const;

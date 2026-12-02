@@ -87,6 +87,19 @@ export const RepoType = {
 } as const;
 export type RepoType = (typeof RepoType)[keyof typeof RepoType];
 
+/**
+ * The version policy of a repository (RPS-2785), the generated `VersionPolicy`'s values, declared here for the
+ * same reason as `RepoType`. A settings form that names one is cast to `RepoSettingsForm` (`versionPolicyForm`,
+ * `src/seed/version-policy.ts`).
+ */
+export const VersionPolicy = {
+  NONE: 'NONE',
+  SEMVER: 'SEMVER',
+  CALVER: 'CALVER',
+  REGEX: 'REGEX',
+} as const;
+export type VersionPolicy = (typeof VersionPolicy)[keyof typeof VersionPolicy];
+
 /** A user's role on a Repsy OS instance (the generated `UserRole`'s values, see `RepoType`). */
 export const UserRole = {
   USER: 'USER',
