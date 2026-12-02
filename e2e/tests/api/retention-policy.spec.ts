@@ -74,7 +74,10 @@ const enable = async (repoName: string, enabled: boolean): Promise<PolicyItem> =
     await callOperation('updateRetentionPolicyStatus', { repoName }, { body: { enabled } }),
   ) as PolicyItem;
 
-/** The newest run of the repo once it has finished. */
+/**
+ * The newest manual run of the repo once it has finished. A scheduled run may come first: enabling makes the policy
+ * due at once, so the scheduler can run it with the rules of that moment.
+ */
 async function awaitFinishedRun(repoName: string): Promise<RunItem> {
   let finished: RunItem | undefined;
   await expect
@@ -84,10 +87,10 @@ async function awaitFinishedRun(repoName: string): Promise<RunItem> {
           'listRetentionRuns',
           await callOperation('listRetentionRuns', { repoName }),
         ) as { content: RunItem[] };
-        finished = page.content.find((run) => run.status !== 'RUNNING');
+        finished = page.content.find((run) => run.manual && run.status !== 'RUNNING');
         return finished?.status;
       },
-      { timeout: RUN_TIMEOUT_MS, message: 'a finished retention run' },
+      { timeout: RUN_TIMEOUT_MS, message: 'a finished manual retention run' },
     )
     .toBeDefined();
   return finished as RunItem;

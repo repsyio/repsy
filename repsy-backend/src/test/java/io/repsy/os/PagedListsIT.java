@@ -368,7 +368,20 @@ class PagedListsIT extends AbstractIT {
               "fixStatus",
               "cvssScore",
               "cvssVector"),
-          list("listSecurityScans", null, "/api/security/scans", false, "createdAt"));
+          list("listSecurityScans", null, "/api/security/scans", false, "createdAt"),
+          list(
+              "listRetentionRuns",
+              RepoType.NPM,
+              "/api/repos/{repo}/retention-policy/runs",
+              false,
+              "startedAt"),
+          // No run exists, so the list is a 404; paging and sort are checked before the lookup.
+          list(
+              "listRetentionRunVersions",
+              RepoType.NPM,
+              "/api/repos/{repo}/retention-policy/runs/" + SCAN_ID + "/versions",
+              false,
+              "deletedAt"));
 
   static Stream<Endpoint> endpoints() {
     return ENDPOINTS.stream();

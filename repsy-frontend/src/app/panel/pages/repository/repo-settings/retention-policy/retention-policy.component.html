@@ -44,16 +44,7 @@
 
     @if (!editMode && policy) {
       <p data-testid="retention-policy-status" class="text-[14px] text-[#FDFDFD]">
-        {{
-          enabled
-            ? 'Retention runs ' +
-              cadenceLabel +
-              ': keeps the newest ' +
-              policy.keepLastN +
-              ' versions of every package' +
-              (policy.keepDays > 0 ? ' and anything younger than ' + policy.keepDays + ' days' : '')
-            : 'Retention does not run'
-        }}
+        {{ statusText }}
       </p>
     }
 

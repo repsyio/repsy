@@ -97,6 +97,19 @@ export class RetentionPolicyComponent implements OnInit {
     return this.cadenceOptions.find((o) => o.value === this.policy?.cadence)?.label.toLowerCase() ?? '';
   }
 
+  /** One line on what the saved policy does. */
+  get statusText(): string {
+    const policy = this.policy;
+    if (!policy?.enabled) {
+      return 'Retention does not run';
+    }
+
+    const versions = policy.keepLastN === 1 ? 'version' : 'versions';
+    const age = policy.keepDays > 0 ? ` and anything younger than ${policy.keepDays} days` : '';
+
+    return `Retention runs ${this.cadenceLabel}: keeps the newest ${policy.keepLastN} ${versions} of every package${age}`;
+  }
+
   /** What deleting a version means for the clients of this format, when it is worth saying. */
   get formatHint(): string | undefined {
     switch (this.repoType) {

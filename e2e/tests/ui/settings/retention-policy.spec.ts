@@ -65,22 +65,27 @@ test.describe(
 
         await section.saveButton.click();
         await settings.shell.toasts.expectSuccess('Retention policy saved successfully!');
-        await expect(section.status).toContainText('keeps the newest 1 versions');
+        await expect(section.status).toContainText('keeps the newest 1 version of every package');
 
         await section.runButton.click();
         await settings.shell.toasts.expectSuccess('The retention policy runs within a minute.');
+        // A scheduled run may come first (the policy is due as soon as it is enabled): wait for the manual one.
+        const manualRun = section.runs.filter({ hasText: 'manual' }).first();
         await expect
           .poll(
             async () => {
               await section.refreshRuns.click();
-              return section.runs.first().getByTestId('retention-policy-run-status').textContent();
+              return manualRun
+                .getByTestId('retention-policy-run-status')
+                .textContent({ timeout: 1_000 })
+                .catch(() => null);
             },
-            { timeout: RUN_TIMEOUT_MS, message: 'the run appears and finishes' },
+            { timeout: RUN_TIMEOUT_MS, message: 'the manual run appears and finishes' },
           )
           .toBe('SUCCEEDED');
-        await expect(section.runs.first()).toContainText('3 deleted');
+        await expect(manualRun).toContainText('3 deleted');
 
-        await section.runs.first().getByRole('button').first().click();
+        await manualRun.getByRole('button').first().click();
         await expect(section.runVersions).toHaveCount(3);
 
         const remaining = await callOperation(

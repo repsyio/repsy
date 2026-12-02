@@ -170,6 +170,23 @@ describe('RetentionPolicyComponent', () => {
     expect(component.runVersions).toEqual([]);
   });
 
+  it('says in one line what the saved policy keeps', () => {
+    component.ngOnInit();
+    expect(component.statusText).toBe('Retention does not run');
+
+    api.updateRetentionPolicyStatus.and.returnValue(
+      of({ ...DISABLED, enabled: true, keepLastN: 1, keepDays: 0 }) as never,
+    );
+    component.onToggleChange(true);
+    expect(component.statusText).toBe('Retention runs every week: keeps the newest 1 version of every package');
+
+    api.updateRetentionPolicyStatus.and.returnValue(of({ ...DISABLED, enabled: true }) as never);
+    component.onToggleChange(true);
+    expect(component.statusText).toBe(
+      'Retention runs every week: keeps the newest 10 versions of every package and anything younger than 30 days',
+    );
+  });
+
   it('says what deleting means for the formats where it matters', () => {
     component.repoType = 'cargo';
     expect(component.formatHint).toContain('Cargo.lock');
