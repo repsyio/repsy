@@ -16,6 +16,7 @@
 package io.repsy.os.server.protocols.golang.shared.go_module.repositories;
 
 import io.repsy.os.server.protocols.golang.shared.go_module.dtos.GoModuleVersionListItem;
+import io.repsy.os.server.protocols.golang.shared.go_module.dtos.GoRetentionVersionItem;
 import io.repsy.os.server.protocols.golang.shared.go_module.entities.GoModuleVersion;
 import java.util.List;
 import java.util.Optional;
@@ -54,4 +55,14 @@ public interface GoModuleVersionRepository extends JpaRepository<GoModuleVersion
       """)
   Page<GoModuleVersionListItem> findAllByModuleIdContainsVersion(
       UUID moduleId, String search, Pageable pageable);
+
+  /** Every version of every module of the repo, for its retention policy (RPS-2800). */
+  @Query(
+      """
+      select m.modulePath as packageName, v.version as version, v.createdAt as createdAt
+      from GoModuleVersion v
+        join v.goModule m
+      where m.repo.id = :repoId
+      """)
+  List<GoRetentionVersionItem> findRetentionVersionsByRepoId(UUID repoId);
 }

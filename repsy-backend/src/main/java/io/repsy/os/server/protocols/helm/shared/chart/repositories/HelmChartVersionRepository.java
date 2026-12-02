@@ -15,6 +15,7 @@
  */
 package io.repsy.os.server.protocols.helm.shared.chart.repositories;
 
+import io.repsy.os.server.protocols.helm.shared.chart.dtos.HelmRetentionVersionItem;
 import io.repsy.os.server.protocols.helm.shared.chart.entities.HelmChart;
 import io.repsy.os.server.protocols.helm.shared.chart.entities.HelmChartVersion;
 import java.util.List;
@@ -89,4 +90,18 @@ public interface HelmChartVersionRepository extends JpaRepository<HelmChartVersi
           """)
   Page<HelmChartVersion> findLatestByRepoIdAndQuery(
       @Param("repoId") UUID repoId, @Param("pattern") String pattern, Pageable pageable);
+
+  /**
+   * Every version of every chart of the repo, pushed the classic way or as OCI, for its retention
+   * policy (RPS-2800).
+   */
+  @Query(
+      """
+      select c.name as packageName, v.version as version, v.createdAt as createdAt,
+        v.size as size
+      from HelmChartVersion v
+        join v.chart c
+      where c.repo.id = :repoId
+      """)
+  List<HelmRetentionVersionItem> findRetentionVersionsByRepoId(@Param("repoId") UUID repoId);
 }
