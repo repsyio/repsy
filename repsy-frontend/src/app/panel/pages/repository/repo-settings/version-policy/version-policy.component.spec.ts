@@ -18,6 +18,7 @@ import { FormControl, FormGroup } from '@angular/forms';
 import { of, throwError } from 'rxjs';
 
 import { ReposApi, VersionPolicy } from '../../../../../../generated/api';
+import { SelectorComponent } from '../../../../shared/components/selector/selector.component';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { RepoType } from '../../../../shared/dtos/repo/repo-type';
 import { lastSentForm } from '../testing/repo-settings-spec-helpers';
@@ -34,7 +35,7 @@ function parentForm(policy = 'NONE', pattern: string | null = null, exemptTags: 
   });
 }
 
-// RPS-2785: laid out like Version Allowance; the selector saves at once, a pattern when it is entered.
+// RPS-2785: labelled rows; the selector saves at once, a valid pattern when it is entered, tags as they change.
 describe('VersionPolicyComponent', () => {
   let component: VersionPolicyComponent;
   let repoApi: jasmine.SpyObj<ReposApi>;
@@ -56,12 +57,13 @@ describe('VersionPolicyComponent', () => {
   });
 
   it('starts from the stored policy, pattern and exempt tags', () => {
-    open(RepoType.DOCKER, parentForm('REGEX', '[0-9]+', ['latest', 'stable']));
+    open(RepoType.DOCKER, parentForm('CALVER', 'YYYY.0M.MICRO', ['latest', 'stable']));
 
-    expect(component.selectedOption).toBe('regex');
-    expect(component.pattern).toBe('[0-9]+');
-    expect(component.exemptTags).toBe('latest, stable');
-    expect(component.needsPattern).toBeTrue();
+    expect(component.selectedOption).toBe('CalVer');
+    expect(component.pattern).toBe('YYYY.0M.MICRO');
+    expect(component.check.error).toBeNull();
+    expect(component.check.example).toMatch(/^\d{4}\.\d{2}\.0$/);
+    expect(component.exemptTags).toEqual(['latest', 'stable']);
   });
 
   it('saves SemVer as soon as it is chosen, without a pattern', () => {
@@ -71,7 +73,7 @@ describe('VersionPolicyComponent', () => {
 
     expect(repoApi.updateRepoSettings.calls.mostRecent().args[0]).toBe(REPO);
     expect(lastSentForm(repoApi.updateRepoSettings, 1)).toEqual({ versionPolicy: 'SEMVER', versionPattern: '' });
-    expect(component.parentForm.get('versionPolicy').value).toBe(VersionPolicy.Semver);
+    expect(component.policy).toBe(VersionPolicy.Semver);
     expect(toastService.show).toHaveBeenCalledOnceWith('Version policy saved', 'success');
   });
 
@@ -80,7 +82,6 @@ describe('VersionPolicyComponent', () => {
 
     component.selectPolicy('CalVer');
     expect(repoApi.updateRepoSettings).not.toHaveBeenCalled();
-    expect(component.needsPattern).toBeTrue();
 
     component.usePreset('YYYY.0M.MICRO');
 
@@ -88,17 +89,26 @@ describe('VersionPolicyComponent', () => {
       versionPolicy: 'CALVER',
       versionPattern: 'YYYY.0M.MICRO',
     });
-    expect(component.parentForm.get('versionPattern').value).toBe('YYYY.0M.MICRO');
   });
 
-  it('saves a typed regex once, and not an empty or unchanged one', () => {
+  it('shows the error of an invalid pattern and does not send it', () => {
+    open(RepoType.NPM, parentForm());
+    component.selectPolicy('CalVer');
+
+    component.pattern = 'htrhfervger54tr';
+    component.checkTyped();
+    component.savePattern();
+
+    expect(component.check.error).toContain('is not a CalVer token');
+    expect(repoApi.updateRepoSettings).not.toHaveBeenCalled();
+  });
+
+  it('saves a valid regex once, and not an empty or unchanged one', () => {
     open(RepoType.MAVEN, parentForm());
     component.selectPolicy('regex');
 
     component.pattern = '  ';
     component.savePattern();
-    expect(repoApi.updateRepoSettings).not.toHaveBeenCalled();
-
     component.pattern = '[0-9]+\\.[0-9]+';
     component.savePattern();
     component.savePattern();
@@ -110,29 +120,49 @@ describe('VersionPolicyComponent', () => {
     });
   });
 
-  it('saves the exempt tags of a Docker repository as one string, and not when unchanged', () => {
+  it('adds typed Docker tags as chips and saves them as one string', () => {
     open(RepoType.DOCKER, parentForm('SEMVER', null, ['latest']));
 
-    component.exemptTags = 'latest';
-    component.saveExemptTags();
-    expect(repoApi.updateRepoSettings).not.toHaveBeenCalled();
+    component.newTag = 'stable, nightly';
+    component.addTags();
 
-    component.exemptTags = ' latest,stable  nightly ,';
-    component.saveExemptTags();
-
+    expect(component.exemptTags).toEqual(['latest', 'stable', 'nightly']);
+    expect(component.newTag).toBe('');
     expect(lastSentForm(repoApi.updateRepoSettings, 1)).toEqual({ versionPolicyExemptTags: 'latest,stable,nightly' });
-    expect(component.parentForm.get('versionPolicyExemptTags').value).toEqual(['latest', 'stable', 'nightly']);
   });
 
-  it('goes back to the stored policy when saving fails', () => {
+  it('removes a chip and saves, and refuses an invalid tag without sending it', () => {
+    open(RepoType.DOCKER, parentForm('SEMVER', null, ['latest', 'stable']));
+
+    component.removeTag('stable');
+    expect(lastSentForm(repoApi.updateRepoSettings, 1)).toEqual({ versionPolicyExemptTags: 'latest' });
+
+    component.newTag = '-bad';
+    component.addTags();
+    expect(component.tagError).toBe('"-bad" is not a valid Docker tag');
+    expect(repoApi.updateRepoSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds the typed tag on Enter or a comma', () => {
+    open(RepoType.DOCKER, parentForm());
+    component.newTag = 'latest';
+    const comma = new KeyboardEvent('keydown', { key: ',' });
+
+    component.onTagKey(comma);
+
+    expect(lastSentForm(repoApi.updateRepoSettings, 1)).toEqual({ versionPolicyExemptTags: 'latest' });
+  });
+
+  it('puts the selector back to the stored policy when saving fails', () => {
     repoApi.updateRepoSettings.and.returnValue(throwError(() => new Error('boom')));
     open(RepoType.MAVEN, parentForm('SEMVER'));
+    component.selector = { selectedOption: 'any' } as SelectorComponent;
 
     component.selectPolicy('any');
 
     expect(component.selectedOption).toBe('SemVer');
+    expect(component.selector.selectedOption).toBe('SemVer');
     expect(component.policy).toBe(VersionPolicy.Semver);
-    expect(component.parentForm.get('versionPolicy').value).toBe('SEMVER');
     expect(component.isSaving).toBeFalse();
     expect(toastService.show).not.toHaveBeenCalled();
   });
