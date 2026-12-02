@@ -244,6 +244,7 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "tokenId",
           "publicKeyId",
           "keyStoreId",
+          "runId",
           "scanId");
 
   /** What a panel JSON property or a query or path parameter is called: camelCase. */

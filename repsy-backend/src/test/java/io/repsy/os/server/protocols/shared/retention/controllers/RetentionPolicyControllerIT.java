@@ -42,10 +42,8 @@ class RetentionPolicyControllerIT extends AbstractIT {
 
   private static final String BASE = "/api/repos/%s/retention-policy";
   private static final String RULES =
-      """
-      {"cadence":"DAILY","packageRegex":"app-.*","keepVersionRegex":".*-lts","keepLastN":3,
-       "keepDays":14,"prereleaseOnly":true}
-      """;
+      "{\"cadence\":\"DAILY\",\"packageRegex\":\"app-.*\",\"keepVersionRegex\":\".*-lts\","
+          + "\"keepLastN\":3,\"keepDays\":14,\"prereleaseOnly\":true}";
 
   @Autowired private RetentionPolicyFacade retentionPolicyFacade;
 

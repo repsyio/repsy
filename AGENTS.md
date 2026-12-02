@@ -645,7 +645,7 @@ rule changes, change it in both repositories together. Every API change follows 
   fine as the first segment after `/api/` and after a complete repo pair (`/settings`, `/deploy-tokens`).
 - Path variable names are the same in both APIs and in every format: `{repoName}`, `{packageName}` (the unit that holds
   versions: crate, chart, npm, NuGet or PyPI package, gem), `{imageName}`, `{groupName}` and `{artifactName}` (Maven),
-  `{version}`, `{tagName}`, `{digest}`, `{reference}`, `{userId}`, `{tokenId}`, `{scanId}`, `{keyStoreId}`. Ids are
+  `{version}`, `{tagName}`, `{digest}`, `{reference}`, `{userId}`, `{tokenId}`, `{scanId}`, `{runId}`, `{keyStoreId}`. Ids are
   always `{xxxId}`, never `{xxxUuid}`.
 - **Version sub-resource for every format**: `/{packageName}/versions` (list) and `/{packageName}/versions/{version}`
   (detail, delete).
