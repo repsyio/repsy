@@ -23,8 +23,10 @@ import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -32,6 +34,7 @@ import freemarker.template.Configuration;
 import io.repsy.core.error_handling.exceptions.BadRequestException;
 import io.repsy.core.error_handling.exceptions.ItemNotFoundException;
 import io.repsy.libs.storage.core.dtos.BaseUsages;
+import io.repsy.libs.storage.core.dtos.StorageItemInfo;
 import io.repsy.libs.storage.core.dtos.StoragePath;
 import io.repsy.libs.storage.core.exceptions.IsADirectoryException;
 import io.repsy.libs.storage.core.services.StorageStrategy;
@@ -55,6 +58,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.maven.artifact.repository.metadata.Metadata;
+import org.apache.maven.artifact.repository.metadata.SnapshotVersion;
 import org.apache.maven.artifact.repository.metadata.io.xpp3.MetadataXpp3Reader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -1148,5 +1152,216 @@ class AbstractMavenStorageServiceTest {
 
     release.countDown();
     append.get(10, TimeUnit.SECONDS);
+  }
+
+  private static final String SNAPSHOT_DIR = "com/example/demo/1.0-SNAPSHOT/";
+  private static final String OLD_BUILD = "1.0-20261201.101010-1";
+  private static final String NEW_BUILD = "1.0-20261202.101010-2";
+
+  private static final String SNAPSHOT_METADATA_XML =
+      """
+      <metadata modelVersion="1.1.0">
+        <groupId>com.example</groupId>
+        <artifactId>demo</artifactId>
+        <version>1.0-SNAPSHOT</version>
+        <versioning>
+          <snapshot><timestamp>%s</timestamp><buildNumber>%d</buildNumber></snapshot>
+          <lastUpdated>20261202101010</lastUpdated>
+          <snapshotVersions>
+            <snapshotVersion><extension>jar</extension><value>1.0-20261201.101010-1</value>
+              <updated>20261201101010</updated></snapshotVersion>
+            <snapshotVersion><extension>jar</extension><value>1.0-20261202.101010-2</value>
+              <updated>20261202101010</updated></snapshotVersion>
+          </snapshotVersions>
+        </versioning>
+      </metadata>
+      """;
+
+  private static StorageItemInfo fileItem(final String name, final long size) {
+    return StorageItemInfo.builder().name(name).size(size).build();
+  }
+
+  private Metadata storedSnapshotMetadata() throws Exception {
+    return new MetadataXpp3Reader()
+        .read(new ByteArrayInputStream(this.files.get(SNAPSHOT_DIR + METADATA_FILENAME)), false);
+  }
+
+  @Test
+  @DisplayName("deleting a snapshot build moves every file of that build only and counts them")
+  void deleteSnapshotBuildDeletesOnlyItsFiles() {
+    when(this.storageStrategy.listDirectoryContents(any()))
+        .thenReturn(
+            new ArrayList<>(
+                List.of(
+                    StorageItemInfo.builder().name("sub").directory(true).build(),
+                    fileItem("demo-" + OLD_BUILD + ".jar", 100),
+                    fileItem("demo-" + OLD_BUILD + "-sources.jar.sha1", 40),
+                    StorageItemInfo.builder().name("demo-" + OLD_BUILD + ".pom").build(),
+                    fileItem("demo-" + NEW_BUILD + ".jar", 200),
+                    fileItem("demo-1.0-SNAPSHOT.jar", 300),
+                    fileItem(METADATA_FILENAME, 500))));
+
+    final var usage =
+        this.storageService.deleteSnapshotBuild(
+            REPO_ID, GROUP, ARTIFACT, "1.0-SNAPSHOT", OLD_BUILD);
+
+    assertThat(usage).isEqualTo(140L);
+    verify(this.storageStrategy)
+        .delete(argThat(pathEndingWith(SNAPSHOT_DIR + "demo-" + OLD_BUILD + ".jar")));
+    verify(this.storageStrategy)
+        .delete(argThat(pathEndingWith(SNAPSHOT_DIR + "demo-" + OLD_BUILD + ".pom")));
+    verify(this.storageStrategy, times(3)).delete(any());
+  }
+
+  @Test
+  @DisplayName("deleting a snapshot build of a directory that is gone frees nothing")
+  void deleteSnapshotBuildOfAMissingDirectory() {
+    when(this.storageStrategy.listDirectoryContents(any()))
+        .thenThrow(new ItemNotFoundException("resourceNotFound"));
+
+    assertThat(
+            this.storageService.deleteSnapshotBuild(
+                REPO_ID, GROUP, ARTIFACT, "1.0-SNAPSHOT", OLD_BUILD))
+        .isZero();
+    verify(this.storageStrategy, never()).delete(any());
+  }
+
+  @Test
+  @DisplayName("removing an old build from the snapshot metadata keeps the newest as the snapshot")
+  void deleteSnapshotBuildFromMetadataDropsTheBuild() throws Exception {
+    useInMemoryStorage();
+    this.files.put(
+        SNAPSHOT_DIR + METADATA_FILENAME,
+        SNAPSHOT_METADATA_XML.formatted("20261202.101010", 2).getBytes(UTF_8));
+    this.files.put(SNAPSHOT_DIR + METADATA_FILENAME + ".sha1", "stale".getBytes(UTF_8));
+
+    this.storageService.deleteSnapshotBuildFromMetadata(
+        repoInfo(), GROUP, ARTIFACT, "1.0-SNAPSHOT", OLD_BUILD, NEW_BUILD);
+
+    final var versioning = storedSnapshotMetadata().getVersioning();
+
+    assertThat(versioning.getSnapshotVersions())
+        .extracting(SnapshotVersion::getVersion)
+        .containsExactly(NEW_BUILD);
+    assertThat(versioning.getSnapshot().getTimestamp()).isEqualTo("20261202.101010");
+    assertThat(versioning.getSnapshot().getBuildNumber()).isEqualTo(2);
+    assertThat(versioning.getLastUpdated()).isNotEqualTo("20261202101010");
+    assertThat(new String(this.files.get(SNAPSHOT_DIR + METADATA_FILENAME + ".sha1"), UTF_8))
+        .isEqualTo(DigestUtils.sha1Hex(this.files.get(SNAPSHOT_DIR + METADATA_FILENAME)));
+  }
+
+  @Test
+  @DisplayName("a snapshot that names the deleted build moves to the newest build that stays")
+  void deleteSnapshotBuildFromMetadataMovesTheSnapshot() throws Exception {
+    useInMemoryStorage();
+    this.files.put(
+        SNAPSHOT_DIR + METADATA_FILENAME,
+        SNAPSHOT_METADATA_XML.formatted("20261201.101010", 1).getBytes(UTF_8));
+
+    this.storageService.deleteSnapshotBuildFromMetadata(
+        repoInfo(), GROUP, ARTIFACT, "1.0-SNAPSHOT", OLD_BUILD, NEW_BUILD);
+
+    final var snapshot = storedSnapshotMetadata().getVersioning().getSnapshot();
+
+    assertThat(snapshot.getTimestamp()).isEqualTo("20261202.101010");
+    assertThat(snapshot.getBuildNumber()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("a snapshot that names the deleted build is dropped when no build stays")
+  void deleteSnapshotBuildFromMetadataWithoutNewest() throws Exception {
+    useInMemoryStorage();
+    this.files.put(
+        SNAPSHOT_DIR + METADATA_FILENAME,
+        SNAPSHOT_METADATA_XML.formatted("20261201.101010", 1).getBytes(UTF_8));
+
+    this.storageService.deleteSnapshotBuildFromMetadata(
+        repoInfo(), GROUP, ARTIFACT, "1.0-SNAPSHOT", OLD_BUILD, null);
+
+    assertThat(storedSnapshotMetadata().getVersioning().getSnapshot()).isNull();
+  }
+
+  @Test
+  @DisplayName("snapshot metadata that does not name the build, or has none, is not written")
+  void deleteSnapshotBuildFromMetadataWritesNothingWhenNotListed() throws Exception {
+    useInMemoryStorage();
+    this.files.put(
+        SNAPSHOT_DIR + METADATA_FILENAME,
+        SNAPSHOT_METADATA_XML.formatted("20261202.101010", 2).getBytes(UTF_8));
+
+    final var unlisted =
+        this.storageService.deleteSnapshotBuildFromMetadata(
+            repoInfo(), GROUP, ARTIFACT, "1.0-SNAPSHOT", "1.0-20200101.000000-9", NEW_BUILD);
+
+    this.files.put(SNAPSHOT_DIR + METADATA_FILENAME, "<metadata/>".getBytes(UTF_8));
+
+    final var noVersioning =
+        this.storageService.deleteSnapshotBuildFromMetadata(
+            repoInfo(), GROUP, ARTIFACT, "1.0-SNAPSHOT", OLD_BUILD, NEW_BUILD);
+
+    assertThat(unlisted.getDiskUsage()).isZero();
+    assertThat(noVersioning.getDiskUsage()).isZero();
+    assertThat(this.writes).isEmpty();
+  }
+
+  @Test
+  @DisplayName("a client's upload of snapshot metadata waits for a running build rewrite of it")
+  void clientUploadOfSnapshotMetadataWaitsForABuildRewrite() throws Exception {
+    useInMemoryStorage();
+    final var metadataPath = SNAPSHOT_DIR + METADATA_FILENAME;
+    this.files.put(
+        metadataPath, SNAPSHOT_METADATA_XML.formatted("20261202.101010", 2).getBytes(UTF_8));
+    final var inside = new CountDownLatch(1);
+    final var release = new CountDownLatch(1);
+    final var first = new AtomicBoolean(true);
+
+    doAnswer(
+            invocation -> {
+              final var path = invocation.<StoragePath>getArgument(1).getRelativePath().getPath();
+
+              if (first.getAndSet(false)) {
+                inside.countDown();
+                release.await(10, TimeUnit.SECONDS);
+              }
+
+              synchronized (this.writes) {
+                this.writes.add(path);
+              }
+
+              this.files.put(path, invocation.<InputStream>getArgument(2).readAllBytes());
+
+              return BaseUsages.ofDisk(0L);
+            })
+        .when(this.storageStrategy)
+        .write(anyString(), any(), any());
+
+    final var rewrite =
+        CompletableFuture.runAsync(
+            () -> {
+              try {
+                this.storageService.deleteSnapshotBuildFromMetadata(
+                    repoInfo(), GROUP, ARTIFACT, "1.0-SNAPSHOT", OLD_BUILD, NEW_BUILD);
+              } catch (final java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+              }
+            });
+    assertThat(inside.await(10, TimeUnit.SECONDS)).isTrue();
+
+    final var upload =
+        CompletableFuture.runAsync(
+            () ->
+                this.storageService.writeInputStreamToPath(
+                    StoragePath.of(REPO_ID, metadataPath),
+                    new ByteArrayInputStream("<metadata/>".getBytes(UTF_8)),
+                    REPO_NAME));
+
+    assertStaysBlocked(upload);
+
+    release.countDown();
+    rewrite.get(10, TimeUnit.SECONDS);
+    upload.get(10, TimeUnit.SECONDS);
+
+    assertThat(this.writes).containsExactly(metadataPath, metadataPath);
+    assertThat(new String(this.files.get(metadataPath), UTF_8)).isEqualTo("<metadata/>");
   }
 }

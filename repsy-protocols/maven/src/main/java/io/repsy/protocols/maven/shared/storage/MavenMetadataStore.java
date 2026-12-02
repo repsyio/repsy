@@ -24,12 +24,14 @@ import io.repsy.protocols.maven.shared.artifact.dtos.RegisteredPlugin;
 import io.repsy.protocols.maven.shared.utils.ArtifactMetadataSynthesizer;
 import io.repsy.protocols.maven.shared.utils.MavenMetadataUtils;
 import io.repsy.protocols.maven.shared.utils.MavenStoragePathUtils;
+import io.repsy.protocols.maven.shared.utils.SnapshotNameUtils;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -47,6 +49,8 @@ import java.util.stream.Collectors;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.maven.artifact.repository.metadata.Metadata;
 import org.apache.maven.artifact.repository.metadata.Plugin;
+import org.apache.maven.artifact.repository.metadata.Snapshot;
+import org.apache.maven.artifact.repository.metadata.Versioning;
 import org.apache.maven.artifact.repository.metadata.io.xpp3.MetadataXpp3Writer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
@@ -54,9 +58,9 @@ import org.springframework.core.io.Resource;
 /**
  * Keeps the stored {@code maven-metadata.xml} of an artifact or a group in step with what is
  * registered: it removes a deleted version, adds the versions and plugins the file lacks and
- * renames a plugin prefix, and recomputes the checksums that are stored while it deletes a stored
- * signature that no longer verifies. Every change of one file, and a client's own upload of it,
- * goes through the same lock (RPS-1437, RPS-1457).
+ * renames a plugin prefix, drops a pruned SNAPSHOT build, and recomputes the checksums that are
+ * stored while it deletes a stored signature that no longer verifies. Every change of one file, and
+ * a client's own upload of it, goes through the same lock (RPS-1437, RPS-1457).
  *
  * <p>The state is the lock table, so one instance belongs to one storage service: the locks only
  * serialize the callers that share it.
@@ -118,9 +122,9 @@ public class MavenMetadataStore<I> {
 
   /**
    * Writes a file, under the lock of its directory when it is a {@code maven-metadata.xml}. A
-   * client's own artifact-level or group-level {@code maven-metadata.xml} replaces the file whole,
-   * so it must not land between the read and the write of an append or a delete rewrite of the same
-   * file (RPS-1437, RPS-1457). Any other file is written without a lock.
+   * client's own artifact-level, group-level or SNAPSHOT version-level {@code maven-metadata.xml}
+   * replaces the file whole, so it must not land between the read and the write of an append or a
+   * delete rewrite of the same file (RPS-1437, RPS-1457). Any other file is written without a lock.
    */
   public BaseUsages write(
       final StoragePath storagePath, final InputStream inputStream, final String repoName) {
@@ -162,11 +166,35 @@ public class MavenMetadataStore<I> {
           : null;
     }
 
+    final var snapshotDirectory = snapshotMetadataDirectoryOf(relativePath);
+
+    if (snapshotDirectory != null) {
+      return snapshotDirectory;
+    }
+
     final var groupMetadata = ArtifactMetadataSynthesizer.parseGroupLevel(relativePath);
 
     return groupMetadata == null || groupMetadata.checksumAlgorithm() != null
         ? null
         : MavenStoragePathUtils.groupPaths(groupMetadata.groupId())[0];
+  }
+
+  /**
+   * The {@code SNAPSHOT} version directory of a version-level {@code maven-metadata.xml}, the one
+   * {@link #deleteSnapshotBuildFromMetadata} rewrites under its lock (RPS-2801), or {@code null}.
+   */
+  private static @Nullable Path snapshotMetadataDirectoryOf(final String relativePath) {
+
+    final var path = relativePath.startsWith("/") ? relativePath.substring(1) : relativePath;
+    final var slash = path.lastIndexOf('/');
+
+    if (slash <= 0 || !path.substring(slash + 1).equals(METADATA_FILENAME)) {
+      return null;
+    }
+
+    final var directory = path.substring(0, slash);
+
+    return directory.endsWith("SNAPSHOT") ? Path.of(directory).normalize() : null;
   }
 
   /**
@@ -196,6 +224,89 @@ public class MavenMetadataStore<I> {
 
           return true;
         });
+  }
+
+  /**
+   * Removes one timestamped build from the version-level {@code maven-metadata.xml} of a {@code
+   * SNAPSHOT} version and writes the file back (RPS-2801): every {@code <snapshotVersion>} whose
+   * {@code <value>} is the build goes, and a {@code <snapshot>} that names the build is moved to
+   * {@code newestBuildVersion}, so the file keeps resolving to a build that is stored. {@code
+   * lastUpdated} is stamped and the stored checksums and signature are handled like every other
+   * rewrite. Nothing is written when there is no file, when it has no {@code <versioning>} or when
+   * it does not name the build.
+   *
+   * @param version the {@code ...-SNAPSHOT} version, also the name of the directory
+   * @param buildVersion the timestamped build that is deleted, {@code 1.0-20261201.101010-7}
+   * @param newestBuildVersion the newest build that stays, null when none is known
+   */
+  public BaseUsages deleteSnapshotBuildFromMetadata(
+      final BaseRepoInfo<I> repoInfo,
+      final String groupId,
+      final String artifactId,
+      final String version,
+      final String buildVersion,
+      final @Nullable String newestBuildVersion)
+      throws IOException {
+
+    return this.rewriteStoredMetadata(
+        repoInfo,
+        MavenStoragePathUtils.artifactPath(groupId, artifactId).resolve(version).normalize(),
+        metadata -> {
+          final var versioning = metadata.getVersioning();
+
+          if (versioning == null) {
+            return false;
+          }
+
+          final var removed =
+              versioning.getSnapshotVersions().removeIf(v -> buildVersion.equals(v.getVersion()));
+          final var moved = moveSnapshot(versioning, buildVersion, newestBuildVersion);
+
+          if (!removed && !moved) {
+            return false;
+          }
+
+          MavenMetadataUtils.setLastUpdated(versioning, Instant.now());
+
+          return true;
+        });
+  }
+
+  /** Whether the {@code <snapshot>} names the timestamped build. */
+  private static boolean namesBuild(final Snapshot snapshot, final String buildVersion) {
+
+    final var build = SnapshotNameUtils.timestampedBuildOf(buildVersion);
+
+    return build != null
+        && build.timestamp().equals(snapshot.getTimestamp())
+        && build.buildNumber().equals(BigInteger.valueOf(snapshot.getBuildNumber()));
+  }
+
+  /** Points a {@code <snapshot>} that names the deleted build at the newest build that stays. */
+  private static boolean moveSnapshot(
+      final Versioning versioning,
+      final String buildVersion,
+      final @Nullable String newestBuildVersion) {
+
+    final var snapshot = versioning.getSnapshot();
+
+    if (snapshot == null || !namesBuild(snapshot, buildVersion)) {
+      return false;
+    }
+
+    final var newest =
+        newestBuildVersion == null
+            ? null
+            : SnapshotNameUtils.timestampedBuildOf(newestBuildVersion);
+
+    if (newest == null) {
+      versioning.setSnapshot(null);
+    } else {
+      snapshot.setTimestamp(newest.timestamp());
+      snapshot.setBuildNumber(newest.buildNumber().intValueExact());
+    }
+
+    return true;
   }
 
   /**

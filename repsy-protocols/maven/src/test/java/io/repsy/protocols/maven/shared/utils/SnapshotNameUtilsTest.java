@@ -18,6 +18,7 @@ package io.repsy.protocols.maven.shared.utils;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.repsy.libs.storage.core.dtos.StorageItemInfo;
+import java.math.BigInteger;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -222,5 +223,56 @@ class SnapshotNameUtilsTest {
       "tells a snapshot version like Maven does: the suffix, any case, or a timestamped build")
   void recognisesASnapshotVersion(final String version, final boolean expected) {
     assertThat(SnapshotNameUtils.isSnapshot(version)).isEqualTo(expected);
+  }
+
+  @ParameterizedTest(name = "{0} belongs to build {1}")
+  @CsvSource(
+      value = {
+        "lib-1.0-20261201.101010-7.jar, 1.0-20261201.101010-7",
+        "lib-1.0-20261201.101010-7-sources.jar.sha1, 1.0-20261201.101010-7",
+        "lib-1.0-20261201.101010-12.pom.asc, 1.0-20261201.101010-12",
+        "lib-1.0-SNAPSHOT.jar, null",
+        "maven-metadata.xml, null",
+        "other-1.0-20261201.101010-7.jar, null"
+      },
+      nullValues = "null")
+  @DisplayName("tells the timestamped build a file of a SNAPSHOT directory belongs to")
+  void tellsTheBuildOfAFile(final String fileName, final String expected) {
+    assertThat(SnapshotNameUtils.snapshotBuildVersionOf("lib", "1.0-SNAPSHOT", fileName))
+        .isEqualTo(expected);
+  }
+
+  @Test
+  @DisplayName("a release directory holds no snapshot build")
+  void aReleaseHoldsNoBuild() {
+    assertThat(SnapshotNameUtils.snapshotBuildVersionOf("lib", "1.0", "lib-1.0.jar")).isNull();
+  }
+
+  @Test
+  @DisplayName("lists the builds of a SNAPSHOT directory once each, oldest first by number")
+  void listsTheBuildsOldestFirst() {
+    final var files =
+        List.of(
+            "lib-1.0-20261201.101010-10.jar",
+            "lib-1.0-20261201.101010-9.jar",
+            "lib-1.0-20261201.101010-9.pom",
+            "lib-1.0-20261130.235959-11.jar",
+            "lib-1.0-SNAPSHOT.jar",
+            "maven-metadata.xml");
+
+    assertThat(SnapshotNameUtils.snapshotBuildVersions("lib", "1.0-SNAPSHOT", files))
+        .containsExactly(
+            "1.0-20261130.235959-11", "1.0-20261201.101010-9", "1.0-20261201.101010-10");
+  }
+
+  @Test
+  @DisplayName("splits a build version into its timestamp and build number")
+  void splitsABuildVersion() {
+    final var build = SnapshotNameUtils.timestampedBuildOf("1.0-20261201.101010-7");
+
+    assertThat(build)
+        .isEqualTo(
+            new SnapshotNameUtils.TimestampedBuild("20261201.101010", BigInteger.valueOf(7)));
+    assertThat(SnapshotNameUtils.timestampedBuildOf("1.0-SNAPSHOT")).isNull();
   }
 }

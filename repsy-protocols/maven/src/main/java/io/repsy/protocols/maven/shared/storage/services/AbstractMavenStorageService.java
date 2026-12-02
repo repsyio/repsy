@@ -31,6 +31,7 @@ import io.repsy.protocols.maven.shared.artifact.dtos.PluginPrefixChange;
 import io.repsy.protocols.maven.shared.artifact.dtos.RegisteredPlugin;
 import io.repsy.protocols.maven.shared.storage.MavenMetadataStore;
 import io.repsy.protocols.maven.shared.utils.MavenStoragePathUtils;
+import io.repsy.protocols.maven.shared.utils.SnapshotNameUtils;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.storage.AbstractArtifactStorageService;
@@ -365,6 +366,50 @@ public abstract class AbstractMavenStorageService<I> extends AbstractArtifactSto
       throws IOException {
 
     return this.metadataStore.replacePluginPrefixInGroupMetadata(repoInfo, groupId, change);
+  }
+
+  @Override
+  public long deleteSnapshotBuild(
+      final UUID repoId,
+      final String groupId,
+      final String artifactId,
+      final String version,
+      final String buildVersion) {
+
+    final var versionPath = this.getPath(groupId, artifactId, version);
+
+    // The directory ends with a slash: an S3 listing of the bare prefix returns the directory
+    // itself and none of its files (RPS-2726).
+    final var items = this.listDirectoryOrEmpty(StoragePath.of(repoId, versionPath + "/"));
+    var usage = 0L;
+
+    for (final var item : items) {
+      if (item.isDirectory()
+          || !buildVersion.equals(
+              SnapshotNameUtils.snapshotBuildVersionOf(artifactId, version, item.getName()))) {
+        continue;
+      }
+
+      usage += item.getSize() == null ? 0L : item.getSize();
+      this.storageStrategy.delete(
+          StoragePath.of(repoId, versionPath.resolve(item.getName()).toString()));
+    }
+
+    return usage;
+  }
+
+  @Override
+  public BaseUsages deleteSnapshotBuildFromMetadata(
+      final BaseRepoInfo<I> repoInfo,
+      final String groupId,
+      final String artifactId,
+      final String version,
+      final String buildVersion,
+      final @Nullable String newestBuildVersion)
+      throws IOException {
+
+    return this.metadataStore.deleteSnapshotBuildFromMetadata(
+        repoInfo, groupId, artifactId, version, buildVersion, newestBuildVersion);
   }
 
   @Override
