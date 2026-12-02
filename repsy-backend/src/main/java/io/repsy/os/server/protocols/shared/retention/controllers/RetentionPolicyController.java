@@ -25,7 +25,7 @@ import io.repsy.os.generated.model.RetentionPreviewInfo;
 import io.repsy.os.generated.model.RetentionRunItem;
 import io.repsy.os.generated.model.RetentionRunVersionItem;
 import io.repsy.os.server.protocols.shared.aop.config.RepoOperation;
-import io.repsy.os.server.protocols.shared.retention.services.RetentionPolicyFacade;
+import io.repsy.os.server.protocols.shared.retention.facades.RetentionPolicyFacade;
 import io.repsy.os.server.protocols.shared.retention.services.RetentionPolicyService;
 import io.repsy.os.server.protocols.shared.retention.services.RetentionRunTxService;
 import io.repsy.os.shared.repo.dtos.RepoInfo;

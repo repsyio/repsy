@@ -16,7 +16,7 @@
 package io.repsy.os.server.protocols.shared.retention.tasks;
 
 import io.repsy.os.config.async.MaintenanceTaskExecutorConfig;
-import io.repsy.os.server.protocols.shared.retention.services.RetentionPolicyFacade;
+import io.repsy.os.server.protocols.shared.retention.facades.RetentionPolicyFacade;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

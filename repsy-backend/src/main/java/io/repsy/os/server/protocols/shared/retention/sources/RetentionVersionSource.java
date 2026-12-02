@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.os.server.protocols.shared.sources;
+package io.repsy.os.server.protocols.shared.retention.sources;
 
 import io.repsy.libs.storage.core.dtos.BaseUsages;
 import io.repsy.os.server.protocols.shared.retention.dtos.RetentionVersion;

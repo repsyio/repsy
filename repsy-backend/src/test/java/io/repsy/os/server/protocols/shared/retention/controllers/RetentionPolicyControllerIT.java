@@ -15,7 +15,6 @@
  */
 package io.repsy.os.server.protocols.shared.retention.controllers;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -26,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.repsy.os.AbstractIT;
-import io.repsy.os.server.protocols.shared.retention.services.RetentionPolicyFacade;
+import io.repsy.os.server.protocols.shared.retention.facades.RetentionPolicyFacade;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import java.util.UUID;

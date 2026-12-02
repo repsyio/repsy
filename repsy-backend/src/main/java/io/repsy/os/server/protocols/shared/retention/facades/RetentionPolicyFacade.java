@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.os.server.protocols.shared.retention.services;
+package io.repsy.os.server.protocols.shared.retention.facades;
 
 import io.repsy.core.error_handling.exceptions.BadRequestException;
 import io.repsy.os.generated.model.RetentionPolicyForm;
@@ -23,8 +23,10 @@ import io.repsy.os.server.protocols.shared.retention.configs.RetentionProperties
 import io.repsy.os.server.protocols.shared.retention.dtos.RetentionCriteria;
 import io.repsy.os.server.protocols.shared.retention.dtos.RetentionVersion;
 import io.repsy.os.server.protocols.shared.retention.entities.RetentionPolicy;
+import io.repsy.os.server.protocols.shared.retention.services.RetentionPolicyService;
+import io.repsy.os.server.protocols.shared.retention.services.RetentionRunTxService;
+import io.repsy.os.server.protocols.shared.retention.sources.RetentionVersionSource;
 import io.repsy.os.server.protocols.shared.retention.utils.RetentionRuleUtils;
-import io.repsy.os.server.protocols.shared.sources.RetentionVersionSource;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.repo.mappers.RepoMapper;
 import io.repsy.os.shared.repo.services.RepoTxService;
