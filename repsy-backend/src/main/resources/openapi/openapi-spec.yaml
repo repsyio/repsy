@@ -2647,6 +2647,305 @@ paths:
         required: true
         schema:
           type: string
+  "/api/repos/{repoName}/retention-policy":
+    get:
+      tags:
+        - retention-policy
+      operationId: getRetentionPolicy
+      description: >-
+        The retention policy of a repository. A disabled default policy is created on the first
+        read, so nothing is ever deleted until a policy is enabled. Docker repositories have their
+        own cleanup policy instead (400 `retentionPolicyUnsupported`).
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RetentionPolicyItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+      summary: The retention policy of a repository
+    put:
+      tags:
+        - retention-policy
+      operationId: updateRetentionPolicy
+      description: >-
+        Replaces the rules of the retention policy. The policy must be enabled (400
+        `retentionPolicyDisabled`). The versions of a package are considered when the package name
+        matches `packageRegex` (the whole name) and, with `prereleaseOnly`, when the version is a
+        prerelease or a Maven SNAPSHOT build. Of those, the `keepLastN` newest of each package are
+        kept; any other is deleted when it is older than `keepDays`, its name does not match
+        `keepVersionRegex` and the format does not protect it (an npm version a dist-tag points
+        to). A package never loses its last version. Patterns are RE2 regular expressions of at most
+        255 characters (400 `invalidRegex`). A run deletes the oldest versions first and at most
+        `repsy.retention.max-deletions-per-run` of them; the next run goes on.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RetentionPolicyForm"
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RetentionPolicyItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+      summary: Replace the rules of the retention policy
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/retention-policy/status":
+    patch:
+      tags:
+        - retention-policy
+      operationId: updateRetentionPolicyStatus
+      description: >-
+        Enables or disables the retention policy. Enabling makes the policy due at once, so the next
+        scheduler pass runs it. Disabling clears `nextRunAt`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RetentionPolicyStatusForm"
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RetentionPolicyItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+      summary: Enable or disable the retention policy
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/retention-policy/actions/run":
+    post:
+      tags:
+        - retention-policy
+      operationId: runRetentionPolicy
+      description: >-
+        Makes the retention policy due now; the scheduler runs it on its next pass and the work
+        finishes later. The `Location` header is the list of runs, whose newest entry reports the
+        outcome. The policy must be enabled (400 `retentionPolicyDisabled`).
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '202':
+          "$ref": "#/components/responses/Accepted"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+      summary: Run the retention policy now
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/retention-policy/actions/preview":
+    post:
+      tags:
+        - retention-policy
+      operationId: previewRetentionPolicy
+      description: >-
+        The versions the given rules would delete if a run started now, oldest first, at most as
+        many as one run deletes. The rules need not be saved and the policy need not be enabled;
+        nothing is deleted or changed. Fails with 400 `invalidRegex` like an update.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RetentionPolicyForm"
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RetentionPreviewInfo"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+      summary: Preview what the retention rules would delete
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/retention-policy/runs":
+    get:
+      tags:
+        - retention-policy
+      operationId: listRetentionRuns
+      description: >-
+        The runs of the retention policy, newest first. Runs are kept for
+        `repsy.retention.history-retention` (90 days by default). Sortable by `startedAt`
+        (`property,direction`); the default is `startedAt,desc`.
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      parameters:
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/Size"
+        - "$ref": "#/components/parameters/Sort"
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PagedModelRetentionRunItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+      summary: List the runs of the retention policy
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/retention-policy/runs/{runId}/versions":
+    get:
+      tags:
+        - retention-policy
+      operationId: listRetentionRunVersions
+      description: >-
+        The versions a run of the retention policy deleted, in the order it deleted them. 404
+        `itemNotFound` when the repository has no such run. Sortable by `deletedAt`
+        (`property,direction`); the default is `deletedAt,asc`.
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      parameters:
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/Size"
+        - "$ref": "#/components/parameters/Sort"
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PagedModelRetentionRunVersionItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+      summary: List the versions a retention run deleted
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
   "/api/repos/{repoName}/docker/cleanup-policy":
     get:
       tags:
@@ -6304,6 +6603,8 @@ components:
             - repoTypeNotFound
             - resourceBusy
             - resourceNotFound
+            - retentionPolicyDisabled
+            - retentionPolicyUnsupported
             - scanAlreadyRunning
             - scanExecutorSaturated
             - scannerDisabled
@@ -7761,6 +8062,217 @@ components:
         - content
         - page
     # region: docker
+    RetentionPolicyForm:
+      type: object
+      properties:
+        cadence:
+          type: string
+          enum:
+            - DAILY
+            - WEEKLY
+            - BIWEEKLY
+            - MONTHLY
+            - QUARTERLY
+        packageRegex:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: The packages the policy applies to, matched against the whole name.
+        keepVersionRegex:
+          type: string
+          maxLength: 255
+          description: Versions whose whole name matches are never deleted. Empty keeps none.
+        keepLastN:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1000
+          description: How many of the newest versions of each package are always kept.
+        keepDays:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 3650
+          description: Only versions older than this many days are deleted. 0 deletes by count alone.
+        prereleaseOnly:
+          type: boolean
+          description: Delete only prereleases and Maven SNAPSHOT builds.
+      required:
+        - cadence
+        - packageRegex
+        - keepLastN
+        - keepDays
+        - prereleaseOnly
+    RetentionPolicyItem:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        cadence:
+          type: string
+          enum:
+            - DAILY
+            - WEEKLY
+            - BIWEEKLY
+            - MONTHLY
+            - QUARTERLY
+        packageRegex:
+          type: string
+        keepVersionRegex:
+          type: string
+        keepLastN:
+          type: integer
+          format: int32
+        keepDays:
+          type: integer
+          format: int32
+        prereleaseOnly:
+          type: boolean
+        lastRunAt:
+          type: string
+          format: date-time
+          description: When the policy last ran, absent if it never did.
+        nextRunAt:
+          type: string
+          format: date-time
+          description: When the policy runs next, absent while it is disabled.
+      required:
+        - enabled
+        - cadence
+        - packageRegex
+        - keepLastN
+        - keepDays
+        - prereleaseOnly
+    RetentionPolicyStatusForm:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required:
+        - enabled
+    RetentionPreviewInfo:
+      type: object
+      properties:
+        versionCount:
+          type: integer
+          format: int32
+          description: How many versions the next run would delete.
+        totalBytes:
+          type: integer
+          format: int64
+          description: The bytes of those versions whose size the format records.
+        versions:
+          type: array
+          items:
+            "$ref": "#/components/schemas/RetentionPreviewItem"
+      required:
+        - versionCount
+        - totalBytes
+        - versions
+    RetentionPreviewItem:
+      type: object
+      properties:
+        packageName:
+          type: string
+        version:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        size:
+          type: integer
+          format: int64
+          description: The bytes of the version, absent when the format does not record it.
+      required:
+        - packageName
+        - version
+        - createdAt
+    PagedModelRetentionRunItem:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            "$ref": "#/components/schemas/RetentionRunItem"
+        page:
+          "$ref": "#/components/schemas/PageMetadata"
+      required:
+        - content
+        - page
+    RetentionRunItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        manual:
+          type: boolean
+          description: Whether a manager started the run (`actions/run`) rather than the schedule.
+        status:
+          type: string
+          enum:
+            - RUNNING
+            - SUCCEEDED
+            - PARTIAL
+            - FAILED
+          description: >-
+            PARTIAL when some versions could not be deleted, FAILED when the run stopped before
+            deleting anything.
+        deletedVersions:
+          type: integer
+          format: int32
+        failedVersions:
+          type: integer
+          format: int32
+        freedBytes:
+          type: integer
+          format: int64
+        errorMessage:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - manual
+        - status
+        - deletedVersions
+        - failedVersions
+        - freedBytes
+        - startedAt
+    PagedModelRetentionRunVersionItem:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            "$ref": "#/components/schemas/RetentionRunVersionItem"
+        page:
+          "$ref": "#/components/schemas/PageMetadata"
+      required:
+        - content
+        - page
+    RetentionRunVersionItem:
+      type: object
+      properties:
+        packageName:
+          type: string
+        version:
+          type: string
+        freedBytes:
+          type: integer
+          format: int64
+        deletedAt:
+          type: string
+          format: date-time
+      required:
+        - packageName
+        - version
+        - freedBytes
+        - deletedAt
     CleanupPolicyForm:
       type: object
       properties:

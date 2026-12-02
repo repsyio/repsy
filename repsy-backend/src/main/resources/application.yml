@@ -349,6 +349,19 @@ repsy:
       initial-delay: ${TRASH_CLEANUP_INITIAL_DELAY:PT15M}
       interval: ${TRASH_CLEANUP_INTERVAL:PT24H}
 
+  # The retention policies of the repos (RPS-2799): every format but Docker, which has its cleanup
+  # policy. A policy is created disabled; only a manager of the repo enables it, so a pass does
+  # nothing until then. One pass runs at most `batch-size` due policies, and one run deletes at most
+  # `max-deletions-per-run` versions (the oldest first; the next run goes on). The run history is
+  # kept `history-retention`. Durations are ISO-8601.
+  retention:
+    enabled: ${RETENTION_ENABLED:true}
+    initial-delay: ${RETENTION_INITIAL_DELAY:PT3M}
+    interval: ${RETENTION_INTERVAL:PT1M}
+    batch-size: ${RETENTION_BATCH_SIZE:20}
+    max-deletions-per-run: ${RETENTION_MAX_DELETIONS_PER_RUN:500}
+    history-retention: ${RETENTION_HISTORY_RETENTION:P90D}
+
 logging:
   level:
     root: WARN

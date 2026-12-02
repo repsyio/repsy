@@ -175,6 +175,8 @@ repoScopeNotMatched
 repoTypeNotFound
 resourceBusy
 resourceNotFound
+retentionPolicyDisabled
+retentionPolicyUnsupported
 scanAlreadyRunning
 scanExecutorSaturated
 scannerDisabled

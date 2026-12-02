@@ -104,6 +104,8 @@ export const ERROR_CODES = {
   REPO_SCOPE_NOT_MATCHED: 'repoScopeNotMatched',
   RESOURCE_BUSY: 'resourceBusy',
   RESOURCE_NOT_FOUND: 'resourceNotFound',
+  RETENTION_POLICY_DISABLED: 'retentionPolicyDisabled',
+  RETENTION_POLICY_UNSUPPORTED: 'retentionPolicyUnsupported',
   SESSION_EXPIRED: 'sessionExpired',
   SHA256_DIGEST_MISMATCH: 'sha256DigestMismatch',
   SHA256_DIGEST_MISSING: 'sha256DigestMissing',

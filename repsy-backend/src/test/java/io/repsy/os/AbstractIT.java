@@ -195,6 +195,10 @@ public abstract class AbstractIT {
     // the timer: they call purgeOlderThan directly.
     registry.add("repsy.maven.pending-signature.purge-initial-delay", () -> "PT24H");
     registry.add("repsy.maven.pending-signature.purge-interval", () -> "PT24H");
+    // The retention scheduler deletes package versions across the shared database. No IT relies on
+    // the timer: they call RetentionPolicyFacade.runDuePolicies directly.
+    registry.add("repsy.retention.initial-delay", () -> "PT24H");
+    registry.add("repsy.retention.interval", () -> "PT24H");
   }
 
   @Autowired protected MockMvc mockMvc;
