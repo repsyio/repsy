@@ -125,20 +125,24 @@
     <div class="mt-6">
       <div class="mb-2 flex items-center justify-between">
         <h4 class="text-[14px] text-[#FDFDFD]">Recent runs</h4>
-        <button data-testid="cleanup-policy-refresh-runs" (click)="onRefreshRuns()" class="text-[13px] text-[#9FA0A0]">
+        <button
+          data-testid="cleanup-policy-refresh-runs"
+          (click)="runHistory.load()"
+          class="text-[13px] text-[#9FA0A0]"
+        >
           Refresh
         </button>
       </div>
-      @if (runs.length === 0) {
+      @if (runHistory.runs.length === 0) {
         <p data-testid="cleanup-policy-no-runs" class="text-[13px] text-[#9FA0A0]">The policy has not run yet.</p>
       } @else {
         <ul class="flex flex-col gap-2">
-          @for (run of runs; track run.id) {
+          @for (run of runHistory.runs; track run.id) {
             <li data-testid="cleanup-policy-run-item" class="rounded-[8px] border border-[#404141] p-3 text-[13px]">
               <button
                 type="button"
                 class="flex w-full justify-between text-left text-[#FDFDFD]"
-                (click)="onToggleRun(run)"
+                (click)="runHistory.toggle(run)"
               >
                 <span>
                   {{ run.startedAt | date: 'medium' }} · {{ run.manual ? 'manual' : 'scheduled' }} ·
@@ -155,9 +159,9 @@
               @if (run.errorMessage) {
                 <p class="text-error mt-1">{{ run.errorMessage }}</p>
               }
-              @if (openRunId === run.id) {
+              @if (runHistory.openRunId === run.id) {
                 <ul class="mt-2 text-[#9FA0A0]">
-                  @for (v of runVersions; track v.packageName + ':' + v.version + v.deletedAt) {
+                  @for (v of runHistory.versions; track v.packageName + ':' + v.version + v.deletedAt) {
                     <li data-testid="cleanup-policy-run-version">{{ v.packageName }}:{{ v.version }}</li>
                   } @empty {
                     <li>No tag was deleted.</li>

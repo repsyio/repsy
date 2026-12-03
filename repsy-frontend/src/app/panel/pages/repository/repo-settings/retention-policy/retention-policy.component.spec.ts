@@ -161,13 +161,13 @@ describe('RetentionPolicyComponent', () => {
     };
     api.listRetentionRunVersions.and.returnValue(of(versions) as never);
 
-    component.onToggleRun(run);
+    component.runHistory.toggle(run);
     expect(api.listRetentionRunVersions).toHaveBeenCalledOnceWith('npm-repo', 'run-1', 0, 50);
-    expect(component.runVersions.length).toBe(1);
+    expect(component.runHistory.versions).toHaveSize(1);
 
-    component.onToggleRun(run);
-    expect(component.openRunId).toBeUndefined();
-    expect(component.runVersions).toEqual([]);
+    component.runHistory.toggle(run);
+    expect(component.runHistory.openRunId).toBeUndefined();
+    expect(component.runHistory.versions).toEqual([]);
   });
 
   it('says in one line what the saved policy keeps', () => {

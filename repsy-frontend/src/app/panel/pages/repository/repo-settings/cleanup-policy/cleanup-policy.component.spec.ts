@@ -116,7 +116,7 @@ describe('CleanupPolicyComponent', () => {
     component.ngOnInit();
 
     expect(api.listDockerCleanupPolicyRuns).toHaveBeenCalledOnceWith('docker-repo', 0, 5);
-    expect(component.runs).toEqual([]);
+    expect(component.runHistory.runs).toEqual([]);
   });
 
   it('asks for a run and says when it starts', () => {
@@ -147,11 +147,11 @@ describe('CleanupPolicyComponent', () => {
       }) as never,
     );
 
-    component.onToggleRun(run);
+    component.runHistory.toggle(run);
     expect(api.listDockerCleanupPolicyRunVersions).toHaveBeenCalledOnceWith('docker-repo', 'run-1', 0, 50);
-    expect(component.runVersions.length).toBe(1);
+    expect(component.runHistory.versions).toHaveSize(1);
 
-    component.onToggleRun(run);
-    expect(component.openRunId).toBeUndefined();
+    component.runHistory.toggle(run);
+    expect(component.runHistory.openRunId).toBeUndefined();
   });
 });
