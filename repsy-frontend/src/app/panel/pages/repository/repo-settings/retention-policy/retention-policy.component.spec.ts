@@ -134,6 +134,22 @@ describe('RetentionPolicyComponent', () => {
     expect(component.previewing).toBeFalse();
   });
 
+  it('says the preview size is unknown, or a lower bound, when the format stores no size', () => {
+    const item = (size?: number) => ({ packageName: 'app', version: '1.0.0', createdAt: '2026-01-01T00:00:00Z', size });
+
+    component.preview = { versionCount: 2, totalBytes: 0, versions: [item(), item()] };
+    expect(component.previewSizeText).toBe('size unknown');
+
+    component.preview = { versionCount: 2, totalBytes: 2048, versions: [item(2048), item()] };
+    expect(component.previewSizeText).toBe('at least 2 K');
+
+    component.preview = { versionCount: 2, totalBytes: 3072, versions: [item(1024), item(2048)] };
+    expect(component.previewSizeText).toBe('3 K');
+
+    component.preview = { versionCount: 0, totalBytes: 0, versions: [] };
+    expect(component.previewSizeText).toBe('0 B');
+  });
+
   it('asks for a run and says when it starts', () => {
     component.ngOnInit();
     api.runRetentionPolicy.and.returnValue(of(undefined) as never);

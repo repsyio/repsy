@@ -132,7 +132,7 @@
               The next run would delete {{ preview.versionCount }} version{{
                 preview.versionCount === 1 ? '' : 's'
               }}
-              ({{ formatBytes(preview.totalBytes) }}).
+              ({{ previewSizeText }}).
             </p>
             @if (preview.versions.length > 0) {
               <ul class="max-h-[240px] overflow-y-auto text-[13px] text-[#9FA0A0]">

@@ -126,6 +126,23 @@ export class RetentionPolicyComponent implements OnInit {
     }
   }
 
+  /**
+   * The size of what the preview would delete. Some formats (npm, PyPI, NuGet, Ruby, Go, Cargo) do
+   * not store the size of a version, so the total only counts the versions whose size is known.
+   */
+  get previewSizeText(): string {
+    const versions = this.preview?.versions ?? [];
+    const known = versions.filter((v) => v.size !== undefined && v.size !== null).length;
+
+    if (versions.length > 0 && known === 0) {
+      return 'size unknown';
+    }
+
+    const total = this.formatBytes(this.preview?.totalBytes);
+
+    return known < versions.length ? `at least ${total}` : total;
+  }
+
   formatBytes(bytes: number | undefined): string {
     return ByteFormatter.formatBytes(bytes ?? 0);
   }
