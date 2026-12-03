@@ -276,6 +276,33 @@ class DockerCleanupPolicyIT extends AbstractIT {
   }
 
   @Test
+  @DisplayName("a run asked for with actions/run is recorded as manual, and only in its repo")
+  void requestedRunIsRecordedAsManual() throws Exception {
+    final var repo = this.dockerRepo();
+    final var other = this.dockerRepo();
+    this.read(repo);
+    this.read(other);
+    this.enable(repo, true);
+    this.cleanupPolicyFacade.executeCleanup();
+
+    final var accepted =
+        this.statusOf(
+            post(BASE.formatted(repo.getName()) + "/actions/run")
+                .header(AUTHORIZATION, this.panelToken));
+    this.cleanupPolicyFacade.executeCleanup();
+
+    assertThat(accepted).isEqualTo(202);
+    final var runs = this.json(repo, "/runs", "GET", null);
+    assertThat(JsonPath.<Integer>read(runs, "$.page.totalElements")).isEqualTo(2);
+    assertThat(JsonPath.<Boolean>read(runs, "$.content[0].manual")).isTrue();
+    assertThat(JsonPath.<Boolean>read(runs, "$.content[1].manual")).isFalse();
+    assertThat(JsonPath.<Integer>read(runs, "$.content[0].deletedVersions")).isZero();
+    assertThat(
+            JsonPath.<Integer>read(this.json(other, "/runs", "GET", null), "$.page.totalElements"))
+        .isZero();
+  }
+
+  @Test
   @DisplayName("deletes the old tags the rules select, then the untagged manifests they left")
   void deletesWhatTheRulesSelect() throws Exception {
     final var repo = this.dockerRepo();
@@ -317,6 +344,20 @@ class DockerCleanupPolicyIT extends AbstractIT {
     assertThat(this.tags(repo)).containsExactly("fresh", "keep-me", "latest", "v3");
     // v1, v2 and the old digest-only manifest go; the four tagged ones and the young one stay.
     assertThat(this.manifestRows(repo)).isEqualTo(5);
+    // RPS-2808: the run is in the history, with the tags it deleted and the bytes it released.
+    final var runs = this.json(repo, "/runs", "GET", null);
+    assertThat(JsonPath.<Integer>read(runs, "$.page.totalElements")).isEqualTo(1);
+    assertThat(JsonPath.<Boolean>read(runs, "$.content[0].manual")).isFalse();
+    assertThat(JsonPath.<String>read(runs, "$.content[0].status")).isEqualTo("SUCCEEDED");
+    assertThat(JsonPath.<Integer>read(runs, "$.content[0].deletedVersions")).isEqualTo(2);
+    assertThat(JsonPath.<Number>read(runs, "$.content[0].freedBytes").longValue()).isPositive();
+    final String runId = JsonPath.read(runs, "$.content[0].id");
+    final var versions = this.json(repo, "/runs/" + runId + "/versions", "GET", null);
+    assertThat(JsonPath.<List<String>>read(versions, "$.content[*].version"))
+        .containsExactlyInAnyOrder("v1", "v2");
+    assertThat(JsonPath.<List<String>>read(versions, "$.content[*].packageName"))
+        .containsOnly(IMAGE);
+
     final var body = this.read(repo);
     assertThat(JsonPath.<Object>read(body, "$.lastRunAt")).isNotNull();
     assertThat(Instant.parse(JsonPath.read(body, "$.nextRunAt")))

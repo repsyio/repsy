@@ -3105,6 +3105,102 @@ paths:
         required: true
         schema:
           type: string
+  "/api/repos/{repoName}/docker/cleanup-policy/runs":
+    get:
+      tags:
+        - docker-cleanup-policy
+      operationId: listDockerCleanupPolicyRuns
+      description: >-
+        The runs of the Docker cleanup policy, newest first (RPS-2808). Each run lists the tags it
+        deleted; its freedBytes also counts the untagged manifests and the layers the run released.
+        Fails with 400 (`repoScopeNotMatched`) when the repository is not a Docker repository. Runs are
+        kept for
+        `repsy.retention.history-retention` (90 days by default). Sortable by `startedAt`
+        (`property,direction`); the default is `startedAt,desc`.
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      parameters:
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/Size"
+        - "$ref": "#/components/parameters/Sort"
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PagedModelRetentionRunItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+      summary: List the runs of the Docker cleanup policy
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/docker/cleanup-policy/runs/{runId}/versions":
+    get:
+      tags:
+        - docker-cleanup-policy
+      operationId: listDockerCleanupPolicyRunVersions
+      description: >-
+        The tags a run of the Docker cleanup policy deleted (packageName is the image, version the
+        tag), in the order it deleted them. 404
+        `itemNotFound` when the repository has no such run. Sortable by `deletedAt`
+        (`property,direction`); the default is `deletedAt,asc`.
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      parameters:
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/Size"
+        - "$ref": "#/components/parameters/Sort"
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PagedModelRetentionRunVersionItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+      summary: List the tags a Docker cleanup run deleted
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
   "/api/docker/images/{repoName}/{imageName}":
     get:
       tags:

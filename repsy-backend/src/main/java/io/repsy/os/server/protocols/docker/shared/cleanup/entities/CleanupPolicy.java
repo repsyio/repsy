@@ -79,6 +79,10 @@ public class CleanupPolicy {
   @Column(name = "enabled", nullable = false)
   private boolean enabled;
 
+  /** Set by {@code actions/run}: the next run is recorded as manual (RPS-2808). */
+  @Column(name = "run_requested", nullable = false)
+  private boolean runRequested;
+
   @Column(name = "last_run_at")
   private Instant lastRunAt;
 

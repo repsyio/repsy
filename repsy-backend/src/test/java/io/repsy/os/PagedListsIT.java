@@ -375,6 +375,18 @@ class PagedListsIT extends AbstractIT {
               "/api/repos/{repo}/retention-policy/runs",
               false,
               "startedAt"),
+          list(
+              "listDockerCleanupPolicyRuns",
+              RepoType.DOCKER,
+              "/api/repos/{repo}/docker/cleanup-policy/runs",
+              false,
+              "startedAt"),
+          list(
+              "listDockerCleanupPolicyRunVersions",
+              RepoType.DOCKER,
+              "/api/repos/{repo}/docker/cleanup-policy/runs/" + SCAN_ID + "/versions",
+              false,
+              "deletedAt"),
           // No run exists, so the list is a 404; paging and sort are checked before the lookup.
           list(
               "listRetentionRunVersions",
