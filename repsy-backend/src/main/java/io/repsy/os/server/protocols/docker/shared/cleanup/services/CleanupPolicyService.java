@@ -19,6 +19,7 @@ import io.repsy.core.error_handling.exceptions.BadRequestException;
 import io.repsy.core.error_handling.exceptions.ItemNotFoundException;
 import io.repsy.os.generated.model.CleanupPolicyForm;
 import io.repsy.os.generated.model.CleanupPolicyItem;
+import io.repsy.os.server.protocols.docker.shared.cleanup.dtos.CleanupRunPlan;
 import io.repsy.os.server.protocols.docker.shared.cleanup.dtos.TagDeletionInfo;
 import io.repsy.os.server.protocols.docker.shared.cleanup.entities.CleanupCadence;
 import io.repsy.os.server.protocols.docker.shared.cleanup.entities.CleanupPolicy;
@@ -107,6 +108,7 @@ public class CleanupPolicyService {
 
     policy.setEnabled(enabled);
     policy.setNextRunAt(enabled ? Instant.now() : null);
+    policy.setRunRequested(false);
 
     return toItem(this.policyRepository.save(policy));
   }
@@ -125,32 +127,35 @@ public class CleanupPolicyService {
     }
 
     policy.setNextRunAt(Instant.now());
+    policy.setRunRequested(true);
     this.policyRepository.save(policy);
   }
 
   /**
    * Selects the tags of every policy that is due and moves each policy's window on, in one
-   * transaction. The tags are deleted by the caller afterwards.
+   * transaction: one plan per policy, so the caller records a run per repo (RPS-2808). The tags are
+   * deleted by the caller afterwards.
    */
   @Transactional
-  public List<TagDeletionInfo> processCleanup() {
+  public List<CleanupRunPlan> processCleanup() {
 
     final var now = Instant.now();
     final var policies = this.policyRepository.findDueForExecution(now);
     log.info("Found {} cleanup policies due for execution", policies.size());
 
-    final var allDeletions = new ArrayList<TagDeletionInfo>();
+    final var plans = new ArrayList<CleanupRunPlan>();
 
     for (final var policy : policies) {
       try {
         final var repoInfo = this.repoConverter.toRepoInfo(policy.getRepo());
-        allDeletions.addAll(this.cleanup(policy, now, repoInfo));
+        final var manual = policy.isRunRequested();
+        plans.add(new CleanupRunPlan(repoInfo, manual, this.cleanup(policy, now, repoInfo)));
       } catch (final RuntimeException e) {
         log.error("Failed to process the cleanup policy of repository {}", policy.getId(), e);
       }
     }
 
-    return allDeletions;
+    return plans;
   }
 
   private CleanupPolicy createDefaultPolicy(final UUID repoId) {
@@ -186,6 +191,7 @@ public class CleanupPolicyService {
 
     policy.setLastRunAt(now);
     policy.setNextRunAt(now.plus(policy.getCadence().getDuration()));
+    policy.setRunRequested(false);
     this.policyRepository.save(policy);
 
     return deletions;

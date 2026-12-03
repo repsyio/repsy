@@ -86,6 +86,8 @@ const EXERCISED = [
   'updateDockerCleanupPolicy',
   'updateDockerCleanupPolicyStatus',
   'runDockerCleanupPolicy',
+  'listDockerCleanupPolicyRuns',
+  'listDockerCleanupPolicyRunVersions',
 ];
 
 const CRANE_INSECURE = env.insecureRegistry ? ['--insecure'] : [];
@@ -294,6 +296,22 @@ test.describe('the Docker panel API against what crane pushed', () => {
     expect(run.status, `runDockerCleanupPolicy: ${run.text.slice(0, 300)}`).toBe(202);
     expect(run.headers.get('location'), 'Location is the policy').toContain(
       `/api/repos/${encodeURIComponent(repoName)}/docker/cleanup-policy`,
+    );
+
+    // RPS-2808: the run history of the policy. The run asked for above starts on the scheduler's next
+    // pass, so this only checks the shapes: a page of runs and, for a run that does not exist, a 404.
+    expectBare(
+      'listDockerCleanupPolicyRuns',
+      await callOperation('listDockerCleanupPolicyRuns', { repoName }),
+    );
+    expectFailure(
+      'listDockerCleanupPolicyRunVersions',
+      await callOperation('listDockerCleanupPolicyRunVersions', {
+        repoName,
+        runId: '00000000-0000-7000-8000-000000000000',
+      }),
+      404,
+      ERROR_CODES.ITEM_NOT_FOUND,
     );
 
     const disabled = expectBare(

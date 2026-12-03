@@ -14,6 +14,7 @@
 /// limitations under the License.
 ///
 
+import { DatePipe } from '@angular/common';
 import { Component, Input, OnInit } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -27,12 +28,14 @@ import {
 } from '../../../../../../generated/api';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { ToggleComponent } from '../../../../shared/components/toggle/toggle.component';
+import { ByteFormatter } from '../../../../shared/utils/byte-formatter';
+import { PolicyRunHistory } from '../../../../shared/utils/policy-run-history';
 
 @Component({
   selector: 'app-cleanup-policy',
   templateUrl: './cleanup-policy.component.html',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, ToggleComponent],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, ToggleComponent],
 })
 export class CleanupPolicyComponent implements OnInit {
   @Input() activeRepository: RepoPermissionInfo;
@@ -41,6 +44,11 @@ export class CleanupPolicyComponent implements OnInit {
   submitting = false;
   editMode = false;
   policy?: CleanupPolicyItem;
+  /** The recent runs of the policy and the versions of the one that is open (RPS-2808). */
+  readonly runHistory = new PolicyRunHistory(
+    (size) => this.api.listDockerCleanupPolicyRuns(this.activeRepository.repoName, 0, size),
+    (runId, size) => this.api.listDockerCleanupPolicyRunVersions(this.activeRepository.repoName, runId, 0, size),
+  );
 
   readonly cadenceOptions: { value: CleanupPolicyForm.CadenceEnum; label: string }[] = [
     { value: 'DAILY', label: 'Every day' },
@@ -69,6 +77,22 @@ export class CleanupPolicyComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
+    this.runHistory.load();
+  }
+
+  formatBytes(bytes: number | undefined): string {
+    return ByteFormatter.formatBytes(bytes ?? 0);
+  }
+
+  onRunNow(): void {
+    this.submitting = true;
+    this.api
+      .runDockerCleanupPolicy(this.activeRepository.repoName)
+      .pipe(finalize(() => (this.submitting = false)))
+      .subscribe({
+        next: () => this.toastService.show('The cleanup policy runs within a minute.', 'success'),
+        error: () => {},
+      });
   }
 
   get enabled(): boolean {

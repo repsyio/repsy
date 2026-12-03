@@ -81,6 +81,23 @@ public class RetentionRunTxService {
     this.runRepository.save(run);
   }
 
+  /**
+   * Adds bytes the run freed beyond its versions, such as the Docker manifests and layers a cleanup
+   * releases after its tags (RPS-2808).
+   */
+  @Transactional
+  public void addFreedBytes(final UUID runId, final long freedBytes) {
+
+    if (freedBytes <= 0) {
+      return;
+    }
+
+    final var run = this.requireRun(runId);
+
+    run.setFreedBytes(run.getFreedBytes() + freedBytes);
+    this.runRepository.save(run);
+  }
+
   @Transactional
   public void recordFailed(final UUID runId) {
 

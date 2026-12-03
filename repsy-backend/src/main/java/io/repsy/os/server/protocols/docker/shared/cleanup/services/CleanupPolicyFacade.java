@@ -16,10 +16,14 @@
 package io.repsy.os.server.protocols.docker.shared.cleanup.services;
 
 import io.repsy.libs.storage.core.dtos.BaseUsages;
+import io.repsy.os.server.protocols.docker.shared.cleanup.dtos.CleanupRunPlan;
+import io.repsy.os.server.protocols.docker.shared.cleanup.dtos.TagDeletionInfo;
 import io.repsy.os.server.protocols.docker.shared.layer.dtos.OrphanLayerInfo;
 import io.repsy.os.server.protocols.docker.shared.layer.services.OrphanLayerService;
 import io.repsy.os.server.protocols.docker.shared.tag.services.TagDeleter;
 import io.repsy.os.server.protocols.docker.shared.tag.services.UntaggedManifestCleanupService;
+import io.repsy.os.server.protocols.shared.retention.dtos.RetentionVersion;
+import io.repsy.os.server.protocols.shared.retention.services.RetentionRunTxService;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.usage.dtos.UsageChangedInfo;
 import io.repsy.os.shared.usage.services.UsageUpdateService;
@@ -27,6 +31,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -46,35 +52,72 @@ public class CleanupPolicyFacade {
   private final UntaggedManifestCleanupService untaggedManifestCleanupService;
   private final OrphanLayerService orphanLayerService;
   private final UsageUpdateService usageUpdateService;
+  private final RetentionRunTxService runTxService;
 
   // No ambient transaction: processCleanup() commits the new run windows before any tag goes, and
   // every deletion below has its own transaction.
   public void executeCleanup() {
 
-    final var deletions = this.cleanupPolicyService.processCleanup();
-    log.info("Processing {} tag deletions", deletions.size());
+    final var plans = this.cleanupPolicyService.processCleanup();
+    log.info("Processing {} due cleanup policies", plans.size());
 
-    // What the tag deletions left behind, per repo and image, and how long it has to be untagged.
-    final var touched = new LinkedHashMap<RepoInfo, Map<String, Integer>>();
+    for (final var plan : plans) {
+      this.run(plan);
+    }
+  }
 
-    for (final var info : deletions) {
-      try {
-        this.tagDeleter.deleteTag(info.repoInfo(), info.imageName(), info.tagName());
+  /**
+   * Runs one policy and records it in the run history (RPS-2808): every tag it deleted, then the
+   * bytes of the manifests and layers those tags left behind.
+   */
+  private void run(final CleanupRunPlan plan) {
 
-        touched
-            .computeIfAbsent(info.repoInfo(), repo -> new LinkedHashMap<>())
-            .merge(info.imageName(), info.keepDays(), Math::min);
-      } catch (final RuntimeException e) {
-        log.error(
-            "Failed to delete tag '{}' of image '{}' in repository '{}'",
-            info.tagName(),
-            info.imageName(),
-            info.repoInfo().getName(),
-            e);
+    final var repoInfo = plan.repoInfo();
+    final var runId = this.runTxService.startRun(repoInfo.getStorageKey(), plan.manual());
+    String error = null;
+
+    try {
+      // How long each cleaned image's manifests have to be untagged before they go.
+      final var keepDaysByImage = new LinkedHashMap<String, Integer>();
+
+      for (final var info : plan.deletions()) {
+        if (this.deleteTag(runId, info)) {
+          keepDaysByImage.merge(info.imageName(), info.keepDays(), Math::min);
+        }
       }
+
+      if (!keepDaysByImage.isEmpty()) {
+        this.runTxService.addFreedBytes(
+            runId, this.releaseUntaggedManifests(repoInfo, keepDaysByImage));
+      }
+    } catch (final RuntimeException e) {
+      log.error("The cleanup run of repository '{}' stopped", repoInfo.getName(), e);
+      error = Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName());
     }
 
-    touched.forEach(this::releaseUntaggedManifests);
+    this.runTxService.finishRun(runId, error);
+  }
+
+  private boolean deleteTag(final UUID runId, final TagDeletionInfo info) {
+
+    try {
+      this.tagDeleter.deleteTag(info.repoInfo(), info.imageName(), info.tagName());
+      // A tag frees nothing by itself (its manifest stays until released below).
+      this.runTxService.recordDeleted(
+          runId,
+          RetentionVersion.of(info.imageName(), info.tagName(), Instant.now(), false, false, null),
+          0L);
+      return true;
+    } catch (final RuntimeException e) {
+      log.error(
+          "Failed to delete tag '{}' of image '{}' in repository '{}'",
+          info.tagName(),
+          info.imageName(),
+          info.repoInfo().getName(),
+          e);
+      this.runTxService.recordFailed(runId);
+      return false;
+    }
   }
 
   /**
@@ -84,7 +127,7 @@ public class CleanupPolicyFacade {
    * their files, and the layers only they used are swept. A manifest younger than the retention is
    * left alone, so a digest-pushed manifest of a push still running is never taken.
    */
-  private void releaseUntaggedManifests(
+  private long releaseUntaggedManifests(
       final RepoInfo repoInfo, final Map<String, Integer> keepDaysByImage) {
 
     var freedBytes = 0L;
@@ -112,16 +155,21 @@ public class CleanupPolicyFacade {
               repoInfo.getStorageKey(), BaseUsages.builder().diskUsage(-1L * freedBytes).build()));
     }
 
+    var layerBytes = 0L;
+
     try {
       final var orphans = this.orphanLayerService.deleteOrphanLayers(repoInfo);
+      layerBytes = orphans.stream().mapToLong(OrphanLayerInfo::size).sum();
 
       log.info(
           "Cleanup policy of repository '{}': {} orphan layers scheduled for deletion ({} bytes)",
           repoInfo.getName(),
           orphans.size(),
-          orphans.stream().mapToLong(OrphanLayerInfo::size).sum());
+          layerBytes);
     } catch (final RuntimeException e) {
       log.error("Failed to sweep the orphan layers of repository '{}'", repoInfo.getName(), e);
     }
+
+    return freedBytes + layerBytes;
   }
 }
