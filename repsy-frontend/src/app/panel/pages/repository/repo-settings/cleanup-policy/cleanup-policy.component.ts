@@ -14,6 +14,7 @@
 /// limitations under the License.
 ///
 
+import { DatePipe } from '@angular/common';
 import { Component, Input, OnInit } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -24,15 +25,21 @@ import {
   CleanupPolicyItem,
   DockerCleanupPolicyApi,
   RepoPermissionInfo,
+  RetentionRunItem,
+  RetentionRunVersionItem,
 } from '../../../../../../generated/api';
 import { ToastService } from '../../../../shared/components/toast/toast.service';
 import { ToggleComponent } from '../../../../shared/components/toggle/toggle.component';
+import { ByteFormatter } from '../../../../shared/utils/byte-formatter';
+
+const RUNS_PAGE_SIZE = 5;
+const RUN_VERSIONS_PAGE_SIZE = 50;
 
 @Component({
   selector: 'app-cleanup-policy',
   templateUrl: './cleanup-policy.component.html',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, ToggleComponent],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, ToggleComponent],
 })
 export class CleanupPolicyComponent implements OnInit {
   @Input() activeRepository: RepoPermissionInfo;
@@ -41,6 +48,10 @@ export class CleanupPolicyComponent implements OnInit {
   submitting = false;
   editMode = false;
   policy?: CleanupPolicyItem;
+  /** The recent runs and the tags of the one that is open (RPS-2808), as in the retention section. */
+  runs: RetentionRunItem[] = [];
+  openRunId?: string;
+  runVersions: RetentionRunVersionItem[] = [];
 
   readonly cadenceOptions: { value: CleanupPolicyForm.CadenceEnum; label: string }[] = [
     { value: 'DAILY', label: 'Every day' },
@@ -69,6 +80,50 @@ export class CleanupPolicyComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
+    this.loadRuns();
+  }
+
+  formatBytes(bytes: number | undefined): string {
+    return ByteFormatter.formatBytes(bytes ?? 0);
+  }
+
+  onRunNow(): void {
+    this.submitting = true;
+    this.api
+      .runDockerCleanupPolicy(this.activeRepository.repoName)
+      .pipe(finalize(() => (this.submitting = false)))
+      .subscribe({
+        next: () => this.toastService.show('The cleanup policy runs within a minute.', 'success'),
+        error: () => {},
+      });
+  }
+
+  onRefreshRuns(): void {
+    this.loadRuns();
+  }
+
+  onToggleRun(run: RetentionRunItem): void {
+    if (this.openRunId === run.id) {
+      this.openRunId = undefined;
+      this.runVersions = [];
+      return;
+    }
+
+    this.openRunId = run.id;
+    this.runVersions = [];
+    this.api
+      .listDockerCleanupPolicyRunVersions(this.activeRepository.repoName, run.id, 0, RUN_VERSIONS_PAGE_SIZE)
+      .subscribe({
+        next: (page) => (this.runVersions = page.content ?? []),
+        error: () => {},
+      });
+  }
+
+  private loadRuns(): void {
+    this.api.listDockerCleanupPolicyRuns(this.activeRepository.repoName, 0, RUNS_PAGE_SIZE).subscribe({
+      next: (page) => (this.runs = page.content ?? []),
+      error: () => {},
+    });
   }
 
   get enabled(): boolean {

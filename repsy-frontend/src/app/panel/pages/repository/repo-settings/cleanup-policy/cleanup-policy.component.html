@@ -20,9 +20,19 @@
         Nothing is deleted while the policy is disabled.
       </p>
       @if (!editMode) {
-        <button data-testid="cleanup-policy-edit" (click)="toggleEditMode()" class="repsy-btn-secondary flex-shrink-0">
-          Edit
-        </button>
+        <div class="flex flex-shrink-0 gap-2">
+          @if (enabled) {
+            <button
+              data-testid="cleanup-policy-run"
+              (click)="onRunNow()"
+              [disabled]="submitting"
+              class="repsy-btn-secondary"
+            >
+              Run now
+            </button>
+          }
+          <button data-testid="cleanup-policy-edit" (click)="toggleEditMode()" class="repsy-btn-secondary">Edit</button>
+        </div>
       }
     </div>
 
@@ -111,5 +121,53 @@
         <p class="text-right text-xs text-[#9FA0A0]">Saving moves the next run to the new cadence.</p>
       </form>
     }
+
+    <div class="mt-6">
+      <div class="mb-2 flex items-center justify-between">
+        <h4 class="text-[14px] text-[#FDFDFD]">Recent runs</h4>
+        <button data-testid="cleanup-policy-refresh-runs" (click)="onRefreshRuns()" class="text-[13px] text-[#9FA0A0]">
+          Refresh
+        </button>
+      </div>
+      @if (runs.length === 0) {
+        <p data-testid="cleanup-policy-no-runs" class="text-[13px] text-[#9FA0A0]">The policy has not run yet.</p>
+      } @else {
+        <ul class="flex flex-col gap-2">
+          @for (run of runs; track run.id) {
+            <li data-testid="cleanup-policy-run-item" class="rounded-[8px] border border-[#404141] p-3 text-[13px]">
+              <button
+                type="button"
+                class="flex w-full justify-between text-left text-[#FDFDFD]"
+                (click)="onToggleRun(run)"
+              >
+                <span>
+                  {{ run.startedAt | date: 'medium' }} · {{ run.manual ? 'manual' : 'scheduled' }} ·
+                  <span data-testid="cleanup-policy-run-status">{{ run.status }}</span>
+                </span>
+                <span class="text-[#9FA0A0]">
+                  {{ run.deletedVersions }} tag{{ run.deletedVersions === 1 ? '' : 's' }} deleted ·
+                  {{ formatBytes(run.freedBytes) }} freed
+                  @if (run.failedVersions > 0) {
+                    · {{ run.failedVersions }} failed
+                  }
+                </span>
+              </button>
+              @if (run.errorMessage) {
+                <p class="text-error mt-1">{{ run.errorMessage }}</p>
+              }
+              @if (openRunId === run.id) {
+                <ul class="mt-2 text-[#9FA0A0]">
+                  @for (v of runVersions; track v.packageName + ':' + v.version + v.deletedAt) {
+                    <li data-testid="cleanup-policy-run-version">{{ v.packageName }}:{{ v.version }}</li>
+                  } @empty {
+                    <li>No tag was deleted.</li>
+                  }
+                </ul>
+              }
+            </li>
+          }
+        </ul>
+      }
+    </div>
   </div>
 </section>
