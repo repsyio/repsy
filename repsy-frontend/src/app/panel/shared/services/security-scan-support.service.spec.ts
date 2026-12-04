@@ -46,6 +46,13 @@ describe('SecurityScanSupportService', () => {
     expect([...(await firstValueFrom(service.getSupportedRepoTypes()))]).toEqual(['MAVEN', 'NPM']);
   });
 
+  it('hides Helm even when the scanner lists it, because a chart scan is always empty', async () => {
+    const service = createService(of(['maven', 'helm']));
+
+    expect(await firstValueFrom(service.isSupported('helm'))).toBeFalse();
+    expect([...(await firstValueFrom(service.getSupportedRepoTypes()))]).toEqual(['MAVEN']);
+  });
+
   it('treats a empty response as nothing supported', async () => {
     const service = createService(of(null));
 

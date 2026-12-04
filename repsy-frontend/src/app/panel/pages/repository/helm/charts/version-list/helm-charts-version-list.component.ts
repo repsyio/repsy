@@ -21,7 +21,7 @@ import { Subscription } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 
 import { environment } from '../../../../../../../environments/environment';
-import { HelmChartVersionItem, RepoPermissionInfo, VersionSecuritySummary } from '../../../../../../../generated/api';
+import { HelmChartVersionItem, RepoPermissionInfo } from '../../../../../../../generated/api';
 import { AuthService } from '../../../../../../auth/pages/services/auth.service';
 import { SpinnerComponent } from '../../../../../../shared/components/spinner/spinner.component';
 import { DropdownComponent } from '../../../../../shared/components/dropdown/dropdown.component';
@@ -32,11 +32,9 @@ import { SearchboxComponent } from '../../../../../shared/components/searchbox/s
 import { SortSelectorComponent } from '../../../../../shared/components/sort-selector/sort-selector.component';
 import { ToastService } from '../../../../../shared/components/toast/toast.service';
 import { TooltipComponent } from '../../../../../shared/components/tooltip/tooltip.component';
-import { VersionSecurityBadgeComponent } from '../../../../../shared/components/version-security-badge/version-security-badge.component';
 import { PagedData } from '../../../../../shared/dtos/paged-data';
 import { Sort } from '../../../../../shared/dtos/sort';
 import { pageAfterDelete } from '../../../../../shared/utils/list-page-after-delete.utils';
-import { SecurityService } from '../../../../security/services/security.service';
 import { HelmConfigComponent } from '../../config/helm-config.component';
 import { HelmService } from '../../services/helm.service';
 
@@ -55,7 +53,6 @@ import { HelmService } from '../../services/helm.service';
     TooltipComponent,
     EmptyListComponent,
     NgOptimizedImage,
-    VersionSecurityBadgeComponent,
   ],
   templateUrl: './helm-charts-version-list.component.html',
 })
@@ -77,10 +74,8 @@ export class HelmChartsVersionListComponent implements OnDestroy {
   activeRepo: RepoPermissionInfo = {} as RepoPermissionInfo;
   readonly baseUrl: string;
   readonly username: string;
-  securitySummary: Record<string, VersionSecuritySummary> = {};
 
   private readonly repositoryChanges$: Subscription;
-  private securitySummarySubscription?: Subscription;
 
   constructor(
     private readonly route: ActivatedRoute,
@@ -89,7 +84,6 @@ export class HelmChartsVersionListComponent implements OnDestroy {
     private readonly toastService: ToastService,
     private readonly dangerModalService: DangerModalService,
     private readonly router: Router,
-    private readonly securityService: SecurityService,
   ) {
     this.baseUrl = environment.repoBaseUrl;
     this.username = this.authService.username;
@@ -98,14 +92,12 @@ export class HelmChartsVersionListComponent implements OnDestroy {
         this.activeRepo = { ...repo };
         this.chartName = this.route.snapshot.paramMap.get('packageName');
         this.fetchVersions();
-        this.fetchSecuritySummary();
       }
     });
   }
 
   ngOnDestroy(): void {
     this.repositoryChanges$.unsubscribe();
-    this.securitySummarySubscription?.unsubscribe();
   }
 
   search(text: string): void {
@@ -183,18 +175,6 @@ export class HelmChartsVersionListComponent implements OnDestroy {
           this.error = null;
         },
         // The error interceptor has already shown the failure to the user.
-        error: () => {},
-      });
-  }
-
-  private fetchSecuritySummary(): void {
-    this.securitySummarySubscription?.unsubscribe();
-    this.securitySummarySubscription = this.securityService
-      .watchVersionSecuritySummary(this.activeRepo.repoName, this.chartName)
-      .subscribe({
-        next: (summary) => {
-          this.securitySummary = summary;
-        },
         error: () => {},
       });
   }

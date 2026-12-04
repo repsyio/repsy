@@ -49,7 +49,7 @@ import org.springframework.stereotype.Service;
  *       <artifactId>-<version>-cyclonedx.json}), or an SPDX one ({@code -spdx.json}, {@code
  *       .spdx.json}), of the same version.
  *   <li>PyPI: the SBOMs of a wheel, in {@code <name>.dist-info/sboms/} (PEP 770).
- *   <li>Docker: see {@link DockerPublishedSbomReader}.
+ *   <li>Docker: see {@link DockerPublishedSbomService}.
  * </ul>
  *
  * <p>Only JSON is kept (the XML flavour of CycloneDX is ignored), and only CycloneDX or SPDX. What
@@ -71,7 +71,7 @@ public class PublishedSbomDiscoveryService {
   private static final long MAX_STREAMED_WHEEL_BYTES = 256L * 1024 * 1024;
 
   private final ArtifactSbomService sbomService;
-  private final DockerPublishedSbomReader dockerReader;
+  private final DockerPublishedSbomService dockerSbomService;
   private final StorageStrategyRegistry storageStrategyRegistry;
 
   /** Keeps the SBOMs that the write pushed, if any. Never throws for a file it cannot use. */
@@ -224,7 +224,7 @@ public class PublishedSbomDiscoveryService {
     }
 
     for (final var candidate :
-        this.dockerReader.read(upload.repoId(), upload.repoName(), imageName, tagName)) {
+        this.dockerSbomService.read(upload.repoId(), upload.repoName(), imageName, tagName)) {
       for (final var version : candidate.versions()) {
         this.sbomService.storePublished(
             target(upload, imageName, version), candidate.bytes(), candidate.origin());

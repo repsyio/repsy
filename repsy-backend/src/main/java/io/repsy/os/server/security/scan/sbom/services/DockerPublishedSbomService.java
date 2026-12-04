@@ -49,7 +49,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Slf4j
 @Service
-public class DockerPublishedSbomReader {
+public class DockerPublishedSbomService {
 
   private static final Pattern REFERRER_TAG = Pattern.compile("sha256-([0-9a-f]{64})\\.(sbom|att)");
   private static final String REFERENCE_TYPE = "vnd.docker.reference.type";
@@ -66,7 +66,7 @@ public class DockerPublishedSbomReader {
   private final ObjectMapper objectMapper;
   private final StorageStrategy storage;
 
-  public DockerPublishedSbomReader(
+  public DockerPublishedSbomService(
       final TagRepository tagRepository,
       final ManifestRepository manifestRepository,
       final LayerRepository layerRepository,

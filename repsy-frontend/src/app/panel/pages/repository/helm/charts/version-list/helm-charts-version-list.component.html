@@ -56,11 +56,10 @@
       <div class="text-body1">
         <!-- Desktop grid -->
         <div
-          class="hidden grid-cols-[2fr_1.2fr_2fr_1fr_40px] gap-4 rounded-t-[12px] border-t border-r border-l border-[#404141] bg-[#101112] p-4 text-[13px] whitespace-nowrap text-[#9FA0A0] lg:grid"
+          class="hidden grid-cols-[2fr_2fr_1fr_40px] gap-4 rounded-t-[12px] border-t border-r border-l border-[#404141] bg-[#101112] p-4 text-[13px] whitespace-nowrap text-[#9FA0A0] lg:grid"
           animate.enter="fade-in-up"
         >
           <div>Version</div>
-          <div>Security</div>
           <div>App Version</div>
           <div>Published</div>
           <div></div>
@@ -75,12 +74,11 @@
               <div
                 animate.enter="fade-in-down"
                 [ngClass]="{ 'rounded-b-[12px]': i === versions.length - 1 }"
-                class="row-link-host grid grid-cols-[2fr_1.2fr_2fr_1fr_40px] items-center gap-4 p-4 hover:bg-[#1D1C1C]"
+                class="row-link-host grid grid-cols-[2fr_2fr_1fr_40px] items-center gap-4 p-4 hover:bg-[#1D1C1C]"
               >
                 <a
                   class="row-link"
                   [routerLink]="['/' + activeRepo.repoName + '/' + chartName + '/' + version.version]"
-                  fragment="security"
                   [attr.aria-label]="version.version"
                 ></a>
                 <div class="flex items-center gap-2">
@@ -92,16 +90,6 @@
                     [textHover]="version.version"
                   />
                 </div>
-                <app-version-security-badge
-                  data-testid="row-security"
-                  [repoName]="activeRepo.repoName"
-                  repoType="helm"
-                  [artifactName]="chartName"
-                  [versionName]="version.version"
-                  [severity]="securitySummary[version.version]?.severity ?? null"
-                  [scanStatus]="securitySummary[version.version]?.latestScanStatus ?? null"
-                  [scanned]="securitySummary[version.version]?.scanned ?? false"
-                />
                 <span data-testid="row-app-version" class="text-[#9FA0A0]">{{ version.appVersion || '—' }}</span>
                 <app-tooltip
                   data-testid="row-published"
@@ -142,7 +130,6 @@
                 <a
                   class="row-link"
                   [routerLink]="['/' + activeRepo.repoName + '/' + chartName + '/' + version.version]"
-                  fragment="security"
                   [attr.aria-label]="version.version"
                 ></a>
                 @if (activeRepo.canManage) {
@@ -163,19 +150,6 @@
                   <span data-testid="row-name" class="text-right break-all text-[#FDFDFD]">{{ version.version }}</span>
                 </div>
                 <div class="space-y-2">
-                  <div class="flex justify-between gap-2">
-                    <span class="text-sm text-[#9FA0A0]">Security:</span>
-                    <app-version-security-badge
-                      data-testid="row-security"
-                      [repoName]="activeRepo.repoName"
-                      repoType="helm"
-                      [artifactName]="chartName"
-                      [versionName]="version.version"
-                      [severity]="securitySummary[version.version]?.severity ?? null"
-                      [scanStatus]="securitySummary[version.version]?.latestScanStatus ?? null"
-                      [scanned]="securitySummary[version.version]?.scanned ?? false"
-                    />
-                  </div>
                   <div class="flex justify-between gap-2">
                     <span class="text-sm text-[#9FA0A0]">App Version:</span>
                     <span data-testid="row-app-version" class="text-right break-all text-[#9FA0A0]">{{

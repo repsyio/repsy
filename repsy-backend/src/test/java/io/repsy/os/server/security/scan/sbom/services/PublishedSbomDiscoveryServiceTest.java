@@ -56,12 +56,12 @@ class PublishedSbomDiscoveryServiceTest {
   private static final String SBOM_ENTRY = "demo-1.0.dist-info/sboms/app.cdx.json";
 
   private final ArtifactSbomService sbomService = mock(ArtifactSbomService.class);
-  private final DockerPublishedSbomReader dockerReader = mock(DockerPublishedSbomReader.class);
+  private final DockerPublishedSbomService dockerSbomService = mock(DockerPublishedSbomService.class);
   private final StorageStrategy storage = mock(StorageStrategy.class);
   private final PublishedSbomDiscoveryService service =
       new PublishedSbomDiscoveryService(
           this.sbomService,
-          this.dockerReader,
+          this.dockerSbomService,
           new StorageStrategyRegistry(
               Arrays.stream(RepoType.values())
                   .collect(Collectors.toMap(Function.identity(), type -> this.storage))));
@@ -169,7 +169,7 @@ class PublishedSbomDiscoveryServiceTest {
   @Test
   @DisplayName("keeps a Docker SBOM for every tag it belongs to")
   void dockerTag() {
-    when(this.dockerReader.read(REPO_ID, "repo", "app", "v1"))
+    when(this.dockerSbomService.read(REPO_ID, "repo", "app", "v1"))
         .thenReturn(List.of(new PublishedSbomCandidate(List.of("v1", "latest"), DOCUMENT, "o")));
 
     this.service.discover(upload("DOCKER", "/app/manifests/v1", "app", "v1", null));
@@ -188,6 +188,6 @@ class PublishedSbomDiscoveryServiceTest {
     this.service.discover(upload("DOCKER", "/app/manifests/" + digest, "app", digest, null));
     this.service.discover(upload("NPM", "/lib", "lib", "1.0", null));
 
-    verifyNoInteractions(this.dockerReader, this.sbomService, this.storage);
+    verifyNoInteractions(this.dockerSbomService, this.sbomService, this.storage);
   }
 }
