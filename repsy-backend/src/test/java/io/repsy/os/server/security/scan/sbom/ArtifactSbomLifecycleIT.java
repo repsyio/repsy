@@ -19,9 +19,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
 import io.repsy.core.events.ArtifactVersionDeletedEvent;
+import io.repsy.libs.scanner.dtos.SbomInfo;
 import io.repsy.os.AbstractIT;
 import io.repsy.os.server.security.scan.dtos.ScanStatus;
 import io.repsy.os.server.security.scan.entities.VulnerabilityScan;
@@ -29,23 +28,18 @@ import io.repsy.os.server.security.scan.repositories.VulnerabilityScanRepository
 import io.repsy.os.server.security.scan.sbom.dtos.SbomSource;
 import io.repsy.os.server.security.scan.sbom.entities.ArtifactSbom;
 import io.repsy.os.server.security.scan.sbom.repositories.ArtifactSbomRepository;
+import io.repsy.os.server.security.scan.sbom.services.ArtifactSbomService;
 import io.repsy.os.server.security.scan.services.VulnerabilityScanVersionRenameService;
-import io.repsy.os.server.security.shared.schedulers.TrivyScanStatusPoller;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
+import java.util.UUID;
 import java.util.zip.GZIPInputStream;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -53,101 +47,25 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpHeaders;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
 /**
- * The SBOM of a scanned version (RPS-2814): the poller stores what the scanner made for a completed
- * scan, a newer scan replaces it, and it goes with the version and with the repo. A stand-in
- * scanner answers for the scans of this class only; any other scan id gets a 503, which the poller
- * leaves for the next tick, so the scans of other classes in the shared database are not touched.
+ * The SBOM of a scanned version (RPS-2814): it is stored gzipped in the storage of the repo type, a
+ * newer scan replaces it, and it goes with the version and with the repo. The SBOMs are stored
+ * through {@link ArtifactSbomService#storeGenerated} as the poller stores them (the poller's part,
+ * fetching the document of a completed scan, is {@code TrivyScanStatusPollerTest}); this class
+ * needs no scanner, so it shares the default context (ContextBudgetIT).
  */
 @DisplayName("SBOM of a scanned version: stored, replaced, renamed and removed (RPS-2814)")
 class ArtifactSbomLifecycleIT extends AbstractIT {
 
   private static final String ARTIFACT = "lib";
   private static final String VERSION = "1.0.0";
-  private static final String API_KEY = "it-sbom-key";
 
-  /** The CycloneDX document of each scan the stand-in knows, by scan id. */
-  private static final Map<String, String> DOCUMENTS = new ConcurrentHashMap<>();
-
-  private static final HttpServer SCANNER = startScanner();
-
-  @Autowired private TrivyScanStatusPoller poller;
+  @Autowired private ArtifactSbomService sbomService;
   @Autowired private ArtifactSbomRepository sbomRepository;
   @Autowired private VulnerabilityScanRepository scanRepository;
   @Autowired private VulnerabilityScanVersionRenameService renameService;
   @Autowired private ApplicationEventPublisher events;
-
-  @DynamicPropertySource
-  static void registerScanner(final DynamicPropertyRegistry registry) {
-    registry.add("repsy.security.scanner", () -> "enabled");
-    registry.add(
-        "repsy.security.trivy.scanner-base-url",
-        () -> "http://127.0.0.1:" + SCANNER.getAddress().getPort());
-    registry.add("repsy.security.trivy.api-key", () -> API_KEY);
-    // The test polls itself.
-    registry.add("repsy.security.trivy.poll-interval-ms", () -> "86400000");
-  }
-
-  @AfterAll
-  static void stopScanner() {
-    SCANNER.stop(0);
-  }
-
-  private static HttpServer startScanner() {
-    try {
-      final var server =
-          HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-      server.createContext("/scan/", ArtifactSbomLifecycleIT::answer);
-      server.setExecutor(Executors.newCachedThreadPool());
-      server.start();
-      return server;
-    } catch (final IOException exception) {
-      throw new UncheckedIOException(exception);
-    }
-  }
-
-  private static void answer(final HttpExchange exchange) throws IOException {
-    final var path = exchange.getRequestURI().getPath().substring("/scan/".length());
-    final var sbomRequest = path.endsWith("/sbom");
-    final var scanId = sbomRequest ? path.substring(0, path.indexOf('/')) : path;
-    final var document = DOCUMENTS.get(scanId);
-
-    if (document == null) {
-      reply(exchange, 503, "{\"message\":\"busy\"}");
-    } else if (sbomRequest) {
-      reply(exchange, 200, document);
-    } else {
-      reply(exchange, 200, completed(scanId, document));
-    }
-  }
-
-  private static String completed(final String scanId, final String document) {
-    final var sbom =
-        document.isEmpty()
-            ? "\"sbom\":null,\"sbomError\":\"sbomFailed\""
-            : "\"sbom\":{\"format\":\"cyclonedx\",\"specVersion\":\"1.6\",\"componentCount\":1,"
-                + "\"sizeBytes\":"
-                + document.getBytes(StandardCharsets.UTF_8).length
-                + ",\"sha256\":\"abc\"},\"sbomError\":null";
-    return "{\"scanId\":\""
-        + scanId
-        + "\",\"status\":\"COMPLETED\",\"result\":{\"findings\":[],\"scannerVersion\":\"0.66.0\"},"
-        + "\"errorMessage\":null,"
-        + sbom
-        + "}";
-  }
-
-  private static void reply(final HttpExchange exchange, final int status, final String body)
-      throws IOException {
-    final var bytes = body.getBytes(StandardCharsets.UTF_8);
-    exchange.getResponseHeaders().add("Content-Type", "application/json");
-    exchange.sendResponseHeaders(status, bytes.length);
-    exchange.getResponseBody().write(bytes);
-    exchange.close();
-  }
 
   private static String document(final String name) {
     return "{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.6\",\"components\":[{\"name\":\""
@@ -155,16 +73,14 @@ class ArtifactSbomLifecycleIT extends AbstractIT {
         + "\"}]}";
   }
 
-  /** A scan the scanner has completed with {@code document} as its SBOM ("" for none). */
-  private VulnerabilityScan completedScan(final Repo repo, final String document) {
+  /** A completed scan of the version. */
+  private VulnerabilityScan completedScan(final Repo repo) {
     final var scan = new VulnerabilityScan();
     scan.setRepo(repo);
     scan.setArtifactName(ARTIFACT);
     scan.setArtifactVersion(VERSION);
-    scan.setStatus(ScanStatus.PENDING);
-    final var saved = this.scanRepository.saveAndFlush(scan);
-    DOCUMENTS.put(saved.getId().toString(), document);
-    return saved;
+    scan.setStatus(ScanStatus.COMPLETED);
+    return this.scanRepository.saveAndFlush(scan);
   }
 
   private Optional<ArtifactSbom> sbomOf(final Repo repo, final String version) {
@@ -184,9 +100,13 @@ class ArtifactSbomLifecycleIT extends AbstractIT {
     }
   }
 
-  private ArtifactSbom scannedSbom(final Repo repo, final String document) {
-    final var scan = this.completedScan(repo, document);
-    this.poller.pollActiveScans();
+  private ArtifactSbom scannedSbom(final Repo repo, final String document) throws IOException {
+    final var scan = this.completedScan(repo);
+    final var bytes = document.getBytes(StandardCharsets.UTF_8);
+    this.sbomService.storeGenerated(
+        scan.getId(),
+        new SbomInfo("cyclonedx", "1.6", 1, bytes.length, "abc"),
+        ArtifactSbomService.gzip(new ByteArrayInputStream(bytes)));
     final var sbom = this.sbomOf(repo, VERSION).orElseThrow();
     assertThat(sbom.getScanId()).isEqualTo(scan.getId());
     return sbom;
@@ -225,21 +145,22 @@ class ArtifactSbomLifecycleIT extends AbstractIT {
   }
 
   @Test
-  @DisplayName("a scan whose SBOM failed stores nothing and still completes")
-  void aScanWithoutSbomStoresNothing() {
+  @DisplayName("the SBOM of a scan that is gone is not kept")
+  void theSbomOfAGoneScanIsNotKept() throws IOException {
     final var repo = this.seedRepo(RepoType.NPM, uniqueRepoName("sbom"));
-    final var scan = this.completedScan(repo, "");
+    final var bytes = document("a").getBytes(StandardCharsets.UTF_8);
 
-    this.poller.pollActiveScans();
+    this.sbomService.storeGenerated(
+        UUID.randomUUID(),
+        new SbomInfo("cyclonedx", "1.6", 1, bytes.length, "abc"),
+        ArtifactSbomService.gzip(new ByteArrayInputStream(bytes)));
 
     assertThat(this.sbomOf(repo, VERSION)).isEmpty();
-    assertThat(this.scanRepository.findById(scan.getId()).orElseThrow().getStatus())
-        .isEqualTo(ScanStatus.COMPLETED);
   }
 
   @Test
   @DisplayName("deleting the version takes its SBOM row and file")
-  void deletingTheVersionTakesTheSbom() {
+  void deletingTheVersionTakesTheSbom() throws IOException {
     final var repo = this.seedRepo(RepoType.NPM, uniqueRepoName("sbom"));
     final var file = fileOf(repo, this.scannedSbom(repo, document("a")));
 
@@ -253,7 +174,7 @@ class ArtifactSbomLifecycleIT extends AbstractIT {
 
   @Test
   @DisplayName("renaming the version keeps its SBOM under the new version")
-  void renamingTheVersionKeepsTheSbom() {
+  void renamingTheVersionKeepsTheSbom() throws IOException {
     final var repo = this.seedRepo(RepoType.NPM, uniqueRepoName("sbom"));
     final var file = fileOf(repo, this.scannedSbom(repo, document("a")));
 
