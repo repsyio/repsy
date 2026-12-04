@@ -33,7 +33,7 @@ import io.repsy.libs.scanner.trivy.ScanJobStatus;
 import io.repsy.libs.scanner.trivy.ScanJobStatusResponse;
 import io.repsy.libs.scanner.trivy.TrivyScannerClientProperties;
 import io.repsy.libs.scanner.trivy.TrivyScannerStatusClient;
-import io.repsy.os.server.security.sbom.services.ArtifactSbomService;
+import io.repsy.os.server.security.scan.sbom.services.ArtifactSbomService;
 import io.repsy.os.server.security.scan.dtos.ScanStatus;
 import io.repsy.os.server.security.scan.entities.VulnerabilityScan;
 import io.repsy.os.server.security.scan.repositories.VulnerabilityScanRepository;

@@ -31,7 +31,7 @@ import io.repsy.os.generated.model.RepoUsageInfo;
 import io.repsy.os.server.protocols.shared.aop.config.RepoOperation;
 import io.repsy.os.server.protocols.shared.services.ProtocolApiFacade;
 import io.repsy.os.server.protocols.shared.services.ProtocolApiFacadeMavenAdapter;
-import io.repsy.os.server.security.sbom.services.ArtifactSbomService;
+import io.repsy.os.server.security.scan.sbom.services.ArtifactSbomService;
 import io.repsy.os.shared.auth.utils.AuthUtils;
 import io.repsy.os.shared.auth.utils.JwtUtils;
 import io.repsy.os.shared.repo.dtos.RepoInfo;

@@ -42,7 +42,7 @@ import io.repsy.libs.scanner.VulnerabilityScannerRegistry;
 import io.repsy.libs.scanner.dtos.ScanRequest;
 import io.repsy.libs.scanner.trivy.TrivyScannerClientProperties;
 import io.repsy.libs.storage.core.services.StorageStrategy;
-import io.repsy.os.server.security.sbom.services.ArtifactSbomService;
+import io.repsy.os.server.security.scan.sbom.services.ArtifactSbomService;
 import io.repsy.os.server.security.scan.entities.VulnerabilityScan;
 import io.repsy.os.server.security.scan.services.VulnerabilityScanTxService;
 import io.repsy.os.server.security.scanner.noop.NoOpVulnerabilityScanner;
