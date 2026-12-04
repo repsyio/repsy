@@ -74,6 +74,14 @@ public class ArtifactSbom {
   @Column(name = "component_count", nullable = false)
   private int componentCount;
 
+  /**
+   * The components of the SBOM in {@code sbom_component} (RPS-2818): fewer than {@link
+   * #componentCount} when the SBOM is above the indexing cap, null for an SBOM stored before they
+   * were indexed.
+   */
+  @Column(name = "indexed_component_count")
+  private @Nullable Integer indexedComponentCount;
+
   @Column(name = "size_bytes", nullable = false)
   private long sizeBytes;
 

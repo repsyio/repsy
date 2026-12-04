@@ -20,22 +20,33 @@ import io.repsy.libs.scanner.dtos.SbomInfo;
 import io.repsy.os.generated.model.SbomItem;
 import io.repsy.os.server.security.scan.repositories.VulnerabilityFindingRepository;
 import io.repsy.os.server.security.scan.repositories.VulnerabilityScanRepository;
+import io.repsy.os.server.security.scan.sbom.dtos.SbomComponent;
+import io.repsy.os.server.security.scan.sbom.dtos.SbomComponentMatch;
 import io.repsy.os.server.security.scan.sbom.dtos.SbomDocument;
 import io.repsy.os.server.security.scan.sbom.dtos.SbomReplacement;
 import io.repsy.os.server.security.scan.sbom.dtos.SbomSource;
 import io.repsy.os.server.security.scan.sbom.dtos.SbomTarget;
 import io.repsy.os.server.security.scan.sbom.dtos.StoredSbom;
 import io.repsy.os.server.security.scan.sbom.entities.ArtifactSbom;
+import io.repsy.os.server.security.scan.sbom.entities.ArtifactSbomComponent;
+import io.repsy.os.server.security.scan.sbom.repositories.ArtifactSbomComponentRepository;
 import io.repsy.os.server.security.scan.sbom.repositories.ArtifactSbomRepository;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +59,18 @@ public class ArtifactSbomTxService {
   private final ArtifactSbomRepository sbomRepository;
   private final VulnerabilityScanRepository scanRepository;
   private final VulnerabilityFindingRepository findingRepository;
+  private final ArtifactSbomComponentRepository componentRepository;
+
+  /**
+   * The most components of one SBOM kept for the component search (RPS-2818). The rest are not
+   * indexed; {@code indexedComponentCount} of the SBOM says how many are.
+   */
+  public static final int MAX_INDEXED_COMPONENTS = 10_000;
+
+  private static final int NAME_LENGTH = 512;
+  private static final int VERSION_LENGTH = 255;
+  private static final int PURL_LENGTH = 1024;
+  private static final int TYPE_LENGTH = 64;
 
   /** The SBOMs kept for a version, by format, then source (RPS-2815). */
   public List<SbomItem> listSboms(
@@ -89,6 +112,45 @@ public class ArtifactSbomTxService {
     }
 
     throw new ItemNotFoundException(ProtocolErrorCodes.SBOM_NOT_FOUND);
+  }
+
+  /**
+   * The components of every stored SBOM whose name or purl starts with {@code q}, ignoring case,
+   * and, when a version is given, whose version is exactly that (RPS-2818). A blank {@code q}
+   * matches every component. Sorted by name unless the page says otherwise, ties by id.
+   */
+  public Page<SbomComponentMatch> searchComponents(
+      final @Nullable String q, final @Nullable String version, final Pageable pageable) {
+
+    final var sort = pageable.getSort().isSorted() ? pageable.getSort() : Sort.by("name");
+    final var page =
+        PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort.and(Sort.by("id")));
+    final var exact = trimmedOrNull(version);
+    final var text = trimmedOrNull(q);
+
+    if (text == null) {
+      return exact == null
+          ? this.componentRepository.findAllMatches(page)
+          : this.componentRepository.findByVersion(exact, page);
+    }
+
+    return this.searchByPrefix(escapeLike(text.toLowerCase(Locale.ROOT)) + "%", exact, page);
+  }
+
+  private static @Nullable String trimmedOrNull(final @Nullable String value) {
+    return value == null || value.isBlank() ? null : value.trim();
+  }
+
+  private Page<SbomComponentMatch> searchByPrefix(
+      final String prefix, final @Nullable String version, final Pageable page) {
+
+    return version == null
+        ? this.componentRepository.findByPrefix(prefix, page)
+        : this.componentRepository.findByPrefixAndVersion(prefix, version, page);
+  }
+
+  private static String escapeLike(final String value) {
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
   }
 
   /** The findings of a scan per {@code packageName@packageVersion}. */
@@ -138,7 +200,11 @@ public class ArtifactSbomTxService {
    */
   @Transactional
   public SbomReplacement replaceGenerated(
-      final UUID scanId, final SbomTarget target, final SbomInfo info, final String storageKey) {
+      final UUID scanId,
+      final SbomTarget target,
+      final SbomInfo info,
+      final String storageKey,
+      final List<SbomComponent> components) {
 
     final var locked =
         this.scanRepository.lockAllByRepoIdAndArtifactNameAndArtifactVersion(
@@ -169,7 +235,7 @@ public class ArtifactSbomTxService {
       sbom.setCreatedAt(Instant.now());
     }
 
-    this.sbomRepository.save(sbom);
+    this.saveWithComponents(sbom, components);
 
     return SbomReplacement.stored(replaced);
   }
@@ -180,6 +246,7 @@ public class ArtifactSbomTxService {
         .specVersion(sbom.getSpecVersion())
         .source(io.repsy.os.generated.model.SbomSource.valueOf(sbom.getSource().name()))
         .componentCount(sbom.getComponentCount())
+        .indexedComponentCount(sbom.getIndexedComponentCount())
         .sizeBytes(sbom.getSizeBytes())
         .sha256(sbom.getSha256())
         .createdAt(sbom.getCreatedAt())
@@ -198,7 +265,8 @@ public class ArtifactSbomTxService {
       final SbomDocument document,
       final long sizeBytes,
       final String sha256,
-      final String storageKey) {
+      final String storageKey,
+      final List<SbomComponent> components) {
 
     final var existing =
         this.sbomRepository.findByRepoIdAndArtifactNameAndArtifactVersionAndFormatAndSource(
@@ -221,9 +289,60 @@ public class ArtifactSbomTxService {
       sbom.setCreatedAt(Instant.now());
     }
 
-    this.sbomRepository.save(sbom);
+    this.saveWithComponents(sbom, components);
 
     return replaced;
+  }
+
+  /**
+   * Saves an SBOM row and puts its components in place of the ones it had, up to {@link
+   * #MAX_INDEXED_COMPONENTS}; a component the document lists twice is kept once.
+   */
+  private void saveWithComponents(final ArtifactSbom sbom, final List<SbomComponent> components) {
+    final var rows = new LinkedHashMap<List<@Nullable String>, ArtifactSbomComponent>();
+
+    for (final var component : components) {
+      if (rows.size() == MAX_INDEXED_COMPONENTS) {
+        break;
+      }
+
+      final var row = toRow(component);
+      rows.putIfAbsent(Arrays.asList(row.getName(), row.getVersion(), row.getPurl()), row);
+    }
+
+    sbom.setIndexedComponentCount(rows.size());
+
+    final var saved = this.sbomRepository.saveAndFlush(sbom);
+
+    this.componentRepository.deleteBySbomId(saved.getId());
+
+    for (final var row : rows.values()) {
+      row.setSbomId(saved.getId());
+    }
+
+    this.componentRepository.saveAll(rows.values());
+  }
+
+  private static ArtifactSbomComponent toRow(final SbomComponent component) {
+    final var row = new ArtifactSbomComponent();
+    final var name = cut(component.name(), NAME_LENGTH);
+    final var purl = cutNullable(component.purl(), PURL_LENGTH);
+
+    row.setName(name);
+    row.setNameKey(name.toLowerCase(Locale.ROOT));
+    row.setVersion(cutNullable(component.version(), VERSION_LENGTH));
+    row.setPurl(purl);
+    row.setPurlKey(purl == null ? null : purl.toLowerCase(Locale.ROOT));
+    row.setType(cutNullable(component.type(), TYPE_LENGTH));
+    return row;
+  }
+
+  private static String cut(final String value, final int length) {
+    return value.length() <= length ? value : value.substring(0, length);
+  }
+
+  private static @Nullable String cutNullable(final @Nullable String value, final int length) {
+    return value == null ? null : cut(value, length);
   }
 
   private static ArtifactSbom newRow(

@@ -431,3 +431,46 @@ export class VulnerabilityScanningSection {
     }
   }
 }
+
+/**
+ * `/security/components` (RPS-2818): the component search across the SBOMs of every repository. Two
+ * search boxes (the start of a component's name or purl, and an exact version), debounced, and one row
+ * per SBOM that lists a match, linking to the SBOM card (`#sbom`) of its version.
+ */
+export class SecurityComponentsPage extends UiPage {
+  readonly title: Locator;
+  readonly searchInput: Locator;
+  readonly versionInput: Locator;
+  readonly prompt: Locator;
+  readonly empty: Locator;
+  readonly count: Locator;
+  readonly rows: Locator;
+
+  constructor(page: Page) {
+    super(page);
+    this.title = this.tid('security-components-title');
+    this.searchInput = this.tid('security-components-search').getByTestId('search-input');
+    this.versionInput = this.tid('security-components-version').getByTestId('search-input');
+    this.prompt = this.tid('security-components-prompt');
+    this.empty = this.tid('security-components-empty');
+    this.count = this.tid('security-components-count');
+    this.rows = this.tid('security-components-row');
+  }
+
+  get path(): string {
+    return '/security/components';
+  }
+
+  async goto(): Promise<void> {
+    await this.page.goto(this.path);
+    await expect(this.title).toBeVisible();
+    await expect(this.prompt).toBeVisible();
+  }
+
+  /** The row whose component is `name` (its name, then its version, as the row shows them). */
+  row(name: string): Locator {
+    return this.rows.filter({
+      has: this.page.getByTestId('row-component').filter({ hasText: name }),
+    });
+  }
+}

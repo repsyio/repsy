@@ -115,10 +115,12 @@ public class ArtifactSbomService {
     }
 
     final var storageKey = storageKey(target.repoId(), UUID.randomUUID(), info.format());
+    final var components = this.readGzipped(info.format(), gzipped, scanId);
     this.write(target, storageKey, gzipped);
 
     try {
-      final var replacement = this.sbomTxService.replaceGenerated(scanId, target, info, storageKey);
+      final var replacement =
+          this.sbomTxService.replaceGenerated(scanId, target, info, storageKey, components);
       final var replaced = replacement.replacedStorageKey();
 
       if (!replacement.stored()) {
@@ -166,7 +168,11 @@ public class ArtifactSbomService {
     }
 
     try {
-      this.keepPublished(target, described, this.objectMapper.writeValueAsBytes(document));
+      this.keepPublished(
+          target,
+          described,
+          this.objectMapper.writeValueAsBytes(document),
+          componentsOf(described.format(), document));
       return true;
     } catch (final IOException | RuntimeException exception) {
       log.warn("Failed to keep the published SBOM {} of {}", origin, describe(target), exception);
@@ -175,7 +181,10 @@ public class ArtifactSbomService {
   }
 
   private void keepPublished(
-      final SbomTarget target, final SbomDocument described, final byte[] document)
+      final SbomTarget target,
+      final SbomDocument described,
+      final byte[] document,
+      final List<SbomComponent> components)
       throws IOException {
 
     final var storageKey = storageKey(target.repoId(), UUID.randomUUID(), described.format());
@@ -184,7 +193,7 @@ public class ArtifactSbomService {
     try {
       final var replaced =
           this.sbomTxService.replacePublished(
-              target, described, document.length, sha256(document), storageKey);
+              target, described, document.length, sha256(document), storageKey, components);
 
       if (replaced != null) {
         this.delete(target.repoType(), target.repoId(), replaced);
@@ -263,15 +272,32 @@ public class ArtifactSbomService {
       final String repoType, final UUID repoId, final StoredSbom sbom) {
 
     try (var document = this.openDocument(repoType, repoId, sbom.storageKey())) {
-      final var tree = this.objectMapper.readTree(document);
-
-      return SbomDocumentUtils.SPDX.equals(sbom.format())
-          ? SpdxUtils.readComponents(tree)
-          : CycloneDxUtils.readComponents(tree);
+      return componentsOf(sbom.format(), this.objectMapper.readTree(document));
     } catch (final IOException | JacksonException exception) {
       throw new IllegalStateException(
           "Failed to read the SBOM file " + sbom.storageKey(), exception);
     }
+  }
+
+  /**
+   * The components of an SBOM the scanner made, for the component search. A document that cannot be
+   * read is still kept; it is only not searchable.
+   */
+  private List<SbomComponent> readGzipped(
+      final String format, final byte[] gzipped, final UUID scanId) {
+
+    try (var document = new GZIPInputStream(new ByteArrayInputStream(gzipped))) {
+      return componentsOf(format, this.objectMapper.readTree(document));
+    } catch (final IOException | JacksonException exception) {
+      log.warn("Failed to read the components of the SBOM of scan {}", scanId, exception);
+      return List.of();
+    }
+  }
+
+  private static List<SbomComponent> componentsOf(final String format, final JsonNode document) {
+    return SbomDocumentUtils.SPDX.equals(format)
+        ? SpdxUtils.readComponents(document)
+        : CycloneDxUtils.readComponents(document);
   }
 
   private static boolean matches(

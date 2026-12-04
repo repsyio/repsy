@@ -2582,6 +2582,56 @@ paths:
         '403':
           "$ref": "#/components/responses/ForbiddenByTokenScope"
       summary: Get the worst known severity per repo, across each artifact version's latest completed scan
+  "/api/security/components":
+    get:
+      tags:
+        - sboms
+      operationId: searchSbomComponents
+      description: >-
+        Finds a component across the SBOMs of every repository (RPS-2818): the versions whose SBOM
+        lists a component whose name or purl starts with `q` (case-insensitive, with `%`, `_` and
+        `\` taken literally; every component when blank), and, with `componentVersion`, of exactly
+        that component version. A version
+        with a generated and a published SBOM that both list the component is answered once per
+        SBOM. Only the first 10000 components of an SBOM are searchable; `indexedComponentCount`
+        of the SBOM says how many are. A personal access token needs `repo:read`.
+
+
+        Sortable by `name`, `version`, `purl` (`property,direction`). The default is `name,asc`.
+      x-forbidden-by: [token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      parameters:
+        - name: componentVersion
+          in: query
+          required: false
+          description: Only this component version, exactly. Every version matches when blank.
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: The start of the component's name or purl, case-insensitive.
+          schema:
+            type: string
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/Size"
+        - "$ref": "#/components/parameters/Sort"
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PagedModelSbomComponentMatchItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByTokenScope"
+      summary: Search the components of the SBOMs of every repository by name or purl prefix
   "/api/security/scans":
     get:
       tags:
@@ -8347,6 +8397,16 @@ components:
         componentCount:
           type: integer
           format: int32
+        indexedComponentCount:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: >-
+            How many of the components the component search can find: fewer than `componentCount`
+            when the SBOM is above the indexing cap (10000), absent for an SBOM stored before
+            components were indexed.
+          x-jackson-json-include-policy: NON_NULL
         sizeBytes:
           type: integer
           format: int64
@@ -8418,6 +8478,63 @@ components:
           type: array
           items:
             "$ref": "#/components/schemas/SbomComponentItem"
+        page:
+          "$ref": "#/components/schemas/PageMetadata"
+      required:
+        - content
+        - page
+    SbomComponentMatchItem:
+      type: object
+      description: A component the component search found, with the version whose SBOM lists it.
+      properties:
+        repoName:
+          type: string
+        repoType:
+          "$ref": "#/components/schemas/RepoType"
+        artifactName:
+          type: string
+          description: >-
+            The package the version belongs to, as the version's SBOM routes name it
+            (`group:artifact` for Maven, `@scope/name` for a scoped npm package).
+        artifactVersion:
+          type: string
+        format:
+          type: string
+          description: The format of the SBOM that lists the component, `cyclonedx` or `spdx`.
+        source:
+          "$ref": "#/components/schemas/SbomSource"
+        name:
+          type: string
+        version:
+          type:
+          - string
+          - 'null'
+          x-jackson-json-include-policy: NON_NULL
+        purl:
+          type:
+          - string
+          - 'null'
+          x-jackson-json-include-policy: NON_NULL
+        type:
+          type:
+          - string
+          - 'null'
+          x-jackson-json-include-policy: NON_NULL
+      required:
+        - repoName
+        - repoType
+        - artifactName
+        - artifactVersion
+        - format
+        - source
+        - name
+    PagedModelSbomComponentMatchItem:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            "$ref": "#/components/schemas/SbomComponentMatchItem"
         page:
           "$ref": "#/components/schemas/PageMetadata"
       required:

@@ -31,6 +31,7 @@ import { REPOSITORY_DYNAMIC_ROUTES } from './panel/pages/repository/repo-entry/r
 import { RepositoryWrapperComponent } from './panel/pages/repository/repo-entry/repository-wrapper.component';
 import { RepositoryComponent } from './panel/pages/repository/repository.component';
 import { SecurityComponent } from './panel/pages/security/security.component';
+import { SecurityComponentsComponent } from './panel/pages/security-components/security-components.component';
 import { UserManagementComponent } from './panel/pages/user/user-management/user-management.component';
 import { PanelLayoutComponent } from './panel/shared/layout/panel-layout.component';
 
@@ -70,6 +71,7 @@ describe('app routes', () => {
         'repositories',
         'users',
         'security',
+        'security/components',
         'cli/auth',
         'connector/auth',
         'not-found',
@@ -83,6 +85,7 @@ describe('app routes', () => {
         ['repositories', RepositoryComponent, 'repsy | Repositories'],
         ['users', UserManagementComponent, 'repsy | User Management'],
         ['security', SecurityComponent, 'repsy | Security'],
+        ['security/components', SecurityComponentsComponent, 'repsy | Components'],
         ['cli/auth', CliAuthComponent, 'repsy | CLI Sign In'],
         ['connector/auth', ConnectorAuthComponent, 'repsy | Connect an Application'],
         ['not-found', NotFoundComponent, 'repsy | Not Found'],
@@ -99,13 +102,22 @@ describe('app routes', () => {
       expect(child('repositories').canActivate).toEqual([AuthGuard]);
       expect(child('users').canActivate).toEqual([AuthGuard, adminGuard]);
       expect(child('security').canActivate).toEqual([AuthGuard, adminGuard]);
+      expect(child('security/components').canActivate).toEqual([AuthGuard, adminGuard]);
       expect(child('cli/auth').canActivate).toEqual([AuthGuard]);
       expect(child('connector/auth').canActivate).toEqual([AuthGuard]);
       expect(child('not-found').canActivate).toBeUndefined();
     });
 
     it('matches the static pages in full', () => {
-      for (const path of ['profile', 'repositories', 'users', 'security', 'cli/auth', 'connector/auth']) {
+      for (const path of [
+        'profile',
+        'repositories',
+        'users',
+        'security',
+        'security/components',
+        'cli/auth',
+        'connector/auth',
+      ]) {
         expect(child(path).pathMatch).withContext(path).toBe('full');
       }
     });
