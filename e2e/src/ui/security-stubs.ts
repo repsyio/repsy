@@ -56,6 +56,10 @@ import {
   type RecentScannedVersion,
   type RepoSecurityDetail,
   type RepoSecuritySummary,
+  type PagedModelSbomComponentItem,
+  type SbomComponentItem,
+  type SbomItem,
+  SbomSource,
   type ScanOverview,
   type SecurityScansSummary,
   type VersionSecuritySummary,
@@ -64,11 +68,13 @@ import {
   type VulnerabilityScanInfo,
 } from './stub-models.js';
 import { escapeRegExp, repoApiPath } from './routes.js';
-import { fulfillJson } from './stub-responses.js';
+import { fulfillJson, fulfillText } from './stub-responses.js';
 
-export { FixStatus, RepoType, ScanStatus, Severity };
+export { FixStatus, RepoType, SbomSource, ScanStatus, Severity };
 export type {
   RecentScannedVersion,
+  SbomComponentItem,
+  SbomItem,
   RepoSecurityDetail,
   RepoSecuritySummary,
   ScanOverview,
@@ -223,6 +229,34 @@ export const SECURITY_PATHS = {
   },
   get scanDetail() {
     return repoApiPattern('scans', ':');
+  },
+  get sboms() {
+    return repoApiPattern('artifacts', ':', 'versions', ':', 'sboms');
+  },
+  get sbomDocument() {
+    return repoApiPattern('artifacts', ':', 'versions', ':', 'sboms', ':');
+  },
+  get sbomComponents() {
+    return repoApiPattern('artifacts', ':', 'versions', ':', 'sboms', ':', 'components');
+  },
+  get scopedSboms() {
+    return repoApiPattern('scopes', ':', 'artifacts', ':', 'versions', ':', 'sboms');
+  },
+  get scopedSbomDocument() {
+    return repoApiPattern('scopes', ':', 'artifacts', ':', 'versions', ':', 'sboms', ':');
+  },
+  get scopedSbomComponents() {
+    return repoApiPattern(
+      'scopes',
+      ':',
+      'artifacts',
+      ':',
+      'versions',
+      ':',
+      'sboms',
+      ':',
+      'components',
+    );
   },
   get scanFindings() {
     return repoApiPattern('scans', ':', 'findings');
@@ -706,6 +740,109 @@ export async function stubVersionScans(
   );
 
   return { script, list, overview, detail, findings: findingsHandle, trigger };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The SBOM of a version (RPS-2817)
+// ---------------------------------------------------------------------------------------------
+
+/** An SBOM list row with defaults; a test states the fields it asserts on. */
+export function sbomItem(init: Partial<SbomItem> = {}): SbomItem {
+  return {
+    format: 'cyclonedx',
+    specVersion: '1.6',
+    source: SbomSource.GENERATED,
+    componentCount: 3,
+    sizeBytes: 2048,
+    sha256: 'ab'.repeat(32),
+    createdAt: '2026-12-04T10:00:00Z',
+    scanId: null,
+    ...init,
+  };
+}
+
+/** A component row with defaults. */
+export function sbomComponent(
+  name: string,
+  init: Partial<SbomComponentItem> = {},
+): SbomComponentItem {
+  return {
+    name,
+    version: '1.0.0',
+    purl: `pkg:npm/${name}@1.0.0`,
+    type: 'library',
+    licenses: ['MIT'],
+    findingCount: 0,
+    ...init,
+  };
+}
+
+/** What `stubVersionSboms` answers; a test changes it and reloads to move the card on. */
+export interface SbomState {
+  sboms: SbomItem[];
+  components: SbomComponentItem[];
+  /** The body of the download. */
+  document: string;
+}
+
+export interface VersionSbomsHandle {
+  readonly list: StubHandle;
+  readonly components: StubHandle;
+  readonly download: StubHandle;
+}
+
+/**
+ * The SBOM calls of the version pages of `repoName`: the list, the components (filtered by `q` on
+ * name or purl and by `license`, exactly, case-insensitive, like the backend, and paged), and the
+ * download, `attachment; filename="sbom.cdx.json"`.
+ */
+export async function stubVersionSboms(
+  page: Page,
+  repoName: string,
+  state: SbomState,
+): Promise<VersionSbomsHandle> {
+  const mine = (repo: string): boolean => repo === repoName;
+
+  const list = await stubArtifact(
+    page,
+    { plain: SECURITY_PATHS.sboms, scoped: SECURITY_PATHS.scopedSboms },
+    (route, _url, [repo]) =>
+      mine(repo) ? fulfillJson<SbomItem[]>(route, 200, state.sboms) : route.fallback(),
+  );
+
+  const components = await stubArtifact(
+    page,
+    { plain: SECURITY_PATHS.sbomComponents, scoped: SECURITY_PATHS.scopedSbomComponents },
+    (route, url, [repo]) => {
+      if (!mine(repo)) {
+        return route.fallback();
+      }
+      const q = url.searchParams.get('q')?.toLowerCase();
+      const license = url.searchParams.get('license')?.toLowerCase();
+      const matching = state.components.filter(
+        (item) =>
+          (!q ||
+            item.name.toLowerCase().includes(q) ||
+            (item.purl ?? '').toLowerCase().includes(q)) &&
+          (!license || item.licenses.some((name) => name.toLowerCase() === license)),
+      );
+      const { page: pageNumber, size } = pagingOf(url);
+      return json(route, pageOf(matching, pageNumber, size) satisfies PagedModelSbomComponentItem);
+    },
+  );
+
+  const download = await stubArtifact(
+    page,
+    { plain: SECURITY_PATHS.sbomDocument, scoped: SECURITY_PATHS.scopedSbomDocument },
+    (route, _url, [repo]) =>
+      mine(repo)
+        ? fulfillText(route, 200, state.document, 'application/vnd.cyclonedx+json', {
+            'Content-Disposition': 'attachment; filename="sbom.cdx.json"',
+          })
+        : route.fallback(),
+  );
+
+  return { list, components, download };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -254,6 +254,14 @@
         [canTriggerScan]="activeRepo.canWrite"
       />
 
+      <app-sbom-section
+        [repoType]="securityRepoType"
+        [repoName]="activeRepo.repoName"
+        [artifactName]="securityArtifactName"
+        [artifactVersion]="version.artifactVersionName"
+        [canTriggerScan]="activeRepo.canWrite"
+      />
+
       <!-- Delete Version -->
       @if (activeRepo.canManage) {
         <button

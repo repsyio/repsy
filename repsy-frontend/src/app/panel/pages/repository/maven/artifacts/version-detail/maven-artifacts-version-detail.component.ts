@@ -33,6 +33,7 @@ import {
 import { SpinnerComponent } from '../../../../../../shared/components/spinner/spinner.component';
 import { CopyClipboardComponent } from '../../../../../shared/components/copy-clipboard/copy-clipboard.component';
 import { DangerModalService } from '../../../../../shared/components/modals/danger-modal/danger-modal.service';
+import { SbomSectionComponent } from '../../../../../shared/components/sbom-section/sbom-section.component';
 import { SecurityScanSectionComponent } from '../../../../../shared/components/security-scan-section/security-scan-section.component';
 import { ToastService } from '../../../../../shared/components/toast/toast.service';
 import { ScrollRegionDirective } from '../../../../../shared/directives/scroll-region.directive';
@@ -88,6 +89,7 @@ function joinSorted(entries: (string | undefined)[]): string {
     HighlightLineNumbers,
     Highlight,
     SecurityScanSectionComponent,
+    SbomSectionComponent,
   ],
   templateUrl: './maven-artifacts-version-detail.component.html',
 })

@@ -68,6 +68,14 @@
         [canTriggerScan]="activeRepo.canWrite"
       />
 
+      <app-sbom-section
+        [repoType]="securityRepoType"
+        [repoName]="activeRepo.repoName"
+        [artifactName]="imageName"
+        [artifactVersion]="tagName"
+        [canTriggerScan]="activeRepo.canWrite"
+      />
+
       @if (activeRepo.canManage) {
         <button
           data-testid="pkg-detail-delete"

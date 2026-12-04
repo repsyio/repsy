@@ -287,6 +287,62 @@ export class ScanSection {
   }
 }
 
+/** The SBOM card of a version's detail page (`<app-sbom-section>`, RPS-2817), below the scan section. */
+export class SbomSection {
+  readonly root: Locator;
+  readonly toggle: Locator;
+  readonly format: Locator;
+  readonly count: Locator;
+  readonly download: Locator;
+  readonly meta: Locator;
+  readonly queryFilter: Locator;
+  readonly licenseFilter: Locator;
+  readonly rows: Locator;
+  readonly noMatch: Locator;
+  readonly findingsLink: Locator;
+  readonly pagination: Pagination;
+  readonly notMade: Locator;
+  readonly running: Locator;
+  readonly failed: Locator;
+  readonly missing: Locator;
+  readonly scanNowButton: Locator;
+  readonly rescanButton: Locator;
+
+  constructor(page: Page) {
+    this.root = page.getByTestId('sbom-section');
+    this.toggle = this.root.getByTestId('sbom-section-toggle');
+    this.format = this.root.getByTestId('sbom-section-format');
+    this.count = this.root.getByTestId('sbom-section-count');
+    this.download = this.root.getByTestId('sbom-section-download');
+    this.meta = this.root.getByTestId('sbom-section-meta');
+    this.queryFilter = this.root.getByTestId('sbom-filter-query');
+    this.licenseFilter = this.root.getByTestId('sbom-filter-license');
+    this.rows = this.root.getByTestId('sbom-component-row');
+    this.noMatch = this.root.getByTestId('sbom-components-empty');
+    this.findingsLink = this.root.getByTestId('sbom-component-findings');
+    this.pagination = new Pagination(this.root.getByTestId('sbom-components-pagination'));
+    this.notMade = this.root.getByTestId('sbom-section-not-made');
+    this.running = this.root.getByTestId('sbom-section-running');
+    this.failed = this.root.getByTestId('sbom-section-failed');
+    this.missing = this.root.getByTestId('sbom-section-missing');
+    this.scanNowButton = this.root.getByTestId('sbom-section-scan-now');
+    this.rescanButton = this.root.getByTestId('sbom-section-rescan');
+  }
+
+  /** The pill that picks one of several SBOMs of the version (`cyclonedx`, `PUBLISHED`). */
+  choice(format: string, source: string): Locator {
+    return this.root.getByTestId(`sbom-choice-${format}-${source}`);
+  }
+
+  /** Opens the card if it is closed. */
+  async expand(): Promise<void> {
+    if ((await this.toggle.getAttribute('aria-expanded')) !== 'true') {
+      await this.toggle.click();
+    }
+    await expect(this.toggle).toHaveAttribute('aria-expanded', 'true');
+  }
+}
+
 /**
  * The version-security badge of a version row, a package's badge of a package row and the repo
  * badge of a repository row all open a modal: `repo-security-modal`, `package-security-modal` or

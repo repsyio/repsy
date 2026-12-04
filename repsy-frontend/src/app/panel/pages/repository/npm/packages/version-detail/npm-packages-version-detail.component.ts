@@ -26,6 +26,7 @@ import { SpinnerComponent } from '../../../../../../shared/components/spinner/sp
 import { CopyClipboardComponent } from '../../../../../shared/components/copy-clipboard/copy-clipboard.component';
 import { MarkdownComponent } from '../../../../../shared/components/markdown/markdown.component';
 import { DangerModalService } from '../../../../../shared/components/modals/danger-modal/danger-modal.service';
+import { SbomSectionComponent } from '../../../../../shared/components/sbom-section/sbom-section.component';
 import { SecurityScanSectionComponent } from '../../../../../shared/components/security-scan-section/security-scan-section.component';
 import { ToastService } from '../../../../../shared/components/toast/toast.service';
 import { BreadcrumbSecurityLinkService } from '../../../../../shared/services/breadcrumb-security-link.service';
@@ -48,6 +49,7 @@ import { NpmService } from '../../services/npm.service';
     NgOptimizedImage,
     SpinnerComponent,
     SecurityScanSectionComponent,
+    SbomSectionComponent,
     MarkdownComponent,
   ],
   templateUrl: './npm-packages-version-detail.component.html',

@@ -26,6 +26,7 @@ import { RepoPermissionInfo, RepoType, TagDetail } from '../../../../../../../ge
 import { SpinnerComponent } from '../../../../../../shared/components/spinner/spinner.component';
 import { CopyClipboardComponent } from '../../../../../shared/components/copy-clipboard/copy-clipboard.component';
 import { DangerModalService } from '../../../../../shared/components/modals/danger-modal/danger-modal.service';
+import { SbomSectionComponent } from '../../../../../shared/components/sbom-section/sbom-section.component';
 import { SecurityScanSectionComponent } from '../../../../../shared/components/security-scan-section/security-scan-section.component';
 import { ToastService } from '../../../../../shared/components/toast/toast.service';
 import { ScrollRegionDirective } from '../../../../../shared/directives/scroll-region.directive';
@@ -49,6 +50,7 @@ type Classifiers = Record<string, [string]>;
     HighlightLineNumbers,
     Highlight,
     SecurityScanSectionComponent,
+    SbomSectionComponent,
   ],
   templateUrl: './docker-images-tag-detail.component.html',
 })
