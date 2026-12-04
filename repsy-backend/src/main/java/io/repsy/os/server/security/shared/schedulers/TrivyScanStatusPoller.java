@@ -15,10 +15,12 @@
  */
 package io.repsy.os.server.security.shared.schedulers;
 
+import io.repsy.libs.scanner.dtos.SbomInfo;
 import io.repsy.libs.scanner.trivy.ScanJobNotFoundException;
 import io.repsy.libs.scanner.trivy.ScanJobStatusResponse;
 import io.repsy.libs.scanner.trivy.TrivyScannerClientProperties;
 import io.repsy.libs.scanner.trivy.TrivyScannerStatusClient;
+import io.repsy.os.server.security.sbom.services.ArtifactSbomService;
 import io.repsy.os.server.security.scan.dtos.ScanStatus;
 import io.repsy.os.server.security.scan.entities.VulnerabilityScan;
 import io.repsy.os.server.security.scan.repositories.VulnerabilityScanRepository;
@@ -44,6 +46,7 @@ public class TrivyScanStatusPoller {
 
   private final VulnerabilityScanRepository vulnerabilityScanRepository;
   private final VulnerabilityScanTxService scanTxService;
+  private final ArtifactSbomService sbomService;
   private final TrivyScannerStatusClient statusClient;
   private final TrivyScannerClientProperties properties;
 
@@ -120,6 +123,27 @@ public class TrivyScanStatusPoller {
     }
 
     this.scanTxService.recordScanOutcome(scanId, result);
+
+    final var sbom = status.sbom();
+
+    if (sbom != null) {
+      this.storeSbom(scanId, sbom);
+    } else if (status.sbomError() != null) {
+      log.info("Scan {} completed without an SBOM: {}", scanId, status.sbomError());
+    }
+  }
+
+  // RPS-2814: the SBOM is extra; a failure to fetch or store it leaves the scan completed.
+  private void storeSbom(final UUID scanId, final SbomInfo sbom) {
+    try {
+      this.statusClient
+          .fetchSbom(scanId, ArtifactSbomService::gzip)
+          .ifPresentOrElse(
+              document -> this.sbomService.storeGenerated(scanId, sbom, document),
+              () -> log.warn("The scanner no longer has the SBOM of scan {}", scanId));
+    } catch (final RuntimeException exception) {
+      log.warn("Failed to store the SBOM of scan {}", scanId, exception);
+    }
   }
 
   private boolean hasExceededMaxDuration(final VulnerabilityScan scan) {

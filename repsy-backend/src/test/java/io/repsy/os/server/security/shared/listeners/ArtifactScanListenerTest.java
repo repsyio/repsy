@@ -42,6 +42,7 @@ import io.repsy.libs.scanner.VulnerabilityScannerRegistry;
 import io.repsy.libs.scanner.dtos.ScanRequest;
 import io.repsy.libs.scanner.trivy.TrivyScannerClientProperties;
 import io.repsy.libs.storage.core.services.StorageStrategy;
+import io.repsy.os.server.security.sbom.services.ArtifactSbomService;
 import io.repsy.os.server.security.scan.entities.VulnerabilityScan;
 import io.repsy.os.server.security.scan.services.VulnerabilityScanTxService;
 import io.repsy.os.server.security.scanner.noop.NoOpVulnerabilityScanner;
@@ -90,6 +91,7 @@ class ArtifactScanListenerTest {
 
   @Mock private VulnerabilityScannerRegistry scannerRegistry;
   @Mock private VulnerabilityScanTxService scanTxService;
+  @Mock private ArtifactSbomService sbomService;
   @Mock private RepoTxService repoTxService;
   @Mock private DockerScanTokenIssuer dockerScanTokenIssuer;
   @Mock private Executor scanTaskExecutor;
@@ -129,6 +131,7 @@ class ArtifactScanListenerTest {
         new ArtifactScanListener(
             this.scannerRegistry,
             this.scanTxService,
+            this.sbomService,
             this.repoTxService,
             this.dockerScanTokenIssuer,
             this.taskScheduler,
@@ -565,6 +568,7 @@ class ArtifactScanListenerTest {
         new ArtifactScanListener(
             this.scannerRegistry,
             this.scanTxService,
+            this.sbomService,
             this.repoTxService,
             this.dockerScanTokenIssuer,
             this.taskScheduler,
@@ -637,6 +641,7 @@ class ArtifactScanListenerTest {
         new ArtifactScanListener(
             this.scannerRegistry,
             this.scanTxService,
+            this.sbomService,
             this.repoTxService,
             this.dockerScanTokenIssuer,
             this.taskScheduler,

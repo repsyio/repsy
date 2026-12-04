@@ -31,6 +31,7 @@ import io.repsy.os.generated.model.RepoUsageInfo;
 import io.repsy.os.server.protocols.shared.aop.config.RepoOperation;
 import io.repsy.os.server.protocols.shared.services.ProtocolApiFacade;
 import io.repsy.os.server.protocols.shared.services.ProtocolApiFacadeMavenAdapter;
+import io.repsy.os.server.security.sbom.services.ArtifactSbomService;
 import io.repsy.os.shared.auth.utils.AuthUtils;
 import io.repsy.os.shared.auth.utils.JwtUtils;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
@@ -61,6 +62,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProtocolRepoController {
 
   private final RepoTxService repoTxService;
+  private final ArtifactSbomService sbomService;
   private final UsageService usageService;
   private final JwtUtils jwtUtils;
 
@@ -86,6 +88,7 @@ public class ProtocolRepoController {
     // No usage update for the freed bytes: the usage lives on the repo row, which goes with it.
     // An async update would also race the delete and fail with repoNotFound (RPS-908).
     facade.deleteRepo(repoInfo);
+    this.sbomService.deleteRepo(repoInfo.getType().name(), repoInfo.getId());
 
     this.repoTxService.deleteRepo(repoInfo.getId());
 

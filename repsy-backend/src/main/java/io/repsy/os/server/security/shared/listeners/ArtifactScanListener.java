@@ -30,6 +30,7 @@ import io.repsy.libs.scanner.dtos.ScanRequest;
 import io.repsy.libs.scanner.trivy.TrivyScannerClientProperties;
 import io.repsy.libs.storage.core.dtos.StoragePath;
 import io.repsy.libs.storage.core.services.StorageStrategy;
+import io.repsy.os.server.security.sbom.services.ArtifactSbomService;
 import io.repsy.os.server.security.scan.contracts.ManualScanExecutor;
 import io.repsy.os.server.security.scan.services.VulnerabilityScanTxService;
 import io.repsy.os.server.security.scanner.noop.NoOpVulnerabilityScanner;
@@ -75,6 +76,7 @@ public class ArtifactScanListener implements ManualScanExecutor {
 
   private final VulnerabilityScannerRegistry scannerRegistry;
   private final VulnerabilityScanTxService scanTxService;
+  private final ArtifactSbomService sbomService;
   private final RepoTxService repoTxService;
   private final DockerScanTokenIssuer dockerScanTokenIssuer;
   private final TaskScheduler taskScheduler;
@@ -120,8 +122,11 @@ public class ArtifactScanListener implements ManualScanExecutor {
 
   @EventListener
   public void onArtifactVersionDeleted(final ArtifactVersionDeletedEvent event) {
-    this.scanTxService.deleteScansForVersion(
-        event.repoId(), event.artifactName(), event.artifactVersion());
+    final var sbomFiles =
+        this.scanTxService.deleteScansForVersion(
+            event.repoId(), event.artifactName(), event.artifactVersion());
+
+    this.sbomService.deleteFiles(event.repoType(), event.repoId(), sbomFiles);
   }
 
   @Override
