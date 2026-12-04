@@ -63,6 +63,19 @@ public class GlobalExceptionHandler {
         .body(new ErrorResponse(exception.getMessage()));
   }
 
+  @ExceptionHandler(SbomNotFoundException.class)
+  public ResponseEntity<ErrorResponse> handleSbomNotFound(final SbomNotFoundException exception) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(new ErrorResponse(exception.getMessage()));
+  }
+
+  @ExceptionHandler(ScanNotCompletedException.class)
+  public ResponseEntity<ErrorResponse> handleScanNotCompleted(
+      final ScanNotCompletedException exception) {
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(new ErrorResponse(exception.getMessage()));
+  }
+
   @ExceptionHandler({
     ConstraintViolationException.class,
     IllegalArgumentException.class,

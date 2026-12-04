@@ -21,9 +21,13 @@ import io.repsy.scanner.trivy.dtos.ScanSubmissionResponse;
 import io.repsy.scanner.trivy.errors.ScanJobNotFoundException;
 import io.repsy.scanner.trivy.services.TrivyScanService;
 import jakarta.validation.constraints.NotBlank;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,6 +40,9 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 @RequiredArgsConstructor
 public class ScanController {
+
+  private static final MediaType CYCLONEDX_JSON =
+      MediaType.parseMediaType("application/vnd.cyclonedx+json");
 
   private final TrivyScanService trivyScanService;
 
@@ -81,5 +88,18 @@ public class ScanController {
         .findStatus(scanId)
         .map(ScanJobStatusResponse::from)
         .orElseThrow(() -> new ScanJobNotFoundException(scanId));
+  }
+
+  /**
+   * The CycloneDX SBOM of a completed scan, while the scanner keeps the job: 404 for an unknown
+   * scan or one without an SBOM, 409 while it is queued or running or when it failed.
+   */
+  @GetMapping("/scan/{scanId}/sbom")
+  public ResponseEntity<Resource> getSbom(@PathVariable final String scanId) {
+    final var sbom = this.trivyScanService.getSbom(scanId);
+
+    return ResponseEntity.ok()
+        .contentType(CYCLONEDX_JSON)
+        .body(new FileSystemResource(Objects.requireNonNull(sbom.path())));
   }
 }

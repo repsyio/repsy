@@ -18,6 +18,7 @@ package io.repsy.libs.scanner.trivy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.repsy.libs.scanner.dtos.FixStatus;
+import io.repsy.libs.scanner.dtos.SbomInfo;
 import io.repsy.libs.scanner.dtos.ScanOutcome;
 import io.repsy.libs.scanner.dtos.ScannerFinding;
 import io.repsy.libs.scanner.dtos.Severity;
@@ -92,6 +93,48 @@ class ScannerWireContractTest {
     assertThat(response.status()).isEqualTo(ScanJobStatus.COMPLETED);
     assertThat(response.result()).isEqualTo(new ScanOutcome(List.of(), "0.66.0"));
     assertThat(response.errorMessage()).isNull();
+  }
+
+  @Test
+  void scanJobStatusResponseReadsTheSbomDescription() throws Exception {
+    final var json =
+        "{\"scanId\":\""
+            + UUID.randomUUID()
+            + "\",\"status\":\"COMPLETED\",\"result\":{\"findings\":[],\"scannerVersion\":null},"
+            + "\"errorMessage\":null,\"sbom\":{\"format\":\"cyclonedx\",\"specVersion\":\"1.6\","
+            + "\"componentCount\":3,\"sizeBytes\":1024,\"sha256\":\"abc\"},\"sbomError\":null}";
+
+    final var response = MAPPER.readValue(json, ScanJobStatusResponse.class);
+
+    assertThat(response.sbom()).isEqualTo(new SbomInfo("cyclonedx", "1.6", 3, 1024, "abc"));
+    assertThat(response.sbomError()).isNull();
+  }
+
+  @Test
+  void scanJobStatusResponseReadsWhyThereIsNoSbom() throws Exception {
+    final var json =
+        "{\"scanId\":\""
+            + UUID.randomUUID()
+            + "\",\"status\":\"COMPLETED\",\"result\":{\"findings\":[],\"scannerVersion\":null},"
+            + "\"errorMessage\":null,\"sbom\":null,\"sbomError\":\"sbomTooLarge\"}";
+
+    final var response = MAPPER.readValue(json, ScanJobStatusResponse.class);
+
+    assertThat(response.sbom()).isNull();
+    assertThat(response.sbomError()).isEqualTo(ScanJobStatusResponse.SBOM_TOO_LARGE);
+  }
+
+  @Test
+  void anOlderScannerWithoutSbomFieldsIsStillRead() throws Exception {
+    final var json =
+        "{\"scanId\":\""
+            + UUID.randomUUID()
+            + "\",\"status\":\"QUEUED\",\"result\":null,\"errorMessage\":null}";
+
+    final var response = MAPPER.readValue(json, ScanJobStatusResponse.class);
+
+    assertThat(response.sbom()).isNull();
+    assertThat(response.sbomError()).isNull();
   }
 
   @Test

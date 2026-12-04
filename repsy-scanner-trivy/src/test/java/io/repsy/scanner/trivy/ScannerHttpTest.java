@@ -133,6 +133,13 @@ class ScannerHttpTest {
   }
 
   @Test
+  void answersNotFoundForTheSbomOfAnUnknownScan() throws Exception {
+    final var response = this.send(this.get("/scan/" + UUID.randomUUID() + "/sbom", "test-key"));
+
+    assertThat(response.statusCode()).isEqualTo(404);
+  }
+
+  @Test
   void healthNeedsNoKeyAndReportsNothingElse() throws Exception {
     final var response = this.send(this.get("/health", null));
 

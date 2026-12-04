@@ -1,7 +1,8 @@
 # repsy-scanner-trivy
 
 Standalone Trivy vulnerability scanner adapter service. Its endpoints are `POST /scan` (asynchronous;
-multipart: `file` + `repoType`/`artifactName`/`artifactVersion` form fields) with `GET /scan/{scanId}`,
+multipart: `file` + `repoType`/`artifactName`/`artifactVersion` form fields) with `GET /scan/{scanId}` and
+`GET /scan/{scanId}/sbom` (the CycloneDX SBOM of the scan, see [below](#sbom-get-scanscanidsbom)),
 `POST /advisories` (a synchronous lookup of name/version pairs, see [below](#advisory-lookup-post-advisories))
 and `GET /status` (the Trivy version and the age of its databases). All of them are protected by a shared API
 key (`X-Scanner-Api-Key` header) except `GET /health`, which is unauthenticated and says nothing but
@@ -72,6 +73,7 @@ The container listens on port `8090` by default (`SERVER_PORT` env var to overri
 | `SCANNER_WORKER_COUNT` | no | `1` | Number of scan jobs processed concurrently |
 | `SCANNER_JOB_RETENTION_MINUTES` | no | `60` | How long a finished job's status/result stays queryable via `GET /scan/{id}` |
 | `SCANNER_JOB_RETENTION_CHECK_INTERVAL_MS` | no | `600000` | How often the retention sweep runs to evict expired jobs |
+| `SCANNER_SBOM_MAX_BYTES` | no | `52428800` | Largest SBOM a scan keeps (50 MiB); a larger one is dropped and the job says `sbomError: "sbomTooLarge"` |
 | `TRIVY_DB_REPOSITORY` | no | `ghcr.io/aquasecurity/trivy-db:2,mirror.gcr.io/aquasec/trivy-db:2` | Comma-separated OCI repositories the vulnerability database is downloaded from, tried in order (set it to a mirror on a network without access to `ghcr.io`) |
 | `TRIVY_CACHE_DIR` | no | `$HOME/.cache/trivy` (`/home/appuser/.cache/trivy` in the image) | Where Trivy keeps its databases. The service passes it to every trivy run as `--cache-dir` and reads the dates of the databases from it. Mount a volume here, and leave room for a second copy of the databases while a refresh runs (about 3 GB, see "Database refresh") |
 | `TRIVY_DB_REFRESH_INTERVAL` | no | `PT12H` | How often the databases are refreshed (an ISO-8601 duration; the first refresh after a start is one interval later, the start-up download comes first). A refresh downloads only when a database is past its `NextUpdate` (Trivy publishes a database every 6 hours and gives it a `NextUpdate` a day ahead) |
@@ -146,6 +148,30 @@ Errors (the body is `{"message": "..."}`, except for `401`):
 | `500` | Trivy failed in another way (`{"message":"Advisory lookup failed"}`; the cause is in the log) |
 
 The caller should treat every non-`200` answer as "no lookup this time" and go on with what it has.
+
+### SBOM: `GET /scan/{scanId}/sbom`
+
+Every scan runs Trivy with `--list-all-pkgs`, so its JSON report lists every package it found, not only the
+vulnerable ones. After the scan, `trivy convert --format cyclonedx` turns that report into a CycloneDX 1.6 document
+(with purls and licences; it needs no database and no second scan, RPS-2813). The service keeps the document in a
+temporary file for as long as it keeps the job (`SCANNER_JOB_RETENTION_MINUTES`) and deletes it with the job.
+
+`GET /scan/{scanId}` of a completed job carries either
+
+- `"sbom": {"format": "cyclonedx", "specVersion", "componentCount", "sizeBytes", "sha256"}` and `"sbomError": null`, or
+- `"sbom": null` and `"sbomError"`: `sbomTooLarge` (over `SCANNER_SBOM_MAX_BYTES`) or `sbomFailed` (the conversion
+  failed; the cause is in the log).
+
+A missing SBOM never fails the scan: its findings are reported as before. A job that is queued, running or failed has
+`"sbom": null` and `"sbomError": null`.
+
+`GET /scan/{scanId}/sbom` answers:
+
+| Status | When |
+| --- | --- |
+| `200` | The document, `application/vnd.cyclonedx+json` |
+| `404` | No such job (it may have expired), or the completed job has no SBOM (`{"message"}`) |
+| `409` | The job is queued, running or failed |
 
 ### Status: `GET /status`
 
