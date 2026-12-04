@@ -46,8 +46,15 @@ class PublishedSbomCandidateTest {
     assertThat(base)
         .isNotEqualTo(candidate("2.0", new byte[] {1, 2}, "a"))
         .isNotEqualTo(candidate("1.0", new byte[] {1, 3}, "a"))
-        .isNotEqualTo(candidate("1.0", new byte[] {1, 2}, "b"))
-        .isNotEqualTo("a");
+        .isNotEqualTo(candidate("1.0", new byte[] {1, 2}, "b"));
+  }
+
+  @Test
+  @DisplayName("an object of another type is never equal to a candidate")
+  void anotherType() {
+    final Object other = new Object();
+
+    assertThat(candidate("1.0", new byte[] {1, 2}, "a").equals(other)).isFalse();
   }
 
   @Test
