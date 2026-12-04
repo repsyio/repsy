@@ -23,13 +23,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.repsy.libs.scanner.dtos.SbomInfo;
+import io.repsy.os.server.security.scan.entities.VulnerabilityScan;
+import io.repsy.os.server.security.scan.repositories.VulnerabilityFindingRepository;
+import io.repsy.os.server.security.scan.repositories.VulnerabilityScanRepository;
 import io.repsy.os.server.security.scan.sbom.dtos.SbomSource;
 import io.repsy.os.server.security.scan.sbom.dtos.SbomTarget;
 import io.repsy.os.server.security.scan.sbom.entities.ArtifactSbom;
 import io.repsy.os.server.security.scan.sbom.repositories.ArtifactSbomRepository;
-import io.repsy.os.server.security.scan.entities.VulnerabilityScan;
-import io.repsy.os.server.security.scan.repositories.VulnerabilityFindingRepository;
-import io.repsy.os.server.security.scan.repositories.VulnerabilityScanRepository;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import java.util.List;
