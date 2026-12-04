@@ -16,9 +16,15 @@
 package io.repsy.scanner.trivy.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.repsy.libs.scanner.trivy.ScanJobStatus;
+import io.repsy.libs.scanner.trivy.ScanJobStatusResponse;
 import io.repsy.scanner.trivy.config.TrivyScannerProperties;
+import io.repsy.scanner.trivy.dtos.ScanJob;
+import io.repsy.scanner.trivy.errors.SbomNotFoundException;
+import io.repsy.scanner.trivy.errors.ScanJobNotFoundException;
+import io.repsy.scanner.trivy.errors.ScanNotCompletedException;
 import io.repsy.scanner.trivy.errors.TrivyScanException;
 import io.repsy.scanner.trivy.jobs.InMemoryJobStore;
 import java.io.IOException;
@@ -62,6 +68,10 @@ class TrivyScanServiceTest {
             new InMemoryJobStore(),
             new ProcessTrivyCommandRunner(),
             new TrivyDatabaseAccess(),
+            TrivyTestFiles.sbomService(
+                this.properties(fakeTrivy.toString()),
+                JsonMapper.builder().build(),
+                new ProcessTrivyCommandRunner()),
             Runnable::run);
 
     service.submitDockerScan("scan-1", "--config=/etc/passwd", null, false, "DOCKER", "img", "1");
@@ -98,6 +108,10 @@ class TrivyScanServiceTest {
         jobStore,
         new ProcessTrivyCommandRunner(),
         new TrivyDatabaseAccess(),
+        TrivyTestFiles.sbomService(
+            this.properties(fakeTrivy.toString()),
+            JsonMapper.builder().build(),
+            new ProcessTrivyCommandRunner()),
         Runnable::run);
   }
 
@@ -184,6 +198,7 @@ class TrivyScanServiceTest {
             jobStore,
             runner,
             new TrivyDatabaseAccess(),
+            TrivyTestFiles.sbomService(properties, JsonMapper.builder().build(), runner),
             Runnable::run);
 
     service.submitDockerScan("scan-1", "img:1", null, false, "DOCKER", "img", "1");
@@ -196,5 +211,74 @@ class TrivyScanServiceTest {
     assertThat(commands.get(1))
         .containsSequence("--db-repository", "mirror.gcr.io/db:2")
         .containsSequence("--java-db-repository", "mirror.gcr.io/java-db:1");
+  }
+
+  private TrivyScanService serviceWith(
+      final InMemoryJobStore jobStore, final String convertOutput) {
+    final TrivyCommandRunner runner =
+        (command, timeoutSeconds) -> {
+          if (command.contains("version")) {
+            throw new TrivyScanException("no version");
+          }
+
+          return command.contains("convert") ? convertOutput : "{\"Results\":[]}";
+        };
+    final var properties = this.properties("trivy");
+
+    return new TrivyScanService(
+        properties,
+        JsonMapper.builder().build(),
+        jobStore,
+        runner,
+        new TrivyDatabaseAccess(),
+        TrivyTestFiles.sbomService(properties, JsonMapper.builder().build(), runner),
+        Runnable::run);
+  }
+
+  @Test
+  void keepsTheSbomOfACompletedScan() {
+    final var jobStore = new InMemoryJobStore();
+    final var service =
+        this.serviceWith(
+            jobStore, "{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.6\",\"components\":[]}");
+
+    service.submitDockerScan("scan-1", "img:1", null, false, "DOCKER", "img", "1");
+
+    final var sbom = service.getSbom("scan-1");
+    assertThat(sbom.path()).exists();
+    assertThat(sbom.info()).isNotNull();
+    assertThat(sbom.info().specVersion()).isEqualTo("1.6");
+  }
+
+  @Test
+  void completesTheScanWhenTheSbomFails() {
+    final var jobStore = new InMemoryJobStore();
+    final var service = this.serviceWith(jobStore, "not json");
+
+    service.submitDockerScan("scan-1", "img:1", null, false, "DOCKER", "img", "1");
+
+    final var job = jobStore.get("scan-1").orElseThrow();
+    assertThat(job.status()).isEqualTo(ScanJobStatus.COMPLETED);
+    assertThat(job.sbom()).isNotNull();
+    assertThat(job.sbom().error()).isEqualTo(ScanJobStatusResponse.SBOM_FAILED);
+    assertThatThrownBy(() -> service.getSbom("scan-1")).isInstanceOf(SbomNotFoundException.class);
+  }
+
+  @Test
+  void answersNotFoundForTheSbomOfAnUnknownScan() {
+    final var service = this.serviceWith(new InMemoryJobStore(), "{}");
+
+    assertThatThrownBy(() -> service.getSbom("missing"))
+        .isInstanceOf(ScanJobNotFoundException.class);
+  }
+
+  @Test
+  void answersConflictForTheSbomOfAScanThatHasNotCompleted() {
+    final var jobStore = new InMemoryJobStore();
+    jobStore.putIfAbsent("scan-1", ScanJob.queued("scan-1"));
+    final var service = this.serviceWith(jobStore, "{}");
+
+    assertThatThrownBy(() -> service.getSbom("scan-1"))
+        .isInstanceOf(ScanNotCompletedException.class);
   }
 }

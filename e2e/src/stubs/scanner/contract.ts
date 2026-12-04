@@ -110,6 +110,25 @@ export interface ScanJobBody {
   status: string;
   result: { findings: Record<string, unknown>[]; scannerVersion: string | null } | null;
   errorMessage: string | null;
+  sbom: {
+    format: string;
+    specVersion: string;
+    componentCount: number;
+    sizeBytes: number;
+    sha256: string;
+  } | null;
+  sbomError: string | null;
+}
+
+/** The fields of the SBOM description of a completed job (`SbomInfo`, RPS-2813). */
+export const SBOM_FIELDS = ['componentCount', 'format', 'sha256', 'sizeBytes', 'specVersion'];
+
+/** `GET /scan/{id}/sbom`: the CycloneDX document of a completed scan. */
+export async function getSbom(target: ContractTarget, scanId: string): Promise<Response> {
+  return fetch(`${target.base}/scan/${encodeURIComponent(scanId)}/sbom`, {
+    headers: { [KEY_HEADER]: target.apiKey },
+    signal: AbortSignal.timeout(30_000),
+  });
 }
 
 /** The fields of one finding (`ScannerFinding`), in the order the service declares them. */
@@ -161,6 +180,8 @@ export function expectJobShape(body: ScanJobBody, scanId: string): void {
   expect(Object.keys(body).sort(), 'the fields of a job').toEqual([
     'errorMessage',
     'result',
+    'sbom',
+    'sbomError',
     'scanId',
     'status',
   ]);
@@ -171,12 +192,21 @@ export function expectJobShape(body: ScanJobBody, scanId: string): void {
     expect(body.result, 'a completed job has its result').not.toBeNull();
     expect(Object.keys(body.result as object).sort()).toEqual(['findings', 'scannerVersion']);
     expect(Array.isArray(body.result?.findings)).toBe(true);
+    if (body.sbom === null) {
+      expect(typeof body.sbomError, 'a completed job without an SBOM says why').toBe('string');
+    } else {
+      expect(Object.keys(body.sbom).sort(), 'the fields of an SBOM').toEqual(SBOM_FIELDS);
+      expect(body.sbom.format).toBe('cyclonedx');
+      expect(body.sbomError).toBeNull();
+    }
   } else if (body.status === 'FAILED') {
     expect(typeof body.errorMessage, 'a failed job says why').toBe('string');
     expect(body.result, 'a failed job has no result').toBeNull();
+    expect(body.sbom, 'a failed job has no SBOM').toBeNull();
   } else {
     expect(body.result, `a ${body.status} job has no result yet`).toBeNull();
     expect(body.errorMessage).toBeNull();
+    expect(body.sbom, `a ${body.status} job has no SBOM yet`).toBeNull();
   }
 }
 
@@ -300,6 +330,9 @@ export const CONTRACT_CASES: ContractCase[] = [
       const response = await getScan(target, scanId);
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual({ message: `No scan job found for scanId: ${scanId}` });
+
+      const sbom = await getSbom(target, scanId);
+      expect(sbom.status, 'the SBOM of an unknown scan').toBe(404);
     },
   },
   {
@@ -318,6 +351,13 @@ export const CONTRACT_CASES: ContractCase[] = [
       expect(done.status, `an empty package is scanned: ${done.errorMessage}`).toBe('COMPLETED');
       expectJobShape(done, scanId);
       expect(done.result?.findings, 'nothing to find in an empty package').toEqual([]);
+
+      const sbom = await getSbom(target, scanId);
+      expect(sbom.status, 'the SBOM of a completed scan').toBe(200);
+      expect(sbom.headers.get('content-type')).toContain('application/vnd.cyclonedx+json');
+      const document = (await sbom.json()) as { bomFormat: string; specVersion: string };
+      expect(document.bomFormat).toBe('CycloneDX');
+      expect(document.specVersion).toBe(done.sbom?.specVersion);
     },
   },
   {

@@ -102,7 +102,13 @@ class AdvisoryLookupServiceTest {
         };
     final var scanService =
         new TrivyScanService(
-            trivyProperties, mapper, new InMemoryJobStore(), runner, this.access, Runnable::run);
+            trivyProperties,
+            mapper,
+            new InMemoryJobStore(),
+            runner,
+            this.access,
+            TrivyTestFiles.sbomService(trivyProperties, mapper, runner),
+            Runnable::run);
 
     return new AdvisoryLookupService(
         trivyProperties,

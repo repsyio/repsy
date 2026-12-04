@@ -30,6 +30,11 @@
  *  - `GET /scan/{scanId}` -> `{"scanId","status":QUEUED|RUNNING|COMPLETED|FAILED,"result":
  *    {"findings":[...],"scannerVersion"}|null,"errorMessage":string|null}`; 404 `{"message"}` for an
  *    unknown job (which the backend reads as "not submitted yet" while PENDING, "job lost" after).
+ *    A job also carries `"sbom":{"format","specVersion","componentCount","sizeBytes","sha256"}|null` and
+ *    `"sbomError":string|null` (RPS-2813): a completed job has one of them, any other job neither.
+ *  - `GET /scan/{scanId}/sbom` -> the CycloneDX document (`application/vnd.cyclonedx+json`) of a
+ *    completed job; 404 `{"message"}` for an unknown job, 409 while it is queued or running or when it
+ *    failed. The stub's document lists one component per finding.
  *  - `POST /advisories` (JSON `{"ecosystem":"npm","packages":[{"name","version"}]}`, RPS-1610/RPS-1613) ->
  *    `{"dbUpdatedAt","scannerVersion","findings":[...]}`; 400 for a malformed request, 413 for more than
  *    20,000 pairs or a body over 10 MiB, 415 for a body that is not JSON, 503/504 as the real scanner
@@ -57,6 +62,7 @@
  *    "job lost"): for a whole-session reset, never from a test that runs beside others.
  * `SCANNER_STUB_CONTROL=disabled` turns `/control` off (404).
  */
+import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -162,6 +168,7 @@ export interface ScannerStub {
   statusOf(scanId: string): ReturnType<typeof jobResponse> | undefined;
 }
 
+const SBOM_SPEC_VERSION = '1.6';
 const DEFAULT_MAX_BODY_BYTES = 64 * 1024 * 1024;
 
 class HttpError extends Error {
@@ -208,6 +215,8 @@ function jobResponse(
   status: JobStatus;
   result: { findings: StubFinding[]; scannerVersion: string } | null;
   errorMessage: string | null;
+  sbom: SbomBody | null;
+  sbomError: string | null;
 } {
   const elapsed = (now - job.acceptedAt) / 1000;
   const { queueSeconds, runSeconds, outcome, errorMessage } = job.plan;
@@ -225,6 +234,44 @@ function jobResponse(
     result:
       status === 'COMPLETED' ? { findings: job.findings, scannerVersion: SCANNER_VERSION } : null,
     errorMessage: status === 'FAILED' ? errorMessage : null,
+    sbom: status === 'COMPLETED' ? sbomBody(sbomDocument(job)) : null,
+    sbomError: null,
+  };
+}
+
+/** The description of an SBOM in a job answer (`SbomInfo`). */
+export interface SbomBody {
+  format: string;
+  specVersion: string;
+  componentCount: number;
+  sizeBytes: number;
+  sha256: string;
+}
+
+/** The CycloneDX document of a completed stub job: one library component per finding. */
+function sbomDocument(job: Job): string {
+  const components = job.findings.map((finding) => ({
+    type: 'library',
+    name: finding.packageName,
+    version: finding.packageVersion,
+  }));
+  return JSON.stringify({
+    bomFormat: 'CycloneDX',
+    specVersion: SBOM_SPEC_VERSION,
+    serialNumber: `urn:uuid:${job.scanId}`,
+    version: 1,
+    components,
+  });
+}
+
+function sbomBody(document: string): SbomBody {
+  const parsed = JSON.parse(document) as { components: unknown[] };
+  return {
+    format: 'cyclonedx',
+    specVersion: SBOM_SPEC_VERSION,
+    componentCount: parsed.components.length,
+    sizeBytes: Buffer.byteLength(document),
+    sha256: createHash('sha256').update(document).digest('hex'),
   };
 }
 
@@ -528,6 +575,22 @@ export function createScannerStub(options: StubOptions): ScannerStub {
     throw new HttpError(404, `No control endpoint ${method} ${url.pathname}`);
   }
 
+  function sendSbom(response: ServerResponse, scanId: string): void {
+    const job = jobs.get(scanId);
+    if (!job) {
+      throw new HttpError(404, `No scan job found for scanId: ${scanId}`);
+    }
+    if (jobResponse(job, now()).status !== 'COMPLETED') {
+      throw new HttpError(409, `Scan ${scanId} has not completed`);
+    }
+    const document = sbomDocument(job);
+    response.writeHead(200, {
+      'content-type': 'application/vnd.cyclonedx+json',
+      'content-length': Buffer.byteLength(document),
+    });
+    response.end(document);
+  }
+
   async function route(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? '/', 'http://stub');
     const method = request.method ?? 'GET';
@@ -553,6 +616,11 @@ export function createScannerStub(options: StubOptions): ScannerStub {
     }
     if (method === 'POST' && url.pathname === '/advisories') {
       await advisories(request, response);
+      return;
+    }
+    const sbomOf = /^\/scan\/([^/]+)\/sbom$/.exec(url.pathname)?.[1];
+    if (method === 'GET' && sbomOf !== undefined) {
+      sendSbom(response, decodeURIComponent(sbomOf));
       return;
     }
     const scanId = /^\/scan\/([^/]+)$/.exec(url.pathname)?.[1];

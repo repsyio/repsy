@@ -101,6 +101,78 @@ class TrivyScannerStatusClientTest {
         .hasMessageContaining("503");
   }
 
+  @Test
+  @DisplayName("reads the SBOM document with the given reader")
+  void fetchesSbom() {
+    final var path = new AtomicReference<String>();
+    this.startServer(
+        exchange -> {
+          path.set(exchange.getRequestURI().getPath());
+          final var body = "{\"bomFormat\":\"CycloneDX\"}".getBytes(StandardCharsets.UTF_8);
+          exchange.sendResponseHeaders(200, body.length);
+          exchange.getResponseBody().write(body);
+          exchange.close();
+        });
+    final var scanId = UUID.randomUUID();
+
+    final var document =
+        this.client()
+            .fetchSbom(scanId, body -> new String(body.readAllBytes(), StandardCharsets.UTF_8));
+
+    assertThat(document).contains("{\"bomFormat\":\"CycloneDX\"}");
+    assertThat(path.get()).isEqualTo("/scan/" + scanId + "/sbom");
+  }
+
+  @Test
+  @DisplayName("answers no SBOM for a 404")
+  void sbomNotFoundIsEmpty() {
+    this.startServer(
+        exchange -> {
+          exchange.sendResponseHeaders(404, -1);
+          exchange.close();
+        });
+
+    final var document = this.client().fetchSbom(UUID.randomUUID(), body -> "read");
+
+    assertThat(document).isEmpty();
+  }
+
+  @Test
+  @DisplayName("maps another SBOM error status to TrivyScanException")
+  void sbomConflictIsScanException() {
+    this.startServer(
+        exchange -> {
+          exchange.sendResponseHeaders(409, -1);
+          exchange.close();
+        });
+    final var client = this.client();
+    final var scanId = UUID.randomUUID();
+
+    assertThatThrownBy(() -> client.fetchSbom(scanId, body -> "read"))
+        .isInstanceOf(TrivyScanException.class)
+        .hasMessageContaining("409");
+  }
+
+  @Test
+  @DisplayName("maps a reader failure to TrivyScanException")
+  void sbomReaderFailureIsScanException() {
+    this.startServer(
+        exchange -> {
+          exchange.sendResponseHeaders(200, 2);
+          exchange.getResponseBody().write("{}".getBytes(StandardCharsets.UTF_8));
+          exchange.close();
+        });
+    final var client = this.client();
+    final var scanId = UUID.randomUUID();
+    final TrivyScannerStatusClient.SbomReader<String> reader =
+        body -> {
+          throw new IOException("disk full");
+        };
+
+    assertThatThrownBy(() -> client.fetchSbom(scanId, reader))
+        .isInstanceOf(TrivyScanException.class);
+  }
+
   private void startServer(final @NonNull HttpHandler handler) {
     try {
       this.server =

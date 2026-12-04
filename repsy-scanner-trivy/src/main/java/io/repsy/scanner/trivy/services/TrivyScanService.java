@@ -16,10 +16,15 @@
 package io.repsy.scanner.trivy.services;
 
 import io.repsy.libs.scanner.dtos.ScanOutcome;
+import io.repsy.libs.scanner.trivy.ScanJobStatus;
 import io.repsy.scanner.trivy.config.TrivyScannerProperties;
+import io.repsy.scanner.trivy.dtos.SbomOutcome;
 import io.repsy.scanner.trivy.dtos.ScanJob;
 import io.repsy.scanner.trivy.dtos.trivy.TrivyReport;
 import io.repsy.scanner.trivy.dtos.trivy.TrivyVersion;
+import io.repsy.scanner.trivy.errors.SbomNotFoundException;
+import io.repsy.scanner.trivy.errors.ScanJobNotFoundException;
+import io.repsy.scanner.trivy.errors.ScanNotCompletedException;
 import io.repsy.scanner.trivy.errors.TrivyScanException;
 import io.repsy.scanner.trivy.jobs.JobStore;
 import java.io.IOException;
@@ -53,6 +58,8 @@ public class TrivyScanService {
   private static final String TRUNCATION_SUFFIX = "... [truncated]";
 
   private static final String VERSION_COMMAND = "version";
+  // Every package goes into the report, not only the vulnerable ones, so the SBOM lists them all.
+  private static final String LIST_ALL_PACKAGES_FLAG = "--list-all-pkgs";
 
   private static final String WARMUP_TARGET = ".";
   private static final String STAGING_DIR = "refresh-staging";
@@ -77,6 +84,7 @@ public class TrivyScanService {
   private final JobStore jobStore;
   private final TrivyCommandRunner runner;
   private final TrivyDatabaseAccess databaseAccess;
+  private final TrivySbomService sbomService;
 
   @Qualifier("scanWorkerExecutor")
   private final Executor scanWorkerExecutor;
@@ -144,6 +152,31 @@ public class TrivyScanService {
     return this.jobStore.get(scanId);
   }
 
+  /**
+   * The SBOM of a completed scan.
+   *
+   * @throws ScanJobNotFoundException when the scanner does not know the scan (never submitted, or
+   *     expired)
+   * @throws ScanNotCompletedException while the scan is queued or running, or when it failed
+   * @throws SbomNotFoundException when the scan completed without an SBOM
+   */
+  public SbomOutcome getSbom(final String scanId) {
+    final var job =
+        this.jobStore.get(scanId).orElseThrow(() -> new ScanJobNotFoundException(scanId));
+
+    if (job.status() != ScanJobStatus.COMPLETED) {
+      throw new ScanNotCompletedException(scanId);
+    }
+
+    final var sbom = job.sbom();
+
+    if (sbom == null || sbom.path() == null || sbom.info() == null) {
+      throw new SbomNotFoundException(scanId);
+    }
+
+    return sbom;
+  }
+
   // Startup: trivy downloads what is missing or past its NextUpdate straight into the cache
   // directory. Nothing is served yet, so nothing needs protecting, and trivy alone decides (it also
   // replaces a database of an older schema after a Trivy upgrade).
@@ -206,9 +239,7 @@ public class TrivyScanService {
       extractedDir = this.extractIfArchive(artifactPath, fileName);
 
       final var scanTarget = extractedDir != null ? extractedDir : artifactPath;
-      final var outcome = this.runAndParse(this.buildRootfsCommand(scanTarget));
-
-      this.updateStatus(scanId, job -> job.toCompleted(outcome));
+      this.scanAndComplete(scanId, this.buildRootfsCommand(scanTarget));
     } catch (final Exception exception) {
       log.error("Vulnerability scan {} failed", scanId, exception);
       this.updateStatus(scanId, job -> job.toFailed(resolveFailureMessage(exception)));
@@ -230,18 +261,17 @@ public class TrivyScanService {
     this.updateStatus(scanId, ScanJob::toRunning);
 
     try {
-      final var outcome =
-          this.runAndParse(
-              this.buildImageCommand(imageReference, registryAuthToken, registryInsecure));
-
-      this.updateStatus(scanId, job -> job.toCompleted(outcome));
+      this.scanAndComplete(
+          scanId, this.buildImageCommand(imageReference, registryAuthToken, registryInsecure));
     } catch (final Exception exception) {
       log.error("Docker vulnerability scan {} failed", scanId, exception);
       this.updateStatus(scanId, job -> job.toFailed(resolveFailureMessage(exception)));
     }
   }
 
-  private ScanOutcome runAndParse(final List<String> command) {
+  // The SBOM is made from the same report after the database is released: trivy convert reads no
+  // database, so a slow conversion does not hold up the next scan or a refresh.
+  private void scanAndComplete(final String scanId, final List<String> command) {
     final String stdout;
 
     try (var ignored = this.databaseAccess.enterScan()) {
@@ -250,8 +280,10 @@ public class TrivyScanService {
 
     final var report = this.parseReport(stdout);
     final var findings = TrivyFindingMapper.toFindings(report.results());
+    final var outcome = new ScanOutcome(findings, this.resolveScannerVersion(report));
+    final var sbom = this.sbomService.generate(stdout);
 
-    return new ScanOutcome(findings, this.resolveScannerVersion(report));
+    this.updateStatus(scanId, job -> job.toCompleted(outcome, sbom));
   }
 
   // Trivy 0.66's JSON report has no "Trivy" key, so the version comes from the binary itself; a
@@ -342,6 +374,7 @@ public class TrivyScanService {
     command.add("rootfs");
     command.add("--format");
     command.add("json");
+    command.add(LIST_ALL_PACKAGES_FLAG);
     command.add("--quiet");
     command.add("--cache-dir");
     command.add(this.cacheDir());
@@ -361,6 +394,7 @@ public class TrivyScanService {
     command.add("image");
     command.add("--format");
     command.add("json");
+    command.add(LIST_ALL_PACKAGES_FLAG);
     command.add("--quiet");
     command.add("--cache-dir");
     command.add(this.cacheDir());

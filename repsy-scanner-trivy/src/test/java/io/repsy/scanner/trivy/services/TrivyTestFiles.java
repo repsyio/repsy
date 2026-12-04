@@ -15,10 +15,13 @@
  */
 package io.repsy.scanner.trivy.services;
 
+import io.repsy.scanner.trivy.config.SbomProperties;
+import io.repsy.scanner.trivy.config.TrivyScannerProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import tools.jackson.databind.ObjectMapper;
 
 /** Fake Trivy cache directories for the tests: the files Trivy leaves, with no real database. */
 final class TrivyTestFiles {
@@ -26,7 +29,16 @@ final class TrivyTestFiles {
   static final Instant LONG_AGO = Instant.parse("2020-01-01T00:00:00Z");
   static final Instant FAR_AHEAD = Instant.parse("2999-01-01T00:00:00Z");
 
+  static final long SBOM_MAX_BYTES = 52_428_800;
+
   private TrivyTestFiles() {}
+
+  static TrivySbomService sbomService(
+      final TrivyScannerProperties properties,
+      final ObjectMapper mapper,
+      final TrivyCommandRunner runner) {
+    return new TrivySbomService(properties, new SbomProperties(SBOM_MAX_BYTES), mapper, runner);
+  }
 
   static void writeVulnerabilityDb(
       final Path cacheDir, final String content, final Instant updatedAt, final Instant nextUpdate)

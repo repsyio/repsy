@@ -22,6 +22,7 @@
  * They pin what the `@scanner` UI specs (`tests/ui/security-real/`) rely on, so a change to a rule
  * fails here, on its own, before a slow browser test fails on it.
  */
+import { createHash } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 
 import { expect, test } from '@playwright/test';
@@ -320,6 +321,10 @@ async function status(s: Started, scanId: string): Promise<Response> {
   return fetch(`${s.base}/scan/${scanId}`, { headers: { 'x-scanner-api-key': KEY } });
 }
 
+async function sbom(s: Started, scanId: string): Promise<Response> {
+  return fetch(`${s.base}/scan/${scanId}/sbom`, { headers: { 'x-scanner-api-key': KEY } });
+}
+
 test.describe('stub scanner HTTP contract', () => {
   let s: Started;
 
@@ -369,6 +374,8 @@ test.describe('stub scanner HTTP contract', () => {
       status: 'QUEUED',
       result: null,
       errorMessage: null,
+      sbom: null,
+      sbomError: null,
     });
     expect((await at(0.9)).status).toBe('QUEUED');
     expect(await at(1)).toMatchObject({ status: 'RUNNING', result: null, errorMessage: null });
@@ -408,7 +415,34 @@ test.describe('stub scanner HTTP contract', () => {
       status: 'FAILED',
       result: null,
       errorMessage: FAIL_MESSAGE,
+      sbom: null,
+      sbomError: null,
     });
+    expect((await sbom(s, 'scan-fail')).status, 'a failed scan has no SBOM').toBe(409);
+  });
+
+  test('a completed scan has a CycloneDX SBOM with one component per finding', async () => {
+    await submit(s, 'scan-sbom', 'e2e-abc123-pkg-vuln-high');
+    expect((await sbom(s, 'scan-sbom')).status, 'not while it is queued').toBe(409);
+    s.clock.now += 5_000;
+
+    const body = (await (await status(s, 'scan-sbom')).json()) as {
+      result: { findings: unknown[] };
+      sbom: { format: string; componentCount: number; sizeBytes: number; sha256: string };
+      sbomError: string | null;
+    };
+    const response = await sbom(s, 'scan-sbom');
+    const text = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('application/vnd.cyclonedx+json');
+    expect(JSON.parse(text)).toMatchObject({ bomFormat: 'CycloneDX', specVersion: '1.6' });
+    expect(body.sbomError).toBeNull();
+    expect(body.sbom.format).toBe('cyclonedx');
+    expect(body.sbom.componentCount).toBe(body.result.findings.length);
+    expect(body.sbom.sizeBytes).toBe(Buffer.byteLength(text));
+    expect(body.sbom.sha256).toBe(createHash('sha256').update(text).digest('hex'));
+    expect((await sbom(s, 'no-such-scan')).status).toBe(404);
   });
 
   test('an unavailable scan is refused with 503 and never becomes a job', async () => {

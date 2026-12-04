@@ -15,12 +15,27 @@
  */
 package io.repsy.libs.scanner.trivy;
 
+import io.repsy.libs.scanner.dtos.SbomInfo;
 import io.repsy.libs.scanner.dtos.ScanOutcome;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * The body of {@code GET /scan/{scanId}}.
+ *
+ * @param sbom the SBOM of a COMPLETED scan, or null when none was made (an older scanner, or {@code
+ *     sbomError} says why)
+ * @param sbomError why a COMPLETED scan has no SBOM ({@code sbomTooLarge}, {@code sbomFailed}),
+ *     else null
+ */
 public record ScanJobStatusResponse(
     UUID scanId,
     ScanJobStatus status,
     @Nullable ScanOutcome result,
-    @Nullable String errorMessage) {}
+    @Nullable String errorMessage,
+    @Nullable SbomInfo sbom,
+    @Nullable String sbomError) {
+
+  public static final String SBOM_TOO_LARGE = "sbomTooLarge";
+  public static final String SBOM_FAILED = "sbomFailed";
+}

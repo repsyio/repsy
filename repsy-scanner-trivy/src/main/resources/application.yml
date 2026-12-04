@@ -22,6 +22,8 @@ scanner:
   worker-count: ${SCANNER_WORKER_COUNT:1}
   job-retention-minutes: ${SCANNER_JOB_RETENTION_MINUTES:60}
   job-retention-check-interval-ms: ${SCANNER_JOB_RETENTION_CHECK_INTERVAL_MS:600000}
+  sbom:
+    max-bytes: ${SCANNER_SBOM_MAX_BYTES:52428800}
   security:
     api-key: ${SCANNER_API_KEY:}
   advisories:

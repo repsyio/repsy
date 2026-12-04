@@ -15,6 +15,7 @@
  */
 package io.repsy.scanner.trivy.dtos;
 
+import io.repsy.libs.scanner.dtos.SbomInfo;
 import io.repsy.libs.scanner.dtos.ScanOutcome;
 import io.repsy.libs.scanner.trivy.ScanJobStatus;
 import org.jspecify.annotations.Nullable;
@@ -23,9 +24,19 @@ public record ScanJobStatusResponse(
     String scanId,
     ScanJobStatus status,
     @Nullable ScanOutcome result,
-    @Nullable String errorMessage) {
+    @Nullable String errorMessage,
+    @Nullable SbomInfo sbom,
+    @Nullable String sbomError) {
 
   public static ScanJobStatusResponse from(final ScanJob job) {
-    return new ScanJobStatusResponse(job.scanId(), job.status(), job.result(), job.errorMessage());
+    final var sbomOutcome = job.sbom();
+
+    return new ScanJobStatusResponse(
+        job.scanId(),
+        job.status(),
+        job.result(),
+        job.errorMessage(),
+        sbomOutcome == null ? null : sbomOutcome.info(),
+        sbomOutcome == null ? null : sbomOutcome.error());
   }
 }

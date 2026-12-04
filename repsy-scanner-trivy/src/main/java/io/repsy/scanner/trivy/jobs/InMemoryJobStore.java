@@ -17,12 +17,16 @@ package io.repsy.scanner.trivy.jobs;
 
 import io.repsy.libs.scanner.trivy.ScanJobStatus;
 import io.repsy.scanner.trivy.dtos.ScanJob;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Component
 public class InMemoryJobStore implements JobStore {
 
@@ -48,12 +52,39 @@ public class InMemoryJobStore implements JobStore {
 
   @Override
   public void removeCompletedBefore(final Instant threshold) {
-    this.jobs.entrySet().removeIf(entry -> isExpired(entry.getValue(), threshold));
+    this.jobs
+        .entrySet()
+        .removeIf(
+            entry -> {
+              final var expired = isExpired(entry.getValue(), threshold);
+
+              if (expired) {
+                deleteSbom(entry.getValue());
+              }
+
+              return expired;
+            });
   }
 
   private static boolean isExpired(final ScanJob job, final Instant threshold) {
     return TERMINAL_STATUSES.contains(job.status())
         && job.terminalAt() != null
         && job.terminalAt().isBefore(threshold);
+  }
+
+  // The SBOM file goes with its job, so a file outlives the job by one retention sweep at most.
+  private static void deleteSbom(final ScanJob job) {
+    final var sbom = job.sbom();
+    final var path = sbom == null ? null : sbom.path();
+
+    if (path == null) {
+      return;
+    }
+
+    try {
+      Files.deleteIfExists(path);
+    } catch (final IOException exception) {
+      log.warn("Failed to delete the SBOM file {} of scan {}", path, job.scanId(), exception);
+    }
   }
 }

@@ -26,23 +26,30 @@ public record ScanJob(
     @Nullable ScanOutcome result,
     @Nullable String errorMessage,
     Instant enqueuedAt,
-    @Nullable Instant terminalAt) {
+    @Nullable Instant terminalAt,
+    @Nullable SbomOutcome sbom) {
 
   public static ScanJob queued(final String scanId) {
-    return new ScanJob(scanId, ScanJobStatus.QUEUED, null, null, Instant.now(), null);
+    return new ScanJob(scanId, ScanJobStatus.QUEUED, null, null, Instant.now(), null, null);
   }
 
   public ScanJob toRunning() {
-    return new ScanJob(this.scanId, ScanJobStatus.RUNNING, null, null, this.enqueuedAt, null);
+    return new ScanJob(this.scanId, ScanJobStatus.RUNNING, null, null, this.enqueuedAt, null, null);
   }
 
-  public ScanJob toCompleted(final ScanOutcome outcome) {
+  public ScanJob toCompleted(final ScanOutcome outcome, final SbomOutcome sbomOutcome) {
     return new ScanJob(
-        this.scanId, ScanJobStatus.COMPLETED, outcome, null, this.enqueuedAt, Instant.now());
+        this.scanId,
+        ScanJobStatus.COMPLETED,
+        outcome,
+        null,
+        this.enqueuedAt,
+        Instant.now(),
+        sbomOutcome);
   }
 
   public ScanJob toFailed(final String message) {
     return new ScanJob(
-        this.scanId, ScanJobStatus.FAILED, null, message, this.enqueuedAt, Instant.now());
+        this.scanId, ScanJobStatus.FAILED, null, message, this.enqueuedAt, Instant.now(), null);
   }
 }

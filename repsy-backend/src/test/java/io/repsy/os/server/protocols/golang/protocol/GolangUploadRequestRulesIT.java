@@ -53,6 +53,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 @DisplayName("Go module upload request rules: Content-Sha256, URL suffixes, read-only token")
 class GolangUploadRequestRulesIT extends AbstractIT {
 
+  private static final long ENTRY_TIME = 1_700_000_000_000L;
+
   private static final String MODULE = "example.com/uploadrules";
   private static final String CONTENT_SHA256 = "Content-Sha256";
 
@@ -62,16 +64,24 @@ class GolangUploadRequestRulesIT extends AbstractIT {
     return this.seedRepo(RepoType.GOLANG, uniqueRepoName("golang"));
   }
 
+  // A fixed entry time: the zip is built twice and compared byte for byte, and the default (now, in
+  // two-second DOS steps) made the two builds differ when they straddled a step.
+  private static ZipEntry entry(final String name) {
+    final var entry = new ZipEntry(name);
+    entry.setTime(ENTRY_TIME);
+    return entry;
+  }
+
   private static byte[] moduleZip(final String version) {
     final var out = new ByteArrayOutputStream();
 
     try (final var zip = new ZipOutputStream(out)) {
       final var prefix = MODULE + "@" + version + "/";
 
-      zip.putNextEntry(new ZipEntry(prefix + "go.mod"));
+      zip.putNextEntry(entry(prefix + "go.mod"));
       zip.write(("module " + MODULE + "\n\ngo 1.21\n").getBytes(StandardCharsets.UTF_8));
       zip.closeEntry();
-      zip.putNextEntry(new ZipEntry(prefix + "rules.go"));
+      zip.putNextEntry(entry(prefix + "rules.go"));
       zip.write("package uploadrules\n".getBytes(StandardCharsets.UTF_8));
       zip.closeEntry();
     } catch (final IOException e) {

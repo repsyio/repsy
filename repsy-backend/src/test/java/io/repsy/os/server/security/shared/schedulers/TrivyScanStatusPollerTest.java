@@ -251,6 +251,7 @@ class TrivyScanStatusPollerTest {
       final ScanOutcome result,
       final String errorMessage) {
     when(this.statusClient.fetchStatus(scan.getId()))
-        .thenReturn(new ScanJobStatusResponse(scan.getId(), status, result, errorMessage));
+        .thenReturn(
+            new ScanJobStatusResponse(scan.getId(), status, result, errorMessage, null, null));
   }
 }
