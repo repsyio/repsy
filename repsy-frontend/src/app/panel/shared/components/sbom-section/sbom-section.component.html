@@ -1,0 +1,281 @@
+@if (state !== 'hidden') {
+  <section
+    data-testid="sbom-section"
+    id="sbom"
+    class="mb-8 overflow-x-auto rounded-lg bg-[#101112] p-[22px]"
+    animate.enter="fade-in-up"
+  >
+    <div class="flex w-full items-center justify-between gap-4">
+      <button
+        data-testid="sbom-section-toggle"
+        type="button"
+        (click)="toggleExpanded()"
+        [attr.aria-expanded]="expanded"
+        class="flex flex-1 flex-wrap items-center gap-3 text-left"
+      >
+        <h3 class="text-[16px] text-white">SBOM</h3>
+
+        @if (state === 'ready' && selected) {
+          <span
+            data-testid="sbom-section-format"
+            class="rounded-full border border-neutral-400 px-2 py-[2px] text-[12px] text-white"
+            >{{ formatLabel(selected) }}</span
+          >
+          <span data-testid="sbom-section-count" class="text-[13px] text-[#9C9C9D]">
+            {{ selected.componentCount }} component{{ selected.componentCount === 1 ? '' : 's' }}
+          </span>
+        } @else if (state === 'notMade') {
+          <span class="text-[13px] text-[#9C9C9D]">Not made yet</span>
+        } @else if (state === 'running') {
+          <span class="text-info-400 text-[13px]">Scan running</span>
+        } @else if (state === 'failed') {
+          <span class="text-error-400 text-[13px]">Scan failed</span>
+        } @else if (state === 'missing') {
+          <span class="text-[13px] text-[#9C9C9D]">No SBOM</span>
+        }
+      </button>
+
+      <div class="flex shrink-0 items-center gap-3">
+        @if (state === 'ready' && selected) {
+          <button
+            data-testid="sbom-section-download"
+            type="button"
+            (click)="download($event)"
+            [disabled]="downloading"
+            class="repsy-btn-secondary"
+          >
+            {{ downloading ? 'Downloading...' : 'Download' }}
+          </button>
+        }
+
+        <button type="button" aria-label="Show or hide the SBOM" (click)="toggleExpanded()" class="text-[#9C9C9D]">
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            class="shrink-0 transition-transform"
+            [class.rotate-180]="expanded"
+          >
+            <path
+              d="M6 9l6 6 6-6"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    @if (expanded) {
+      <div class="mt-4 text-[13px]">
+        @switch (state) {
+          @case ('loading') {
+            <app-spinner />
+          }
+          @case ('notMade') {
+            <div data-testid="sbom-section-not-made" class="flex flex-wrap items-center justify-between gap-3">
+              <p class="text-[#9C9C9D]">This version has not been scanned yet, so it has no SBOM.</p>
+              @if (canTriggerScan) {
+                <button
+                  data-testid="sbom-section-scan-now"
+                  type="button"
+                  (click)="triggerScan()"
+                  [disabled]="triggering"
+                  class="repsy-btn-confirm shrink-0"
+                >
+                  {{ triggering ? 'Triggering...' : 'Scan Now' }}
+                </button>
+              }
+            </div>
+          }
+          @case ('running') {
+            <p data-testid="sbom-section-running" class="text-[#9C9C9D]">
+              A scan is running. The SBOM appears here when it completes.
+            </p>
+          }
+          @case ('failed') {
+            <div data-testid="sbom-section-failed" class="flex flex-wrap items-center justify-between gap-3">
+              <p class="text-[#9C9C9D]">The last scan failed, so it made no SBOM. See the Security section.</p>
+              @if (canTriggerScan) {
+                <button
+                  data-testid="sbom-section-rescan"
+                  type="button"
+                  (click)="triggerScan()"
+                  [disabled]="triggering"
+                  class="repsy-btn-secondary shrink-0"
+                >
+                  {{ triggering ? 'Triggering...' : 'Re-scan' }}
+                </button>
+              }
+            </div>
+          }
+          @case ('missing') {
+            <div data-testid="sbom-section-missing" class="flex flex-wrap items-center justify-between gap-3">
+              <p class="text-[#9C9C9D]">
+                The last scan kept no SBOM: it ran before SBOMs were kept, or the SBOM was too large to keep. The
+                findings are not affected.
+              </p>
+              @if (canTriggerScan) {
+                <button
+                  data-testid="sbom-section-rescan"
+                  type="button"
+                  (click)="triggerScan()"
+                  [disabled]="triggering"
+                  class="repsy-btn-secondary shrink-0"
+                >
+                  {{ triggering ? 'Triggering...' : 'Re-scan' }}
+                </button>
+              }
+            </div>
+          }
+          @case ('ready') {
+            @if (selected) {
+              @if (sboms.length > 1) {
+                <div data-testid="sbom-section-choices" class="mb-4 flex flex-wrap gap-2">
+                  @for (sbom of sboms; track sbom.format + sbom.source) {
+                    <button
+                      type="button"
+                      [attr.data-testid]="'sbom-choice-' + sbom.format + '-' + sbom.source"
+                      (click)="select(sbom)"
+                      [class.border-white]="sbom === selected"
+                      class="rounded-full border border-neutral-400 px-3 py-1 text-white"
+                    >
+                      {{ formatLabel(sbom) }} · {{ isPublished(sbom) ? 'publisher' : 'scan' }}
+                    </button>
+                  }
+                </div>
+              }
+
+              <div
+                data-testid="sbom-section-meta"
+                class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[#9C9C9D]"
+              >
+                <span>
+                  @if (isPublished(selected)) {
+                    Shipped by the publisher, kept {{ selected.createdAt | date: 'medium' }}
+                  } @else {
+                    Made by the scan of {{ selected.createdAt | date: 'medium' }}
+                  }
+                </span>
+                <span>{{ sizeLabel(selected) }}</span>
+                <span class="flex items-center gap-2">
+                  <span class="font-mono" [title]="selected.sha256">sha256:{{ selected.sha256.slice(0, 12) }}…</span>
+                  <app-copy-clipboard [text]="selected.sha256" />
+                </span>
+              </div>
+
+              <div class="mb-4 flex flex-col gap-3 md:flex-row">
+                <input
+                  data-testid="sbom-filter-query"
+                  type="text"
+                  placeholder="Filter by name or purl"
+                  aria-label="Filter components by name or purl"
+                  [value]="query"
+                  (input)="onQuery($any($event.target).value)"
+                  class="h-[40px] flex-1 rounded-lg border border-[#404141] bg-[#101112] px-4 text-[14px] text-white outline-none placeholder:text-[#9FA0A0] focus:border-[#FDFDFD]"
+                />
+                <input
+                  data-testid="sbom-filter-license"
+                  type="text"
+                  placeholder="Licence, e.g. MIT"
+                  aria-label="Filter components by licence"
+                  [value]="license"
+                  (input)="onLicense($any($event.target).value)"
+                  class="h-[40px] rounded-lg border border-[#404141] bg-[#101112] px-4 text-[14px] text-white outline-none placeholder:text-[#9FA0A0] focus:border-[#FDFDFD] md:w-[220px]"
+                />
+              </div>
+
+              @if (loadingComponents) {
+                <app-spinner />
+              } @else if (!components.length) {
+                <p data-testid="sbom-components-empty" class="text-[#9C9C9D]">No components match.</p>
+              } @else {
+                <div
+                  class="hidden grid-cols-[2fr_1fr_120px_1fr] gap-4 rounded-t-[12px] border-t border-r border-l border-neutral-400 p-[10px] text-[#9C9C9D] lg:grid"
+                >
+                  <div>Name</div>
+                  <div>Version</div>
+                  <div>Type</div>
+                  <div>Licence</div>
+                </div>
+
+                <div
+                  data-testid="sbom-components-table"
+                  class="rounded-[12px] border border-neutral-400 lg:rounded-t-none"
+                >
+                  @for (component of components; track $index; let i = $index) {
+                    <div
+                      data-testid="sbom-component-row"
+                      class="grid grid-cols-1 gap-1 p-[10px] lg:grid-cols-[2fr_1fr_120px_1fr] lg:items-center lg:gap-4"
+                    >
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                          <app-tooltip
+                            truncate
+                            class="text-white"
+                            [text]="component.name"
+                            [textHover]="component.name"
+                          />
+                          @if (component.findingCount > 0) {
+                            <a
+                              data-testid="sbom-component-findings"
+                              [routerLink]="[]"
+                              fragment="security"
+                              class="text-warning-400 shrink-0"
+                              [attr.aria-label]="component.findingCount + ' findings, see the Security section'"
+                              [title]="component.findingCount + ' finding' + (component.findingCount === 1 ? '' : 's')"
+                            >
+                              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none">
+                                <path
+                                  d="M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                />
+                              </svg>
+                            </a>
+                          }
+                        </div>
+                        @if (component.purl) {
+                          <app-tooltip
+                            truncate
+                            class="font-mono text-[12px] text-[#9C9C9D]"
+                            [text]="component.purl"
+                            [textHover]="component.purl"
+                          />
+                        }
+                      </div>
+                      <span class="break-all text-[#9C9C9D]">{{ component.version ?? '-' }}</span>
+                      <span class="text-[#9C9C9D]">{{ component.type ?? '-' }}</span>
+                      <span class="break-all text-[#9C9C9D]">{{
+                        component.licenses.length ? component.licenses.join(', ') : '-'
+                      }}</span>
+                    </div>
+                    @if (i !== components.length - 1) {
+                      <div class="h-[1px] w-full bg-neutral-400"></div>
+                    }
+                  }
+                </div>
+
+                @if (componentsTotalPages > 1) {
+                  <app-pagination
+                    data-testid="sbom-components-pagination"
+                    [pageNum]="componentsPageNum"
+                    [totalPages]="componentsTotalPages"
+                    (pageNumChange)="loadComponentsPage($event)"
+                  />
+                }
+              }
+            }
+          }
+        }
+      </div>
+    }
+  </section>
+}
