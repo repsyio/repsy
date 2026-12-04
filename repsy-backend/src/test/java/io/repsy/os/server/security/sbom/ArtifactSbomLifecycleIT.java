@@ -143,6 +143,7 @@ class ArtifactSbomLifecycleIT extends AbstractIT {
   private static void reply(final HttpExchange exchange, final int status, final String body)
       throws IOException {
     final var bytes = body.getBytes(StandardCharsets.UTF_8);
+    exchange.getResponseHeaders().add("Content-Type", "application/json");
     exchange.sendResponseHeaders(status, bytes.length);
     exchange.getResponseBody().write(bytes);
     exchange.close();
