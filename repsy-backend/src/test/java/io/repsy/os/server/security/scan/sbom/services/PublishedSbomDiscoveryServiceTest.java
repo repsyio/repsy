@@ -56,7 +56,8 @@ class PublishedSbomDiscoveryServiceTest {
   private static final String SBOM_ENTRY = "demo-1.0.dist-info/sboms/app.cdx.json";
 
   private final ArtifactSbomService sbomService = mock(ArtifactSbomService.class);
-  private final DockerPublishedSbomService dockerSbomService = mock(DockerPublishedSbomService.class);
+  private final DockerPublishedSbomService dockerSbomService =
+      mock(DockerPublishedSbomService.class);
   private final StorageStrategy storage = mock(StorageStrategy.class);
   private final PublishedSbomDiscoveryService service =
       new PublishedSbomDiscoveryService(
