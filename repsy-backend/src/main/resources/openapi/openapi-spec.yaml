@@ -1746,16 +1746,16 @@ paths:
             when there is one, else the one the scanner made.
           schema:
             "$ref": "#/components/schemas/SbomSource"
-        - name: q
-          in: query
-          required: false
-          description: Case-insensitive contains on the component's name or purl.
-          schema:
-            type: string
         - name: license
           in: query
           required: false
           description: Only components with this licence (case-insensitive, exact).
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive contains on the component's name or purl.
           schema:
             type: string
         - "$ref": "#/components/parameters/Page"
@@ -1960,16 +1960,16 @@ paths:
             when there is one, else the one the scanner made.
           schema:
             "$ref": "#/components/schemas/SbomSource"
-        - name: q
-          in: query
-          required: false
-          description: Case-insensitive contains on the component's name or purl.
-          schema:
-            type: string
         - name: license
           in: query
           required: false
           description: Only components with this licence (case-insensitive, exact).
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive contains on the component's name or purl.
           schema:
             type: string
         - "$ref": "#/components/parameters/Page"

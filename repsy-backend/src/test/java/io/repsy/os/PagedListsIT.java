@@ -352,6 +352,25 @@ class PagedListsIT extends AbstractIT {
               "/api/repos/{repo}/scopes/acme/artifacts/widget/versions/1.0.0/scans",
               false,
               "createdAt"),
+          // No SBOM exists, so the list is a 404; paging and sort are checked before the lookup.
+          list(
+              "listSbomComponents",
+              RepoType.MAVEN,
+              "/api/repos/{repo}/artifacts/alpha/versions/1.0.0/sboms/cyclonedx/components",
+              true,
+              "name",
+              "version",
+              "type",
+              "findingCount"),
+          list(
+              "listScopedSbomComponents",
+              RepoType.NPM,
+              "/api/repos/{repo}/scopes/acme/artifacts/widget/versions/1.0.0/sboms/cyclonedx/components",
+              true,
+              "name",
+              "version",
+              "type",
+              "findingCount"),
           list(
               "getVulnerabilityScanFindings",
               RepoType.MAVEN,
