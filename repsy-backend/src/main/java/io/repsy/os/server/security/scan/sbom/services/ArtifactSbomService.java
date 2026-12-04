@@ -13,13 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.os.server.security.sbom.services;
+package io.repsy.os.server.security.scan.sbom.services;
 
 import io.repsy.libs.scanner.dtos.SbomInfo;
 import io.repsy.libs.storage.core.dtos.BaseUsages;
 import io.repsy.libs.storage.core.dtos.StoragePath;
 import io.repsy.libs.storage.core.services.StorageStrategy;
-import io.repsy.os.server.security.sbom.dtos.SbomTarget;
+import io.repsy.os.server.security.scan.sbom.dtos.SbomTarget;
 import io.repsy.os.shared.usage.dtos.UsageChangedInfo;
 import io.repsy.os.shared.usage.services.UsageUpdateService;
 import java.io.ByteArrayInputStream;

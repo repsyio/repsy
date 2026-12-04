@@ -13,12 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.os.server.security.sbom.dtos;
+@NullMarked
+package io.repsy.os.server.security.scan.sbom.entities;
 
-/** Where an SBOM of a version comes from. */
-public enum SbomSource {
-  /** Made by the vulnerability scanner from the newest completed scan of the version. */
-  GENERATED,
-  /** Shipped by the publisher with the version (RPS-2816). */
-  PUBLISHED
-}
+import org.jspecify.annotations.NullMarked;

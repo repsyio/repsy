@@ -13,10 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.os.server.security.sbom.entities;
+package io.repsy.os.server.security.scan.sbom.entities;
 
 import io.repsy.core.uuidv7.UuidV7;
-import io.repsy.os.server.security.sbom.dtos.SbomSource;
+import io.repsy.os.server.security.scan.sbom.dtos.SbomSource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

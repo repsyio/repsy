@@ -13,21 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.os.server.security.sbom.dtos;
+package io.repsy.os.server.security.scan.sbom.dtos;
 
-import org.jspecify.annotations.Nullable;
-
-/**
- * What recording a generated SBOM did: whether the row was stored (not when the scan, and so the
- * version, was gone), and the file of the SBOM it replaced, which the caller takes away.
- */
-public record SbomReplacement(boolean stored, @Nullable String replacedStorageKey) {
-
-  public static SbomReplacement discarded() {
-    return new SbomReplacement(false, null);
-  }
-
-  public static SbomReplacement stored(final @Nullable String replacedStorageKey) {
-    return new SbomReplacement(true, replacedStorageKey);
-  }
+/** Where an SBOM of a version comes from. */
+public enum SbomSource {
+  /** Made by the vulnerability scanner from the newest completed scan of the version. */
+  GENERATED,
+  /** Shipped by the publisher with the version (RPS-2816). */
+  PUBLISHED
 }

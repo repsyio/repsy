@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.os.server.security.sbom.services;
+package io.repsy.os.server.security.scan.sbom.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -23,12 +23,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.repsy.libs.scanner.dtos.SbomInfo;
-import io.repsy.os.server.security.sbom.dtos.SbomSource;
-import io.repsy.os.server.security.sbom.dtos.SbomTarget;
-import io.repsy.os.server.security.sbom.entities.ArtifactSbom;
-import io.repsy.os.server.security.sbom.repositories.ArtifactSbomRepository;
 import io.repsy.os.server.security.scan.entities.VulnerabilityScan;
 import io.repsy.os.server.security.scan.repositories.VulnerabilityScanRepository;
+import io.repsy.os.server.security.scan.sbom.dtos.SbomSource;
+import io.repsy.os.server.security.scan.sbom.dtos.SbomTarget;
+import io.repsy.os.server.security.scan.sbom.entities.ArtifactSbom;
+import io.repsy.os.server.security.scan.sbom.repositories.ArtifactSbomRepository;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import java.util.List;

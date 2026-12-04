@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.os.server.security.sbom;
+package io.repsy.os.server.security.scan.sbom;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -23,12 +23,12 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.repsy.core.events.ArtifactVersionDeletedEvent;
 import io.repsy.os.AbstractIT;
-import io.repsy.os.server.security.sbom.dtos.SbomSource;
-import io.repsy.os.server.security.sbom.entities.ArtifactSbom;
-import io.repsy.os.server.security.sbom.repositories.ArtifactSbomRepository;
 import io.repsy.os.server.security.scan.dtos.ScanStatus;
 import io.repsy.os.server.security.scan.entities.VulnerabilityScan;
 import io.repsy.os.server.security.scan.repositories.VulnerabilityScanRepository;
+import io.repsy.os.server.security.scan.sbom.dtos.SbomSource;
+import io.repsy.os.server.security.scan.sbom.entities.ArtifactSbom;
+import io.repsy.os.server.security.scan.sbom.repositories.ArtifactSbomRepository;
 import io.repsy.os.server.security.scan.services.VulnerabilityScanVersionRenameService;
 import io.repsy.os.server.security.shared.schedulers.TrivyScanStatusPoller;
 import io.repsy.os.shared.repo.entities.Repo;

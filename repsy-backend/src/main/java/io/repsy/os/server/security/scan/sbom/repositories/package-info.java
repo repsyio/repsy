@@ -13,10 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.os.server.security.sbom.dtos;
+@NullMarked
+package io.repsy.os.server.security.scan.sbom.repositories;
 
-import java.util.UUID;
-
-/** The version a scan covered, and so the version its SBOM belongs to. */
-public record SbomTarget(
-    UUID repoId, String repoType, String artifactName, String artifactVersion) {}
+import org.jspecify.annotations.NullMarked;

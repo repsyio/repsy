@@ -14,6 +14,6 @@
  * limitations under the License.
  */
 @NullMarked
-package io.repsy.os.server.security.sbom.dtos;
+package io.repsy.os.server.security.scan.sbom.dtos;
 
 import org.jspecify.annotations.NullMarked;

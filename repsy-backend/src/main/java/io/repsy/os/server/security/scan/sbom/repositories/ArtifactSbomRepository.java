@@ -13,10 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.os.server.security.sbom.repositories;
+package io.repsy.os.server.security.scan.sbom.repositories;
 
-import io.repsy.os.server.security.sbom.dtos.SbomSource;
-import io.repsy.os.server.security.sbom.entities.ArtifactSbom;
+import io.repsy.os.server.security.scan.sbom.dtos.SbomSource;
+import io.repsy.os.server.security.scan.sbom.entities.ArtifactSbom;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;

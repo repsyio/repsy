@@ -13,7 +13,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-@NullMarked
-package io.repsy.os.server.security.sbom.repositories;
+package io.repsy.os.shared.repo.events;
 
-import org.jspecify.annotations.NullMarked;
+import java.util.UUID;
+
+/**
+ * A repo is being deleted on a user's request (RPS-2814): its protocol files are gone and its row
+ * goes next. Published synchronously, before the row is deleted, so a handler can take away what it
+ * keeps for the repo outside the repo's directories (its SBOM files) while the repo is still known.
+ * A handler must not fail the delete.
+ *
+ * @param repoId the repo
+ * @param repoType the name of its {@code RepoType}
+ */
+public record RepoDeletedEvent(UUID repoId, String repoType) {}
