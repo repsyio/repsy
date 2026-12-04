@@ -23,6 +23,7 @@ import io.repsy.os.server.protocols.shared.aop.config.RepoOperation;
 import io.repsy.os.server.security.scan.sbom.dtos.SbomSource;
 import io.repsy.os.server.security.scan.sbom.services.ArtifactSbomService;
 import io.repsy.os.server.security.scan.sbom.services.ArtifactSbomTxService;
+import io.repsy.os.server.security.scan.sbom.utils.SbomDocumentUtils;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.utils.MultiPortNames;
 import java.util.List;
@@ -52,9 +53,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/repos")
 @SuppressWarnings("java:S6856")
 public class SbomController {
-
-  static final MediaType CYCLONEDX_JSON =
-      MediaType.parseMediaType("application/vnd.cyclonedx+json");
 
   private static final String VERSION_PATH =
       "/{repoName}/artifacts/{artifactName}/versions/{version}";
@@ -169,10 +167,12 @@ public class SbomController {
     final var document =
         this.sbomService.openDocument(repoInfo.getType().name(), repoId, sbom.storageKey());
     final var disposition =
-        ContentDisposition.attachment().filename(fileName(fileStem, version)).build();
+        ContentDisposition.attachment()
+            .filename(fileName(fileStem, version, sbom.format()))
+            .build();
 
     return ResponseEntity.ok()
-        .contentType(CYCLONEDX_JSON)
+        .contentType(MediaType.parseMediaType(SbomDocumentUtils.mediaType(sbom.format())))
         .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
         .body(new InputStreamResource(document));
   }
@@ -200,9 +200,11 @@ public class SbomController {
   }
 
   /**
-   * {@code <artifact>-<version>.cdx.json}, with anything but letters, digits, dot and dash as _.
+   * {@code <artifact>-<version>.cdx.json} (or {@code .spdx.json}), with anything but letters,
+   * digits, dot and dash as _.
    */
-  static String fileName(final String fileStem, final String version) {
-    return (fileStem + "-" + version).replaceAll("[^A-Za-z0-9._-]", "_") + ".cdx.json";
+  static String fileName(final String fileStem, final String version, final String format) {
+    return (fileStem + "-" + version).replaceAll("[^A-Za-z0-9._-]", "_")
+        + SbomDocumentUtils.fileSuffix(format);
   }
 }

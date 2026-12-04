@@ -26,7 +26,8 @@ class SbomControllerTest {
   @Test
   @DisplayName("the file name keeps letters, digits, dot and dash and replaces the rest")
   void fileName() {
-    assertThat(SbomController.fileName("org.a:b", "1.0+build/1"))
+    assertThat(SbomController.fileName("org.a:b", "1.0+build/1", "cyclonedx"))
         .isEqualTo("org.a_b-1.0_build_1.cdx.json");
+    assertThat(SbomController.fileName("lib", "2.0", "spdx")).isEqualTo("lib-2.0.spdx.json");
   }
 }

@@ -20,6 +20,7 @@ import io.repsy.libs.scanner.dtos.SbomInfo;
 import io.repsy.os.generated.model.SbomItem;
 import io.repsy.os.server.security.scan.repositories.VulnerabilityFindingRepository;
 import io.repsy.os.server.security.scan.repositories.VulnerabilityScanRepository;
+import io.repsy.os.server.security.scan.sbom.dtos.SbomDocument;
 import io.repsy.os.server.security.scan.sbom.dtos.SbomReplacement;
 import io.repsy.os.server.security.scan.sbom.dtos.SbomSource;
 import io.repsy.os.server.security.scan.sbom.dtos.SbomTarget;
@@ -82,7 +83,8 @@ public class ArtifactSbomTxService {
               repoId, artifactName, artifactVersion, format, candidate);
 
       if (sbom.isPresent()) {
-        return new StoredSbom(sbom.get().getStorageKey(), sbom.get().getScanId());
+        return new StoredSbom(
+            sbom.get().getFormat(), sbom.get().getStorageKey(), sbom.get().getScanId());
       }
     }
 
@@ -153,7 +155,7 @@ public class ArtifactSbomTxService {
             target.artifactVersion(),
             info.format(),
             SbomSource.GENERATED);
-    final var sbom = existing.orElseGet(() -> newGenerated(target, info.format()));
+    final var sbom = existing.orElseGet(() -> newRow(target, info.format(), SbomSource.GENERATED));
     final var replaced = existing.map(ArtifactSbom::getStorageKey).orElse(null);
 
     sbom.setScanId(scanId);
@@ -184,13 +186,54 @@ public class ArtifactSbomTxService {
         .scanId(sbom.getScanId());
   }
 
-  private static ArtifactSbom newGenerated(final SbomTarget target, final String format) {
+  /**
+   * Records an SBOM the publisher shipped with the version (RPS-2816), in place of the version's
+   * earlier PUBLISHED SBOM of the same format.
+   *
+   * @return the storage key of the SBOM it replaced, if there was one
+   */
+  @Transactional
+  public @Nullable String replacePublished(
+      final SbomTarget target,
+      final SbomDocument document,
+      final long sizeBytes,
+      final String sha256,
+      final String storageKey) {
+
+    final var existing =
+        this.sbomRepository.findByRepoIdAndArtifactNameAndArtifactVersionAndFormatAndSource(
+            target.repoId(),
+            target.artifactName(),
+            target.artifactVersion(),
+            document.format(),
+            SbomSource.PUBLISHED);
+    final var sbom =
+        existing.orElseGet(() -> newRow(target, document.format(), SbomSource.PUBLISHED));
+    final var replaced = existing.map(ArtifactSbom::getStorageKey).orElse(null);
+
+    sbom.setSpecVersion(document.specVersion());
+    sbom.setComponentCount(document.componentCount());
+    sbom.setSizeBytes(sizeBytes);
+    sbom.setSha256(sha256);
+    sbom.setStorageKey(storageKey);
+
+    if (existing.isPresent()) {
+      sbom.setCreatedAt(Instant.now());
+    }
+
+    this.sbomRepository.save(sbom);
+
+    return replaced;
+  }
+
+  private static ArtifactSbom newRow(
+      final SbomTarget target, final String format, final SbomSource source) {
     final var sbom = new ArtifactSbom();
     sbom.setRepoId(target.repoId());
     sbom.setArtifactName(target.artifactName());
     sbom.setArtifactVersion(target.artifactVersion());
     sbom.setFormat(format);
-    sbom.setSource(SbomSource.GENERATED);
+    sbom.setSource(source);
     return sbom;
   }
 }

@@ -22,9 +22,12 @@ import io.repsy.libs.storage.core.dtos.StoragePath;
 import io.repsy.libs.storage.core.services.StorageStrategy;
 import io.repsy.os.generated.model.SbomComponentItem;
 import io.repsy.os.server.security.scan.sbom.dtos.SbomComponent;
+import io.repsy.os.server.security.scan.sbom.dtos.SbomDocument;
 import io.repsy.os.server.security.scan.sbom.dtos.SbomTarget;
 import io.repsy.os.server.security.scan.sbom.dtos.StoredSbom;
 import io.repsy.os.server.security.scan.sbom.utils.CycloneDxUtils;
+import io.repsy.os.server.security.scan.sbom.utils.SbomDocumentUtils;
+import io.repsy.os.server.security.scan.sbom.utils.SpdxUtils;
 import io.repsy.os.shared.usage.dtos.UsageChangedInfo;
 import io.repsy.os.shared.usage.services.UsageUpdateService;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
@@ -33,8 +36,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,6 +59,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -66,7 +73,10 @@ import tools.jackson.databind.ObjectMapper;
 public class ArtifactSbomService {
 
   static final String SBOM_DIRECTORY = "sbom";
-  private static final String GZIP_CYCLONEDX_SUFFIX = ".cdx.json.gz";
+  private static final String GZIP_SUFFIX = ".gz";
+
+  /** The largest SBOM a publisher may ship that is kept (RPS-2816); a larger one is ignored. */
+  public static final long MAX_PUBLISHED_BYTES = 32L * 1024 * 1024;
 
   /** The properties the components of an SBOM sort by. */
   public static final Set<String> COMPONENT_SORT_PROPERTIES =
@@ -104,7 +114,7 @@ public class ArtifactSbomService {
       return;
     }
 
-    final var storageKey = storageKey(target.repoId(), UUID.randomUUID());
+    final var storageKey = storageKey(target.repoId(), UUID.randomUUID(), info.format());
     this.write(target, storageKey, gzipped);
 
     try {
@@ -119,6 +129,81 @@ public class ArtifactSbomService {
     } catch (final RuntimeException exception) {
       this.delete(target.repoType(), target.repoId(), storageKey);
       throw exception;
+    }
+  }
+
+  /**
+   * Keeps an SBOM the publisher shipped with a version (RPS-2816), in place of its earlier one of
+   * the same format. The bytes may be the document or an in-toto statement or DSSE envelope around
+   * it. Anything that is not CycloneDX or SPDX JSON, or is larger than {@link
+   * #MAX_PUBLISHED_BYTES}, is ignored with a log line; this never fails.
+   *
+   * @return whether it was kept
+   */
+  public boolean storePublished(final SbomTarget target, final byte[] bytes, final String origin) {
+    if (bytes.length > MAX_PUBLISHED_BYTES) {
+      log.info("Ignoring the published SBOM {} of {}: it is too large", origin, describe(target));
+      return false;
+    }
+
+    final JsonNode document;
+
+    try {
+      document = SbomDocumentUtils.unwrap(this.objectMapper.readTree(bytes), this.objectMapper);
+    } catch (final JacksonException _) {
+      log.info("Ignoring the published SBOM {} of {}: it is not JSON", origin, describe(target));
+      return false;
+    }
+
+    final var described = SbomDocumentUtils.describe(document).orElse(null);
+
+    if (described == null) {
+      log.info(
+          "Ignoring the published SBOM {} of {}: it is neither CycloneDX nor SPDX",
+          origin,
+          describe(target));
+      return false;
+    }
+
+    try {
+      this.keepPublished(target, described, this.objectMapper.writeValueAsBytes(document));
+      return true;
+    } catch (final IOException | RuntimeException exception) {
+      log.warn("Failed to keep the published SBOM {} of {}", origin, describe(target), exception);
+      return false;
+    }
+  }
+
+  private void keepPublished(
+      final SbomTarget target, final SbomDocument described, final byte[] document)
+      throws IOException {
+
+    final var storageKey = storageKey(target.repoId(), UUID.randomUUID(), described.format());
+    this.write(target, storageKey, gzip(new ByteArrayInputStream(document)));
+
+    try {
+      final var replaced =
+          this.sbomTxService.replacePublished(
+              target, described, document.length, sha256(document), storageKey);
+
+      if (replaced != null) {
+        this.delete(target.repoType(), target.repoId(), replaced);
+      }
+    } catch (final RuntimeException exception) {
+      this.delete(target.repoType(), target.repoId(), storageKey);
+      throw exception;
+    }
+  }
+
+  private static String describe(final SbomTarget target) {
+    return target.artifactName() + "@" + target.artifactVersion();
+  }
+
+  private static String sha256(final byte[] bytes) {
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    } catch (final NoSuchAlgorithmException exception) {
+      throw new IllegalStateException("SHA-256 is not available", exception);
     }
   }
 
@@ -154,15 +239,7 @@ public class ArtifactSbomService {
       final @Nullable String license,
       final Pageable pageable) {
 
-    final List<SbomComponent> components;
-
-    try (var document = this.openDocument(repoType, repoId, sbom.storageKey())) {
-      components = CycloneDxUtils.readComponents(this.objectMapper.readTree(document));
-    } catch (final IOException | JacksonException exception) {
-      throw new IllegalStateException(
-          "Failed to read the SBOM file " + sbom.storageKey(), exception);
-    }
-
+    final var components = this.readComponents(repoType, repoId, sbom);
     final var scanId = sbom.scanId();
     final Map<String, Long> findings =
         scanId == null ? Map.of() : this.sbomTxService.countFindingsByPackage(scanId);
@@ -180,6 +257,21 @@ public class ArtifactSbomService {
     final var to = Math.min(from + pageable.getPageSize(), items.size());
 
     return new PageImpl<>(items.subList(from, to), pageable, items.size());
+  }
+
+  private List<SbomComponent> readComponents(
+      final String repoType, final UUID repoId, final StoredSbom sbom) {
+
+    try (var document = this.openDocument(repoType, repoId, sbom.storageKey())) {
+      final var tree = this.objectMapper.readTree(document);
+
+      return SbomDocumentUtils.SPDX.equals(sbom.format())
+          ? SpdxUtils.readComponents(tree)
+          : CycloneDxUtils.readComponents(tree);
+    } catch (final IOException | JacksonException exception) {
+      throw new IllegalStateException(
+          "Failed to read the SBOM file " + sbom.storageKey(), exception);
+    }
   }
 
   private static boolean matches(
@@ -283,8 +375,14 @@ public class ArtifactSbomService {
     this.strategy(repoType).delete(StoragePath.ofPath(SBOM_DIRECTORY + "/" + repoId));
   }
 
-  static String storageKey(final UUID repoId, final UUID fileId) {
-    return SBOM_DIRECTORY + "/" + repoId + "/" + fileId + GZIP_CYCLONEDX_SUFFIX;
+  static String storageKey(final UUID repoId, final UUID fileId, final String format) {
+    return SBOM_DIRECTORY
+        + "/"
+        + repoId
+        + "/"
+        + fileId
+        + SbomDocumentUtils.fileSuffix(format)
+        + GZIP_SUFFIX;
   }
 
   private void write(final SbomTarget target, final String storageKey, final byte[] gzipped) {

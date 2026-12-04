@@ -18,6 +18,7 @@ package io.repsy.os.server.security.scan.sbom.services;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -160,5 +161,59 @@ class ArtifactSbomServiceTest {
   void failsOnAnUnknownRepoType() {
     assertThatThrownBy(() -> this.service.deleteRepo("CARGO", REPO_ID))
         .isInstanceOf(IllegalStateException.class);
+  }
+
+  private static final byte[] SPDX =
+      "{\"spdxVersion\":\"SPDX-2.3\",\"packages\":[{\"name\":\"a\"}]}"
+          .getBytes(StandardCharsets.UTF_8);
+
+  @Test
+  @DisplayName("ignores a published SBOM that is too large")
+  void ignoresATooLargePublishedSbom() {
+    final var bytes = new byte[(int) ArtifactSbomService.MAX_PUBLISHED_BYTES + 1];
+
+    assertThat(this.service.storePublished(TARGET, bytes, "big.json")).isFalse();
+    verify(this.storage, never()).write(any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("ignores a published file that is not JSON or not an SBOM")
+  void ignoresAPublishedFileThatIsNoSbom() {
+    final var notJson = "not json".getBytes(StandardCharsets.UTF_8);
+    final var otherJson = "{\"name\":\"x\"}".getBytes(StandardCharsets.UTF_8);
+
+    assertThat(this.service.storePublished(TARGET, notJson, "a.json")).isFalse();
+    assertThat(this.service.storePublished(TARGET, otherJson, "b.json")).isFalse();
+    verify(this.storage, never()).write(any(), any(), any());
+  }
+
+  @Test
+  @DisplayName("keeps a published SPDX document and takes away the file it replaced")
+  void keepsAPublishedSbom() {
+    when(this.storage.write(any(), any(), any())).thenReturn(BaseUsages.ofDisk(3));
+    when(this.txService.replacePublished(any(), any(), anyLong(), any(), any()))
+        .thenReturn(OLD_KEY);
+
+    assertThat(this.service.storePublished(TARGET, SPDX, "a.spdx.json")).isTrue();
+
+    verify(this.txService)
+        .replacePublished(
+            any(),
+            argThat(document -> document != null && "spdx".equals(document.format())),
+            anyLong(),
+            any(),
+            argThat(key -> key != null && key.endsWith(".spdx.json.gz")));
+    verify(this.storage).delete(pathOf(OLD_KEY));
+  }
+
+  @Test
+  @DisplayName("takes the new published file away again when recording it fails")
+  void takesThePublishedFileAwayWhenRecordingFails() {
+    when(this.storage.write(any(), any(), any())).thenReturn(BaseUsages.ofDisk(3));
+    when(this.txService.replacePublished(any(), any(), anyLong(), any(), any()))
+        .thenThrow(new IllegalStateException("database down"));
+
+    assertThat(this.service.storePublished(TARGET, SPDX, "a.spdx.json")).isFalse();
+    verify(this.storage).delete(newSbomPath());
   }
 }

@@ -1650,7 +1650,8 @@ paths:
         - sboms
       operationId: downloadSbom
       description: >-
-        The SBOM document, as an attachment named `<artifact>-<version>.cdx.json`. 404
+        The SBOM document, as an attachment named `<artifact>-<version>.cdx.json` (or
+        `.spdx.json`). 404
         `sbomNotFound` when the version has no SBOM of the format (and source).
       parameters:
         - name: artifactName
@@ -1666,7 +1667,9 @@ paths:
         - name: format
           in: path
           required: true
-          description: The SBOM format. Only `cyclonedx` (CycloneDX JSON) is made today.
+          description: >-
+            The SBOM format: `cyclonedx` (CycloneDX JSON; the scanner makes these) or `spdx` (SPDX
+            JSON, only as shipped by a publisher).
           schema:
             type: string
         - name: source
@@ -1692,6 +1695,10 @@ paths:
                 type: string
           content:
             application/vnd.cyclonedx+json:
+              schema:
+                type: string
+                format: binary
+            application/spdx+json:
               schema:
                 type: string
                 format: binary
@@ -1735,7 +1742,9 @@ paths:
         - name: format
           in: path
           required: true
-          description: The SBOM format. Only `cyclonedx` (CycloneDX JSON) is made today.
+          description: >-
+            The SBOM format: `cyclonedx` (CycloneDX JSON; the scanner makes these) or `spdx` (SPDX
+            JSON, only as shipped by a publisher).
           schema:
             type: string
         - name: source
@@ -1852,7 +1861,8 @@ paths:
         - sboms
       operationId: downloadScopedSbom
       description: >-
-        The SBOM document, as an attachment named `<artifact>-<version>.cdx.json`. 404
+        The SBOM document, as an attachment named `<artifact>-<version>.cdx.json` (or
+        `.spdx.json`). 404
         `sbomNotFound` when the version has no SBOM of the format (and source).
       parameters:
         - name: scope
@@ -1874,7 +1884,9 @@ paths:
         - name: format
           in: path
           required: true
-          description: The SBOM format. Only `cyclonedx` (CycloneDX JSON) is made today.
+          description: >-
+            The SBOM format: `cyclonedx` (CycloneDX JSON; the scanner makes these) or `spdx` (SPDX
+            JSON, only as shipped by a publisher).
           schema:
             type: string
         - name: source
@@ -1900,6 +1912,10 @@ paths:
                 type: string
           content:
             application/vnd.cyclonedx+json:
+              schema:
+                type: string
+                format: binary
+            application/spdx+json:
               schema:
                 type: string
                 format: binary
@@ -1949,7 +1965,9 @@ paths:
         - name: format
           in: path
           required: true
-          description: The SBOM format. Only `cyclonedx` (CycloneDX JSON) is made today.
+          description: >-
+            The SBOM format: `cyclonedx` (CycloneDX JSON; the scanner makes these) or `spdx` (SPDX
+            JSON, only as shipped by a publisher).
           schema:
             type: string
         - name: source
@@ -8309,7 +8327,9 @@ components:
       type: string
       description: >-
         Who made the SBOM: `GENERATED` by the vulnerability scanner, `PUBLISHED` by the publisher
-        with the package.
+        with the package (a Maven `cyclonedx` or `spdx` attached artifact, a BuildKit attestation
+        or a cosign `sha256-<digest>.sbom`/`.att` tag of a Docker image, the PEP 770 SBOMs of a
+        wheel).
       enum:
         - GENERATED
         - PUBLISHED
@@ -8318,7 +8338,7 @@ components:
       properties:
         format:
           type: string
-          description: The SBOM format, `cyclonedx`.
+          description: The SBOM format, `cyclonedx` or `spdx`.
         specVersion:
           type: string
           description: The version of the format's specification, such as `1.6`.
