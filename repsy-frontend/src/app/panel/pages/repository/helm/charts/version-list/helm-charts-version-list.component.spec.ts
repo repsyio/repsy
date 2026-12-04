@@ -17,15 +17,14 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { fakeAsync, flushMicrotasks } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import moment from 'moment';
-import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
+import { BehaviorSubject, of, throwError } from 'rxjs';
 
-import { HelmChartVersionItem, RepoPermissionInfo, VersionSecuritySummary } from '../../../../../../../generated/api';
+import { HelmChartVersionItem, RepoPermissionInfo } from '../../../../../../../generated/api';
 import { AuthService } from '../../../../../../auth/pages/services/auth.service';
 import { DangerModalService } from '../../../../../shared/components/modals/danger-modal/danger-modal.service';
 import { ToastService } from '../../../../../shared/components/toast/toast.service';
 import { PagedData } from '../../../../../shared/dtos/paged-data';
 import { Sort } from '../../../../../shared/dtos/sort';
-import { SecurityService } from '../../../../security/services/security.service';
 import { permission } from '../../../testing/protocol-service-spec-helpers';
 import { REPO_NAME } from '../../../testing/repo-list-spec-helpers';
 import { HelmService } from '../../services/helm.service';
@@ -58,7 +57,6 @@ describe('HelmChartsVersionListComponent', () => {
   let component: HelmChartsVersionListComponent;
   let route: ActivatedRoute;
   let helmService: jasmine.SpyObj<HelmService>;
-  let securityService: jasmine.SpyObj<SecurityService>;
   let toastService: jasmine.SpyObj<ToastService>;
   let router: jasmine.SpyObj<Router>;
   let dangerModalService: DangerModalService;
@@ -71,8 +69,6 @@ describe('HelmChartsVersionListComponent', () => {
     });
     helmService.fetchChartVersions.and.returnValue(of(page([NEW, MIDDLE, OLD])));
     helmService.deleteChart.and.returnValue(of(undefined));
-    securityService = jasmine.createSpyObj<SecurityService>('SecurityService', ['watchVersionSecuritySummary']);
-    securityService.watchVersionSecuritySummary.and.returnValue(of({}));
     toastService = jasmine.createSpyObj<ToastService>('ToastService', ['show']);
     router = jasmine.createSpyObj<Router>('Router', ['navigate']);
     router.navigate.and.resolveTo(true);
@@ -85,7 +81,6 @@ describe('HelmChartsVersionListComponent', () => {
       toastService,
       dangerModalService,
       router,
-      securityService,
     );
   });
 
@@ -243,29 +238,6 @@ describe('HelmChartsVersionListComponent', () => {
     }));
   });
 
-  describe('the security summary', () => {
-    it('is watched for the chart and shown as it changes', fakeAsync(() => {
-      const watched = new Subject<Record<string, VersionSecuritySummary>>();
-      securityService.watchVersionSecuritySummary.and.returnValue(watched);
-      selectRepo();
-      const summary = { '1.0.0': { scanned: true, findingCount: 1 } as VersionSecuritySummary };
-
-      watched.next(summary);
-
-      expect(securityService.watchVersionSecuritySummary).toHaveBeenCalledOnceWith(REPO_NAME, 'nginx');
-      expect(component.securitySummary).toEqual(summary);
-    }));
-
-    it('does not fail the page when it cannot be loaded', fakeAsync(() => {
-      securityService.watchVersionSecuritySummary.and.returnValue(throwError(() => new Error('boom')));
-
-      selectRepo();
-
-      expect(component.securitySummary).toEqual({});
-      expect(component.versions).toHaveSize(3);
-    }));
-  });
-
   describe('deleteVersion', () => {
     it('asks for confirmation before deleting anything', fakeAsync(() => {
       selectRepo();
@@ -319,17 +291,11 @@ describe('HelmChartsVersionListComponent', () => {
   });
 
   describe('ngOnDestroy', () => {
-    it('stops following repository changes and stops watching the security summary', fakeAsync(() => {
-      const watched = new Subject<Record<string, VersionSecuritySummary>>();
-      securityService.watchVersionSecuritySummary.and.returnValue(watched);
-      selectRepo();
-      expect(watched.observed).toBeTrue();
-
+    it('stops following repository changes', fakeAsync(() => {
       component.ngOnDestroy();
       selectRepo();
 
-      expect(watched.observed).toBeFalse();
-      expect(helmService.fetchChartVersions).toHaveBeenCalledTimes(1);
+      expect(helmService.fetchChartVersions).not.toHaveBeenCalled();
     }));
   });
 

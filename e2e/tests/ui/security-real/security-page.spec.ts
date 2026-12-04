@@ -217,11 +217,10 @@ test.describe('SEC-01 the /security page and the dashboard', { tag: SCANNER_TAG 
 
     await security.goto();
 
-    // The type filter offers All plus exactly the types the backend's scanner supports.
+    // The type filter offers All plus the types the backend's scanner supports, Helm left out (RPS-2823).
     expect(await security.typeFilter.options()).toEqual([
       'ALL',
       'DOCKER',
-      'HELM',
       'MAVEN',
       'NPM',
       'PYPI',
