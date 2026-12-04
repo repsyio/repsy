@@ -177,6 +177,7 @@ resourceBusy
 resourceNotFound
 retentionPolicyDisabled
 retentionPolicyUnsupported
+sbomNotFound
 scanAlreadyRunning
 scanExecutorSaturated
 scannerDisabled

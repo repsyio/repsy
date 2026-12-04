@@ -1594,6 +1594,416 @@ paths:
         required: true
         schema:
           type: string
+  "/api/repos/{repoName}/artifacts/{artifactName}/versions/{version}/sboms":
+    get:
+      tags:
+        - sboms
+      operationId: listSboms
+      description: >-
+        The SBOMs kept for the version: one per format and source. The list is not paged: it holds
+        at most one entry per format and source. A version that was never scanned has none.
+      parameters:
+        - name: artifactName
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+      x-forbidden-by: [token-scope]
+      security:
+        - { }
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/SbomItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: List the SBOMs of an artifact version
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/artifacts/{artifactName}/versions/{version}/sboms/{format}":
+    get:
+      tags:
+        - sboms
+      operationId: downloadSbom
+      description: >-
+        The SBOM document, as an attachment named `<artifact>-<version>.cdx.json`. 404
+        `sbomNotFound` when the version has no SBOM of the format (and source).
+      parameters:
+        - name: artifactName
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: format
+          in: path
+          required: true
+          description: The SBOM format. Only `cyclonedx` (CycloneDX JSON) is made today.
+          schema:
+            type: string
+        - name: source
+          in: query
+          required: false
+          description: >-
+            Which SBOM of the format to read. Without it the one the publisher shipped is read
+            when there is one, else the one the scanner made.
+          schema:
+            "$ref": "#/components/schemas/SbomSource"
+      x-forbidden-by: [token-scope]
+      security:
+        - { }
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: The SBOM document
+          headers:
+            Content-Disposition:
+              description: '`attachment; filename="<artifact>-<version>.cdx.json"`'
+              schema:
+                type: string
+          content:
+            application/vnd.cyclonedx+json:
+              schema:
+                type: string
+                format: binary
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: Download the SBOM of an artifact version
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/artifacts/{artifactName}/versions/{version}/sboms/{format}/components":
+    get:
+      tags:
+        - sboms
+      operationId: listSbomComponents
+      description: >-
+        The components the SBOM lists, nested ones included, read from the stored document.
+        Sortable by `name`, `version`, `type`, `findingCount` (`property,direction`). The default is
+        `name,asc`. 404 `sbomNotFound` when the version has no SBOM of the format (and source).
+      parameters:
+        - name: artifactName
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: format
+          in: path
+          required: true
+          description: The SBOM format. Only `cyclonedx` (CycloneDX JSON) is made today.
+          schema:
+            type: string
+        - name: source
+          in: query
+          required: false
+          description: >-
+            Which SBOM of the format to read. Without it the one the publisher shipped is read
+            when there is one, else the one the scanner made.
+          schema:
+            "$ref": "#/components/schemas/SbomSource"
+        - name: license
+          in: query
+          required: false
+          description: Only components with this licence (case-insensitive, exact).
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive contains on the component's name or purl.
+          schema:
+            type: string
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/Size"
+        - "$ref": "#/components/parameters/Sort"
+      x-forbidden-by: [token-scope]
+      security:
+        - { }
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PagedModelSbomComponentItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: List the components of the SBOM of an artifact version
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/scopes/{scope}/artifacts/{artifactName}/versions/{version}/sboms":
+    get:
+      tags:
+        - sboms
+      operationId: listScopedSboms
+      description: >-
+        The SBOMs kept for the version: one per format and source. The list is not paged: it holds
+        at most one entry per format and source. A version that was never scanned has none.
+      parameters:
+        - name: scope
+          in: path
+          required: true
+          description: The npm scope without the `@`; the artifact is `@scope/artifactName`.
+          schema:
+            type: string
+        - name: artifactName
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+      x-forbidden-by: [token-scope]
+      security:
+        - { }
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/SbomItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: List the SBOMs of an artifact version
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/scopes/{scope}/artifacts/{artifactName}/versions/{version}/sboms/{format}":
+    get:
+      tags:
+        - sboms
+      operationId: downloadScopedSbom
+      description: >-
+        The SBOM document, as an attachment named `<artifact>-<version>.cdx.json`. 404
+        `sbomNotFound` when the version has no SBOM of the format (and source).
+      parameters:
+        - name: scope
+          in: path
+          required: true
+          description: The npm scope without the `@`; the artifact is `@scope/artifactName`.
+          schema:
+            type: string
+        - name: artifactName
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: format
+          in: path
+          required: true
+          description: The SBOM format. Only `cyclonedx` (CycloneDX JSON) is made today.
+          schema:
+            type: string
+        - name: source
+          in: query
+          required: false
+          description: >-
+            Which SBOM of the format to read. Without it the one the publisher shipped is read
+            when there is one, else the one the scanner made.
+          schema:
+            "$ref": "#/components/schemas/SbomSource"
+      x-forbidden-by: [token-scope]
+      security:
+        - { }
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: The SBOM document
+          headers:
+            Content-Disposition:
+              description: '`attachment; filename="<artifact>-<version>.cdx.json"`'
+              schema:
+                type: string
+          content:
+            application/vnd.cyclonedx+json:
+              schema:
+                type: string
+                format: binary
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: Download the SBOM of an artifact version
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/scopes/{scope}/artifacts/{artifactName}/versions/{version}/sboms/{format}/components":
+    get:
+      tags:
+        - sboms
+      operationId: listScopedSbomComponents
+      description: >-
+        The components the SBOM lists, nested ones included, read from the stored document.
+        Sortable by `name`, `version`, `type`, `findingCount` (`property,direction`). The default is
+        `name,asc`. 404 `sbomNotFound` when the version has no SBOM of the format (and source).
+      parameters:
+        - name: scope
+          in: path
+          required: true
+          description: The npm scope without the `@`; the artifact is `@scope/artifactName`.
+          schema:
+            type: string
+        - name: artifactName
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: format
+          in: path
+          required: true
+          description: The SBOM format. Only `cyclonedx` (CycloneDX JSON) is made today.
+          schema:
+            type: string
+        - name: source
+          in: query
+          required: false
+          description: >-
+            Which SBOM of the format to read. Without it the one the publisher shipped is read
+            when there is one, else the one the scanner made.
+          schema:
+            "$ref": "#/components/schemas/SbomSource"
+        - name: license
+          in: query
+          required: false
+          description: Only components with this licence (case-insensitive, exact).
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive contains on the component's name or purl.
+          schema:
+            type: string
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/Size"
+        - "$ref": "#/components/parameters/Sort"
+      x-forbidden-by: [token-scope]
+      security:
+        - { }
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PagedModelSbomComponentItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: List the components of the SBOM of an artifact version
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
   "/api/repos/{repoName}/artifacts/{artifactName}/versions/{version}/scan-overview":
     get:
       tags:
@@ -6701,6 +7111,7 @@ components:
             - resourceNotFound
             - retentionPolicyDisabled
             - retentionPolicyUnsupported
+            - sbomNotFound
             - scanAlreadyRunning
             - scanExecutorSaturated
             - scannerDisabled
@@ -7894,6 +8305,104 @@ components:
       type: object
       additionalProperties:
         "$ref": "#/components/schemas/VersionSecuritySummary"
+    SbomSource:
+      type: string
+      description: >-
+        Who made the SBOM: `GENERATED` by the vulnerability scanner, `PUBLISHED` by the publisher
+        with the package.
+      enum:
+        - GENERATED
+        - PUBLISHED
+    SbomItem:
+      type: object
+      properties:
+        format:
+          type: string
+          description: The SBOM format, `cyclonedx`.
+        specVersion:
+          type: string
+          description: The version of the format's specification, such as `1.6`.
+        source:
+          "$ref": "#/components/schemas/SbomSource"
+        componentCount:
+          type: integer
+          format: int32
+        sizeBytes:
+          type: integer
+          format: int64
+          description: The size of the document, not of the stored (compressed) file.
+        sha256:
+          type: string
+          description: The SHA-256 of the document, in hex.
+        createdAt:
+          type: string
+          format: date-time
+        scanId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The scan that made a `GENERATED` SBOM, while that scan is kept.
+          x-jackson-json-include-policy: NON_NULL
+      required:
+        - format
+        - specVersion
+        - source
+        - componentCount
+        - sizeBytes
+        - sha256
+        - createdAt
+    SbomComponentItem:
+      type: object
+      properties:
+        name:
+          type: string
+          description: >-
+            The component's name, with its group in front (`group:name`, or `@scope/name` for an
+            npm scope).
+        version:
+          type:
+          - string
+          - 'null'
+          x-jackson-json-include-policy: NON_NULL
+        purl:
+          type:
+          - string
+          - 'null'
+          x-jackson-json-include-policy: NON_NULL
+        type:
+          type:
+          - string
+          - 'null'
+          description: The CycloneDX component type, such as `library` or `operating-system`.
+          x-jackson-json-include-policy: NON_NULL
+        licenses:
+          type: array
+          items:
+            type: string
+          description: The licence ids, names or expressions the SBOM gives.
+        findingCount:
+          type: integer
+          format: int32
+          description: >-
+            The findings of the scan that made the SBOM in this component (same package name and
+            version); 0 when the SBOM was not made by a scan that is kept.
+      required:
+        - name
+        - licenses
+        - findingCount
+    PagedModelSbomComponentItem:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            "$ref": "#/components/schemas/SbomComponentItem"
+        page:
+          "$ref": "#/components/schemas/PageMetadata"
+      required:
+        - content
+        - page
     PagedModelVulnerabilityScanInfo:
       type: object
       properties:

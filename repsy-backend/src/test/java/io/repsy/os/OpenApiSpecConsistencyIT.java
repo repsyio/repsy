@@ -245,7 +245,9 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "publicKeyId",
           "keyStoreId",
           "runId",
-          "scanId");
+          "scanId",
+          // The SBOM format of a version (RPS-2815), such as cyclonedx.
+          "format");
 
   /** What a panel JSON property or a query or path parameter is called: camelCase. */
   private static final Pattern CAMEL_CASE = Pattern.compile("[a-z][a-zA-Z0-9]*");

@@ -210,6 +210,7 @@ public final class ProtocolErrorCodes {
   public static final String RESOURCE_NOT_FOUND = "resourceNotFound";
   public static final String RETENTION_POLICY_DISABLED = "retentionPolicyDisabled";
   public static final String RETENTION_POLICY_UNSUPPORTED = "retentionPolicyUnsupported";
+  public static final String SBOM_NOT_FOUND = "sbomNotFound";
   public static final String SCANNER_DISABLED = "scannerDisabled";
   public static final String SCAN_ALREADY_RUNNING = "scanAlreadyRunning";
   public static final String SCAN_EXECUTOR_SATURATED = "scanExecutorSaturated";

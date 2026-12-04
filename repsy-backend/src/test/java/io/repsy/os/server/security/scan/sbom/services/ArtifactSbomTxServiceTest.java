@@ -24,6 +24,7 @@ import static org.mockito.Mockito.when;
 
 import io.repsy.libs.scanner.dtos.SbomInfo;
 import io.repsy.os.server.security.scan.entities.VulnerabilityScan;
+import io.repsy.os.server.security.scan.repositories.VulnerabilityFindingRepository;
 import io.repsy.os.server.security.scan.repositories.VulnerabilityScanRepository;
 import io.repsy.os.server.security.scan.sbom.dtos.SbomSource;
 import io.repsy.os.server.security.scan.sbom.dtos.SbomTarget;
@@ -50,7 +51,8 @@ class ArtifactSbomTxServiceTest {
   private final VulnerabilityScanRepository scanRepository =
       mock(VulnerabilityScanRepository.class);
   private final ArtifactSbomTxService service =
-      new ArtifactSbomTxService(this.sbomRepository, this.scanRepository);
+      new ArtifactSbomTxService(
+          this.sbomRepository, this.scanRepository, mock(VulnerabilityFindingRepository.class));
 
   private void scanIsLocked() {
     when(this.scanRepository.lockAllByRepoIdAndArtifactNameAndArtifactVersion(
