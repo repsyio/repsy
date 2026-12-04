@@ -29,6 +29,7 @@ import { repoTypeResolver } from './panel/pages/repository/repo-entry/repo-type.
 import { RepositoryWrapperComponent } from './panel/pages/repository/repo-entry/repository-wrapper.component';
 import { RepositoryComponent } from './panel/pages/repository/repository.component';
 import { SecurityComponent } from './panel/pages/security/security.component';
+import { SecurityComponentsComponent } from './panel/pages/security-components/security-components.component';
 import { SettingsComponent } from './panel/pages/settings/settings.component';
 import { UserManagementComponent } from './panel/pages/user/user-management/user-management.component';
 import { PanelLayoutComponent } from './panel/shared/layout/panel-layout.component';
@@ -90,6 +91,14 @@ export const routes: Routes = [
         canActivate: [AuthGuard, adminGuard],
         title: 'repsy | Security',
         component: SecurityComponent,
+      },
+      // RPS-2818: the component search across the SBOMs of every repository.
+      {
+        path: 'security/components',
+        pathMatch: 'full',
+        canActivate: [AuthGuard, adminGuard],
+        title: 'repsy | Components',
+        component: SecurityComponentsComponent,
       },
       // RPS-1905: two segments, ahead of ':repoName' (which would otherwise read it as the page `auth`
       // of a repository named `cli`).

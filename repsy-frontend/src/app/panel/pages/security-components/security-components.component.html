@@ -1,0 +1,93 @@
+<div data-testid="security-components-title" class="mb-4 flex items-center gap-2 text-[14px]">
+  <a routerLink="/security" class="text-[#9C9C9D] outline-none hover:text-white focus:text-white">Security</a>
+  <span class="text-[#9C9C9D]">/</span>
+  <span class="text-secondary-500">Components</span>
+</div>
+
+<p class="mb-5 text-[13px] text-[#9C9C9D]">
+  Find the versions whose SBOM lists a component, by the start of its name or package URL.
+</p>
+
+<div class="mb-7 flex w-full flex-col items-start gap-4 sm:w-auto sm:flex-row sm:items-center">
+  <app-searchbox
+    data-testid="security-components-search"
+    placeholder="component name or purl"
+    [value]="query.q"
+    (filter)="onNameSearch($event)"
+    class="w-full sm:max-w-[320px]"
+  />
+  <app-searchbox
+    data-testid="security-components-version"
+    placeholder="exact version"
+    [value]="query.componentVersion"
+    (filter)="onVersionSearch($event)"
+    class="w-full sm:max-w-[160px]"
+  />
+</div>
+
+@if (isLoading) {
+  <app-spinner />
+} @else if (!hasQuery) {
+  <p data-testid="security-components-prompt" class="text-[13px] text-[#9C9C9D]">
+    Type a component name, such as <span class="text-white">log4j-core</span>, or a package URL.
+  </p>
+} @else if (matches.length === 0) {
+  <p data-testid="security-components-empty" class="text-[13px] text-[#9C9C9D]">No SBOM lists such a component.</p>
+} @else {
+  <p data-testid="security-components-count" class="mb-3 text-[12px] text-[#9C9C9D]">
+    {{ pagedData.page?.totalElements ?? 0 }} {{ (pagedData.page?.totalElements ?? 0) === 1 ? 'match' : 'matches' }}
+  </p>
+  <div data-testid="security-components-list" class="flex flex-col gap-1">
+    @for (match of matches; track $index) {
+      @let link = matchLink(match);
+      <div
+        data-testid="security-components-row"
+        [ngClass]="{ 'hover:bg-[#1D1C1C]': link }"
+        class="row-link-host flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#101112] p-[14px] text-[13px]"
+      >
+        @if (link) {
+          <a
+            data-testid="row-sbom-link"
+            class="row-link"
+            [routerLink]="link.path"
+            [queryParams]="link.queryParams"
+            fragment="sbom"
+            [attr.aria-label]="
+              match.name + ' in ' + match.repoName + ' / ' + match.artifactName + ' ' + match.artifactVersion
+            "
+          ></a>
+        }
+        <div class="flex min-w-0 flex-col gap-1">
+          <span data-testid="row-component" class="font-medium break-all text-white"
+            >{{ match.name }}
+            @if (match.version) {
+              <span class="text-[#9C9C9D]"> {{ match.version }}</span>
+            }
+          </span>
+          @if (match.purl) {
+            <span data-testid="row-purl" class="text-[12px] break-all text-[#9C9C9D]">{{ match.purl }}</span>
+          }
+        </div>
+        <div class="flex flex-col items-end gap-1 text-right">
+          <span data-testid="row-artifact" class="text-white"
+            >{{ match.repoName }} / {{ match.artifactName }} {{ match.artifactVersion }}</span
+          >
+          <span data-testid="row-meta" class="text-[12px] text-[#9C9C9D]"
+            >{{ match.repoType }} &middot; {{ match.source === 'PUBLISHED' ? 'Published' : 'Generated' }} SBOM
+            @if (match.type) {
+              &middot; {{ match.type }}
+            }
+          </span>
+        </div>
+      </div>
+    }
+  </div>
+
+  @if ((pagedData.page?.totalPages ?? 0) > 1) {
+    <app-pagination
+      [pageNum]="pageNum"
+      [totalPages]="pagedData.page?.totalPages ?? 0"
+      (pageNumChange)="onPageChange($event)"
+    />
+  }
+}

@@ -104,7 +104,7 @@ class ArtifactSbomServiceTest {
   @DisplayName("writes the file, records it and takes away the file it replaced")
   void replacesTheOldFile() {
     this.scanCovers();
-    when(this.txService.replaceGenerated(any(), any(), any(), any()))
+    when(this.txService.replaceGenerated(any(), any(), any(), any(), any()))
         .thenReturn(SbomReplacement.stored(OLD_KEY));
 
     this.service.storeGenerated(SCAN_ID, INFO, GZIPPED);
@@ -118,7 +118,7 @@ class ArtifactSbomServiceTest {
   @DisplayName("takes the new file away again when the version went meanwhile")
   void takesTheNewFileAwayWhenDiscarded() {
     this.scanCovers();
-    when(this.txService.replaceGenerated(any(), any(), any(), any()))
+    when(this.txService.replaceGenerated(any(), any(), any(), any(), any()))
         .thenReturn(SbomReplacement.discarded());
 
     this.service.storeGenerated(SCAN_ID, INFO, GZIPPED);
@@ -130,7 +130,7 @@ class ArtifactSbomServiceTest {
   @DisplayName("takes the new file away again when recording it fails")
   void takesTheNewFileAwayWhenRecordingFails() {
     this.scanCovers();
-    when(this.txService.replaceGenerated(any(), any(), any(), any()))
+    when(this.txService.replaceGenerated(any(), any(), any(), any(), any()))
         .thenThrow(new IllegalStateException("database down"));
 
     assertThatThrownBy(() -> this.service.storeGenerated(SCAN_ID, INFO, GZIPPED))
@@ -191,7 +191,7 @@ class ArtifactSbomServiceTest {
   @DisplayName("keeps a published SPDX document and takes away the file it replaced")
   void keepsAPublishedSbom() {
     when(this.storage.write(any(), any(), any())).thenReturn(BaseUsages.ofDisk(3));
-    when(this.txService.replacePublished(any(), any(), anyLong(), any(), any()))
+    when(this.txService.replacePublished(any(), any(), anyLong(), any(), any(), any()))
         .thenReturn(OLD_KEY);
 
     assertThat(this.service.storePublished(TARGET, SPDX, "a.spdx.json")).isTrue();
@@ -202,7 +202,8 @@ class ArtifactSbomServiceTest {
             argThat(document -> document != null && "spdx".equals(document.format())),
             anyLong(),
             any(),
-            argThat(key -> key != null && key.endsWith(".spdx.json.gz")));
+            argThat(key -> key != null && key.endsWith(".spdx.json.gz")),
+            any());
     verify(this.storage).delete(pathOf(OLD_KEY));
   }
 
@@ -210,7 +211,7 @@ class ArtifactSbomServiceTest {
   @DisplayName("takes the new published file away again when recording it fails")
   void takesThePublishedFileAwayWhenRecordingFails() {
     when(this.storage.write(any(), any(), any())).thenReturn(BaseUsages.ofDisk(3));
-    when(this.txService.replacePublished(any(), any(), anyLong(), any(), any()))
+    when(this.txService.replacePublished(any(), any(), anyLong(), any(), any(), any()))
         .thenThrow(new IllegalStateException("database down"));
 
     assertThat(this.service.storePublished(TARGET, SPDX, "a.spdx.json")).isFalse();

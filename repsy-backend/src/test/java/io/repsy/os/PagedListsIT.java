@@ -389,6 +389,14 @@ class PagedListsIT extends AbstractIT {
               "cvssVector"),
           list("listSecurityScans", null, "/api/security/scans", false, "createdAt"),
           list(
+              "searchSbomComponents",
+              null,
+              "/api/security/components",
+              true,
+              "name",
+              "version",
+              "purl"),
+          list(
               "listRetentionRuns",
               RepoType.NPM,
               "/api/repos/{repo}/retention-policy/runs",
