@@ -18,5 +18,9 @@ package io.repsy.os.server.security.scan.sbom.dtos;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** Where a stored SBOM document is, and the scan that made it, if it is kept. */
-public record StoredSbom(String storageKey, @Nullable UUID scanId) {}
+/**
+ * Where a stored SBOM document is, its format, and the scan that made it, if it is kept.
+ *
+ * @param format {@code cyclonedx} or {@code spdx}
+ */
+public record StoredSbom(String format, String storageKey, @Nullable UUID scanId) {}
