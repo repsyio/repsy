@@ -150,7 +150,7 @@ public class ArtifactSbomService {
 
     try {
       document = SbomDocumentUtils.unwrap(this.objectMapper.readTree(bytes), this.objectMapper);
-    } catch (final JacksonException exception) {
+    } catch (final JacksonException _) {
       log.info("Ignoring the published SBOM {} of {}: it is not JSON", origin, describe(target));
       return false;
     }

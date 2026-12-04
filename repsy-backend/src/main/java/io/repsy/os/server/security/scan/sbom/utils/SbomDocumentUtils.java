@@ -63,7 +63,7 @@ public class SbomDocumentUtils {
             objectMapper.readTree(
                 new String(Base64.getDecoder().decode(payload), StandardCharsets.UTF_8));
         return unwrap(statement, objectMapper);
-      } catch (final IllegalArgumentException | JacksonException exception) {
+      } catch (final IllegalArgumentException | JacksonException _) {
         return node;
       }
     }

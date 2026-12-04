@@ -15,7 +15,10 @@
  */
 package io.repsy.os.server.security.scan.sbom.dtos;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An SBOM file found with pushed versions (RPS-2816).
@@ -24,4 +27,24 @@ import java.util.List;
  * @param bytes the file: the document, or an in-toto statement or DSSE envelope around it
  * @param origin where it was found, for the log
  */
-public record PublishedSbomCandidate(List<String> versions, byte[] bytes, String origin) {}
+public record PublishedSbomCandidate(List<String> versions, byte[] bytes, String origin) {
+
+  @Override
+  public boolean equals(final @Nullable Object other) {
+    return other instanceof PublishedSbomCandidate that
+        && this.versions.equals(that.versions)
+        && Arrays.equals(this.bytes, that.bytes)
+        && this.origin.equals(that.origin);
+  }
+
+  @Override
+  public int hashCode() {
+    return Objects.hash(this.versions, Arrays.hashCode(this.bytes), this.origin);
+  }
+
+  @Override
+  public String toString() {
+    return "PublishedSbomCandidate[versions=%s, bytes=%d bytes, origin=%s]"
+        .formatted(this.versions, this.bytes.length, this.origin);
+  }
+}
