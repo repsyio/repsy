@@ -120,6 +120,7 @@
     "repo-security-summary-controller": "security-scans",
     "retention-policy-controller": "retention-policy",
     "ruby-gem-api-controller": "ruby-gems",
+    "sbom-controller": "sboms",
     "security-scan-controller": "security-scans",
     "server-info-controller": "server-info",
     "stats-controller": "usage",
