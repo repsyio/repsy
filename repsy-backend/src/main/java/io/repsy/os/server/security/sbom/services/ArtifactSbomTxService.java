@@ -15,16 +15,26 @@
  */
 package io.repsy.os.server.security.sbom.services;
 
+import io.repsy.core.error_handling.exceptions.ItemNotFoundException;
 import io.repsy.libs.scanner.dtos.SbomInfo;
+import io.repsy.os.generated.model.SbomItem;
 import io.repsy.os.server.security.sbom.dtos.SbomReplacement;
 import io.repsy.os.server.security.sbom.dtos.SbomSource;
 import io.repsy.os.server.security.sbom.dtos.SbomTarget;
+import io.repsy.os.server.security.sbom.dtos.StoredSbom;
 import io.repsy.os.server.security.sbom.entities.ArtifactSbom;
 import io.repsy.os.server.security.sbom.repositories.ArtifactSbomRepository;
+import io.repsy.os.server.security.scan.repositories.VulnerabilityFindingRepository;
 import io.repsy.os.server.security.scan.repositories.VulnerabilityScanRepository;
+import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +46,65 @@ public class ArtifactSbomTxService {
 
   private final ArtifactSbomRepository sbomRepository;
   private final VulnerabilityScanRepository scanRepository;
+  private final VulnerabilityFindingRepository findingRepository;
+
+  /** The SBOMs kept for a version, by format, then source (RPS-2815). */
+  public List<SbomItem> listSboms(
+      final UUID repoId, final String artifactName, final String artifactVersion) {
+
+    return this.sbomRepository
+        .findAllByRepoIdAndArtifactNameAndArtifactVersionOrderByFormatAscSourceAsc(
+            repoId, artifactName, artifactVersion)
+        .stream()
+        .map(ArtifactSbomTxService::toItem)
+        .toList();
+  }
+
+  /**
+   * The SBOM of a version in a format. Without a source it is the one the publisher shipped when
+   * there is one, else the one the scanner made.
+   *
+   * @throws ItemNotFoundException {@code sbomNotFound} when the version has none
+   */
+  public StoredSbom getSbom(
+      final UUID repoId,
+      final String artifactName,
+      final String artifactVersion,
+      final String format,
+      final @Nullable SbomSource source) {
+
+    final var sources =
+        source == null ? List.of(SbomSource.PUBLISHED, SbomSource.GENERATED) : List.of(source);
+
+    for (final var candidate : sources) {
+      final var sbom =
+          this.sbomRepository.findByRepoIdAndArtifactNameAndArtifactVersionAndFormatAndSource(
+              repoId, artifactName, artifactVersion, format, candidate);
+
+      if (sbom.isPresent()) {
+        return new StoredSbom(sbom.get().getStorageKey(), sbom.get().getScanId());
+      }
+    }
+
+    throw new ItemNotFoundException(ProtocolErrorCodes.SBOM_NOT_FOUND);
+  }
+
+  /** The findings of a scan per {@code packageName@packageVersion}. */
+  public Map<String, Long> countFindingsByPackage(final UUID scanId) {
+    final var counts = new HashMap<String, Long>();
+
+    for (final var row : this.findingRepository.countByPackageAndScanId(scanId)) {
+      counts.merge(
+          packageKey(row.getPackageName(), row.getPackageVersion()), row.getCount(), Long::sum);
+    }
+
+    return counts;
+  }
+
+  /** The key {@link #countFindingsByPackage} answers a package version under. */
+  public static String packageKey(final String packageName, final @Nullable String packageVersion) {
+    return packageName + "@" + (packageVersion == null ? "" : packageVersion);
+  }
 
   /**
    * The version a scan covered, or empty when the scan is gone (its version or repo was deleted).
@@ -93,9 +162,26 @@ public class ArtifactSbomTxService {
     sbom.setSizeBytes(info.sizeBytes());
     sbom.setSha256(info.sha256());
     sbom.setStorageKey(storageKey);
+
+    if (existing.isPresent()) {
+      sbom.setCreatedAt(Instant.now());
+    }
+
     this.sbomRepository.save(sbom);
 
     return SbomReplacement.stored(replaced);
+  }
+
+  private static SbomItem toItem(final ArtifactSbom sbom) {
+    return new SbomItem()
+        .format(sbom.getFormat())
+        .specVersion(sbom.getSpecVersion())
+        .source(io.repsy.os.generated.model.SbomSource.valueOf(sbom.getSource().name()))
+        .componentCount(sbom.getComponentCount())
+        .sizeBytes(sbom.getSizeBytes())
+        .sha256(sbom.getSha256())
+        .createdAt(sbom.getCreatedAt())
+        .scanId(sbom.getScanId());
   }
 
   private static ArtifactSbom newGenerated(final SbomTarget target, final String format) {

@@ -28,6 +28,7 @@ import io.repsy.os.server.security.sbom.dtos.SbomTarget;
 import io.repsy.os.server.security.sbom.entities.ArtifactSbom;
 import io.repsy.os.server.security.sbom.repositories.ArtifactSbomRepository;
 import io.repsy.os.server.security.scan.entities.VulnerabilityScan;
+import io.repsy.os.server.security.scan.repositories.VulnerabilityFindingRepository;
 import io.repsy.os.server.security.scan.repositories.VulnerabilityScanRepository;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
@@ -50,7 +51,8 @@ class ArtifactSbomTxServiceTest {
   private final VulnerabilityScanRepository scanRepository =
       mock(VulnerabilityScanRepository.class);
   private final ArtifactSbomTxService service =
-      new ArtifactSbomTxService(this.sbomRepository, this.scanRepository);
+      new ArtifactSbomTxService(
+          this.sbomRepository, this.scanRepository, mock(VulnerabilityFindingRepository.class));
 
   private void scanIsLocked() {
     when(this.scanRepository.lockAllByRepoIdAndArtifactNameAndArtifactVersion(

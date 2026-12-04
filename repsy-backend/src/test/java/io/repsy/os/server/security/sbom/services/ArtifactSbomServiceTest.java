@@ -42,6 +42,7 @@ import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 @DisplayName("ArtifactSbomService")
 class ArtifactSbomServiceTest {
@@ -57,7 +58,8 @@ class ArtifactSbomServiceTest {
   private final UsageUpdateService usageUpdateService = mock(UsageUpdateService.class);
   private final StorageStrategy storage = mock(StorageStrategy.class);
   private final ArtifactSbomService service =
-      new ArtifactSbomService(this.txService, this.usageUpdateService, Map.of("NPM", this.storage));
+      new ArtifactSbomService(
+          this.txService, this.usageUpdateService, new ObjectMapper(), Map.of("NPM", this.storage));
 
   private static StoragePath pathOf(final String key) {
     return argThat(path -> path != null && path.getPath().equals(key));

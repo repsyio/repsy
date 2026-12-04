@@ -32,6 +32,9 @@ public interface ArtifactSbomRepository extends JpaRepository<ArtifactSbom, UUID
   List<ArtifactSbom> findAllByRepoIdAndArtifactNameAndArtifactVersion(
       UUID repoId, String artifactName, String artifactVersion);
 
+  List<ArtifactSbom> findAllByRepoIdAndArtifactNameAndArtifactVersionOrderByFormatAscSourceAsc(
+      UUID repoId, String artifactName, String artifactVersion);
+
   /** Re-keys the SBOMs of a version, as the scans of the version are re-keyed. */
   @Modifying
   @Query(
