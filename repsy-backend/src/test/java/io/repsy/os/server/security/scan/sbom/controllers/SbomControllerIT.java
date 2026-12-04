@@ -56,16 +56,16 @@ class SbomControllerIT extends AbstractIT {
   private static final String DOCUMENT =
       """
       {"bomFormat":"CycloneDX","specVersion":"1.6",
-       "metadata":{"component":{"name":"subject","version":"1.0.0"}},
-       "components":[
-        {"type":"library","group":"org.example","name":"core","version":"1.0",
-         "purl":"pkg:maven/org.example/core@1.0","licenses":[{"license":{"id":"Apache-2.0"}}]},
-        {"type":"library","name":"openssl","version":"1.0","licenses":[{"license":{"name":"OpenSSL"}}]},
-        {"type":"library","group":"@team","name":"ui","version":"2.0","purl":"pkg:npm/%40team/ui@2.0",
-         "licenses":[{"expression":"MIT OR Apache-2.0"}],
-         "components":[{"type":"library","name":"left-pad","version":"1.3.0",
-           "purl":"pkg:npm/left-pad@1.3.0","licenses":[{"license":{"id":"MIT"}}]}]}
-       ]}""";
+        "metadata":{"component":{"name":"subject","version":"1.0.0"}},
+        "components":[
+          {"type":"library","group":"org.example","name":"core","version":"1.0",
+            "purl":"pkg:maven/org.example/core@1.0","licenses":[{"license":{"id":"Apache-2.0"}}]},
+          {"type":"library","name":"openssl","version":"1.0","licenses":[{"license":{"name":"OpenSSL"}}]},
+          {"type":"library","group":"@team","name":"ui","version":"2.0","purl":"pkg:npm/%40team/ui@2.0",
+            "licenses":[{"expression":"MIT OR Apache-2.0"}],
+            "components":[{"type":"library","name":"left-pad","version":"1.3.0",
+              "purl":"pkg:npm/left-pad@1.3.0","licenses":[{"license":{"id":"MIT"}}]}]}
+        ]}""";
 
   @Autowired private ArtifactSbomService sbomService;
   @Autowired private VulnerabilityScanRepository scanRepository;
