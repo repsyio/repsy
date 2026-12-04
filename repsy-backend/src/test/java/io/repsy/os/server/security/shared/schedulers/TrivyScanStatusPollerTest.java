@@ -17,6 +17,7 @@ package io.repsy.os.server.security.shared.schedulers;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -25,6 +26,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import io.repsy.libs.scanner.dtos.SbomInfo;
 import io.repsy.libs.scanner.dtos.ScanOutcome;
 import io.repsy.libs.scanner.trivy.ScanJobNotFoundException;
 import io.repsy.libs.scanner.trivy.ScanJobStatus;
@@ -34,9 +36,11 @@ import io.repsy.libs.scanner.trivy.TrivyScannerStatusClient;
 import io.repsy.os.server.security.scan.dtos.ScanStatus;
 import io.repsy.os.server.security.scan.entities.VulnerabilityScan;
 import io.repsy.os.server.security.scan.repositories.VulnerabilityScanRepository;
+import io.repsy.os.server.security.scan.sbom.services.ArtifactSbomService;
 import io.repsy.os.server.security.scan.services.VulnerabilityScanTxService;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +53,7 @@ class TrivyScanStatusPollerTest {
   private VulnerabilityScanRepository repository;
   private VulnerabilityScanTxService txService;
   private TrivyScannerStatusClient statusClient;
+  private ArtifactSbomService sbomService;
   private TrivyScanStatusPoller poller;
 
   @BeforeEach
@@ -56,10 +61,12 @@ class TrivyScanStatusPollerTest {
     this.repository = mock(VulnerabilityScanRepository.class);
     this.txService = mock(VulnerabilityScanTxService.class);
     this.statusClient = mock(TrivyScannerStatusClient.class);
+    this.sbomService = mock(ArtifactSbomService.class);
     this.poller =
         new TrivyScanStatusPoller(
             this.repository,
             this.txService,
+            this.sbomService,
             this.statusClient,
             new TrivyScannerClientProperties(
                 "http://scanner",
@@ -233,6 +240,69 @@ class TrivyScanStatusPollerTest {
     assertThatCode(this.poller::pollActiveScans).doesNotThrowAnyException();
 
     verify(this.txService).markRunning(healthy.getId());
+  }
+
+  private static final SbomInfo SBOM = new SbomInfo("cyclonedx", "1.6", 2, 10, "abc");
+
+  private void scannerReportsSbom(
+      final VulnerabilityScan scan, final SbomInfo sbom, final String sbomError) {
+    when(this.statusClient.fetchStatus(scan.getId()))
+        .thenReturn(
+            new ScanJobStatusResponse(
+                scan.getId(),
+                ScanJobStatus.COMPLETED,
+                new ScanOutcome(List.of(), "0.1"),
+                null,
+                sbom,
+                sbomError));
+  }
+
+  @Test
+  void completedWithAnSbomStoresTheFetchedDocument() {
+    final var scan = this.activeScan(ScanStatus.RUNNING);
+    final var document = new byte[] {1, 2};
+    this.scannerReportsSbom(scan, SBOM, null);
+    when(this.statusClient.fetchSbom(eq(scan.getId()), any())).thenReturn(Optional.of(document));
+
+    this.poller.pollActiveScans();
+
+    verify(this.sbomService).storeGenerated(scan.getId(), SBOM, document);
+  }
+
+  @Test
+  void completedWithAnSbomTheScannerNoLongerHasStoresNothing() {
+    final var scan = this.activeScan(ScanStatus.RUNNING);
+    this.scannerReportsSbom(scan, SBOM, null);
+    when(this.statusClient.fetchSbom(eq(scan.getId()), any())).thenReturn(Optional.empty());
+
+    this.poller.pollActiveScans();
+
+    verify(this.txService).recordScanOutcome(eq(scan.getId()), any());
+    verifyNoInteractions(this.sbomService);
+  }
+
+  @Test
+  void aFailedSbomFetchLeavesTheScanCompleted() {
+    final var scan = this.activeScan(ScanStatus.RUNNING);
+    this.scannerReportsSbom(scan, SBOM, null);
+    when(this.statusClient.fetchSbom(eq(scan.getId()), any()))
+        .thenThrow(new IllegalStateException("Scanner SBOM fetch failed: 409"));
+
+    assertThatCode(() -> this.poller.pollActiveScans()).doesNotThrowAnyException();
+
+    verify(this.txService).recordScanOutcome(eq(scan.getId()), any());
+    verify(this.txService, never()).recordScanFailure(any(), any());
+  }
+
+  @Test
+  void completedWithAnSbomErrorFetchesNothing() {
+    final var scan = this.activeScan(ScanStatus.RUNNING);
+    this.scannerReportsSbom(scan, null, "sbomTooLarge");
+
+    this.poller.pollActiveScans();
+
+    verify(this.statusClient, never()).fetchSbom(any(), any());
+    verifyNoInteractions(this.sbomService);
   }
 
   private VulnerabilityScan activeScan(final ScanStatus status) {

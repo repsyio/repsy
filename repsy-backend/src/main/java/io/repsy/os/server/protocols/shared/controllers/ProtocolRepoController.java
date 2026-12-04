@@ -34,6 +34,7 @@ import io.repsy.os.server.protocols.shared.services.ProtocolApiFacadeMavenAdapte
 import io.repsy.os.shared.auth.utils.AuthUtils;
 import io.repsy.os.shared.auth.utils.JwtUtils;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
+import io.repsy.os.shared.repo.events.RepoDeletedEvent;
 import io.repsy.os.shared.repo.services.RepoTxService;
 import io.repsy.os.shared.usage.services.UsageService;
 import io.repsy.os.shared.utils.MultiPortNames;
@@ -42,6 +43,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -61,6 +63,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProtocolRepoController {
 
   private final RepoTxService repoTxService;
+  private final ApplicationEventPublisher eventPublisher;
   private final UsageService usageService;
   private final JwtUtils jwtUtils;
 
@@ -86,6 +89,8 @@ public class ProtocolRepoController {
     // No usage update for the freed bytes: the usage lives on the repo row, which goes with it.
     // An async update would also race the delete and fail with repoNotFound (RPS-908).
     facade.deleteRepo(repoInfo);
+    this.eventPublisher.publishEvent(
+        new RepoDeletedEvent(repoInfo.getId(), repoInfo.getType().name()));
 
     this.repoTxService.deleteRepo(repoInfo.getId());
 
