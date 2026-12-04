@@ -63,7 +63,8 @@ test.describe('SEC-01 the Vulnerability Scanning setting', { tag: SCANNER_TAG },
       await scanning.expectChecked(true);
     }
 
-    for (const type of [RepoType.CARGO, RepoType.NUGET, RepoType.GOLANG]) {
+    // Helm is scanned by the backend, but the panel hides its scan UI (RPS-2823).
+    for (const type of [RepoType.CARGO, RepoType.NUGET, RepoType.GOLANG, RepoType.HELM]) {
       const repo = await seeder.createRepo(type);
       const settings = new RepoSettingsPage(adminPage, repo.name);
       await settings.goto();

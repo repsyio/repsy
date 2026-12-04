@@ -19,6 +19,7 @@ import { Observable, of } from 'rxjs';
 import { catchError, map, shareReplay } from 'rxjs/operators';
 
 import { SecurityScansApi } from '../../../../generated/api';
+import { HIDDEN_SCAN_REPO_TYPES } from '../../../shared/constants/scan-repo-types';
 import { toApiRepoType } from '../utils/repo-api-type';
 
 @Injectable({
@@ -29,7 +30,14 @@ export class SecurityScanSupportService {
 
   constructor(private readonly securityScansApi: SecurityScansApi) {
     this.supportedRepoTypes$ = this.securityScansApi.getSupportedRepoTypes().pipe(
-      map((response) => new Set((response ?? []).map((repoType) => toApiRepoType(repoType) ?? repoType))),
+      map(
+        (response) =>
+          new Set(
+            (response ?? [])
+              .map((repoType) => toApiRepoType(repoType) ?? repoType)
+              .filter((repoType) => !HIDDEN_SCAN_REPO_TYPES.has(repoType)),
+          ),
+      ),
       catchError(() => of(new Set<string>())),
       shareReplay({ bufferSize: 1, refCount: false }),
     );

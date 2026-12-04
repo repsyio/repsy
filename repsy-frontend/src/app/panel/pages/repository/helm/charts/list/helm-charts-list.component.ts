@@ -22,7 +22,7 @@ import { Subscription } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 
 import { environment } from '../../../../../../../environments/environment';
-import { HelmChartListItem, RepoPermissionInfo, VersionSecuritySummary } from '../../../../../../../generated/api';
+import { HelmChartListItem, RepoPermissionInfo } from '../../../../../../../generated/api';
 import { AuthService } from '../../../../../../auth/pages/services/auth.service';
 import { SpinnerComponent } from '../../../../../../shared/components/spinner/spinner.component';
 import { problemDetail } from '../../../../../../shared/error-handler/problem.utils';
@@ -30,7 +30,6 @@ import { DropdownComponent } from '../../../../../shared/components/dropdown/dro
 import { EllipsisPipe } from '../../../../../shared/components/ellipsis/ellipsis.pipe';
 import { EmptyListComponent } from '../../../../../shared/components/empty-list/empty-list.component';
 import { DangerModalService } from '../../../../../shared/components/modals/danger-modal/danger-modal.service';
-import { PackageSecurityBadgeComponent } from '../../../../../shared/components/package-security-badge/package-security-badge.component';
 import { PaginationComponent } from '../../../../../shared/components/pagination/pagination.component';
 import { SearchboxComponent } from '../../../../../shared/components/searchbox/searchbox.component';
 import { SortSelectorComponent } from '../../../../../shared/components/sort-selector/sort-selector.component';
@@ -38,7 +37,6 @@ import { ToastService } from '../../../../../shared/components/toast/toast.servi
 import { TooltipComponent } from '../../../../../shared/components/tooltip/tooltip.component';
 import { PagedData } from '../../../../../shared/dtos/paged-data';
 import { Sort } from '../../../../../shared/dtos/sort';
-import { SecurityService } from '../../../../security/services/security.service';
 import { HelmConfigComponent } from '../../config/helm-config.component';
 import { HelmService } from '../../services/helm.service';
 
@@ -58,7 +56,6 @@ import { HelmService } from '../../services/helm.service';
     EllipsisPipe,
     EmptyListComponent,
     NgOptimizedImage,
-    PackageSecurityBadgeComponent,
   ],
   templateUrl: './helm-charts-list.component.html',
 })
@@ -72,7 +69,6 @@ export class HelmChartsListComponent implements OnDestroy {
   charts: HelmChartListItem[] = [];
   pagedData = new PagedData<HelmChartListItem>();
   activeRepo: RepoPermissionInfo = {} as RepoPermissionInfo;
-  securitySummary: Record<string, VersionSecuritySummary> = {};
 
   sortOption: Sort = { name: 'Newest', column: 'createdAt', type: 'DESC' };
   sortOptions: Sort[] = [
@@ -85,14 +81,12 @@ export class HelmChartsListComponent implements OnDestroy {
   readonly username: string;
 
   private readonly repositoryChanges$: Subscription;
-  private securitySummarySubscription?: Subscription;
 
   constructor(
     private readonly authService: AuthService,
     private readonly helmService: HelmService,
     private readonly toastService: ToastService,
     private readonly dangerModalService: DangerModalService,
-    private readonly securityService: SecurityService,
   ) {
     this.baseUrl = environment.repoBaseUrl;
     this.username = this.authService.username;
@@ -100,14 +94,12 @@ export class HelmChartsListComponent implements OnDestroy {
       if (repo) {
         this.activeRepo = { ...repo };
         this.fetchCharts();
-        this.fetchSecuritySummary();
       }
     });
   }
 
   ngOnDestroy(): void {
     this.repositoryChanges$.unsubscribe();
-    this.securitySummarySubscription?.unsubscribe();
   }
 
   loadPage(pageNum: number): void {
@@ -182,22 +174,6 @@ export class HelmChartsListComponent implements OnDestroy {
         error: (err: HttpErrorResponse) => {
           this.error = problemDetail(err) || 'An error occurred';
         },
-      });
-  }
-
-  packageRoute(chart: HelmChartListItem): string {
-    return `/${this.activeRepo.repoName}/${chart.name}`;
-  }
-
-  private fetchSecuritySummary(): void {
-    this.securitySummarySubscription?.unsubscribe();
-    this.securitySummarySubscription = this.securityService
-      .watchArtifactSecuritySummary(this.activeRepo.repoName)
-      .subscribe({
-        next: (summary) => {
-          this.securitySummary = summary;
-        },
-        error: () => {},
       });
   }
 }
