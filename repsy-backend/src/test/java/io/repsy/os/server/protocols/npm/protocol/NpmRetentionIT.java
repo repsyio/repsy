@@ -182,8 +182,10 @@ class NpmRetentionIT extends AbstractIT {
     assertThat(preview)
         .containsExactlyInAnyOrder(PACKAGE + "@0.9.0", PACKAGE + "@1.2.0", SCOPED + "@3.0.0");
     final var run = this.retention.onlyRun(this.repoName);
-    assertThat(run).containsEntry("status", "SUCCEEDED").containsEntry("deletedVersions", 3);
-    assertThat(run).containsEntry("failedVersions", 0);
+    assertThat(run)
+        .containsEntry("status", "SUCCEEDED")
+        .containsEntry("deletedVersions", 3)
+        .containsEntry("failedVersions", 0);
     assertThat(this.retention.runVersions(this.repoName, run.get("id")))
         .containsExactlyInAnyOrderElementsOf(preview);
     assertThat(this.packumentVersions(PACKAGE))

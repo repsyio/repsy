@@ -74,10 +74,8 @@ public final class RetentionRuleUtils {
       final int limit) {
 
     final var packagePattern = compile(StringUtils.defaultIfBlank(criteria.packageRegex(), ".*"));
-    final var keepPattern =
-        StringUtils.isBlank(criteria.keepVersionRegex())
-            ? null
-            : compile(criteria.keepVersionRegex());
+    final var keepRegex = criteria.keepVersionRegex();
+    final var keepPattern = StringUtils.isBlank(keepRegex) ? null : compile(keepRegex);
     final var threshold = now.minus(Duration.ofDays(criteria.keepDays()));
 
     final var groups =
@@ -108,7 +106,7 @@ public final class RetentionRuleUtils {
 
     final var core = StringUtils.substringBefore(version, "+");
 
-    return core.indexOf('-') > 0;
+    return core.indexOf('-', 1) >= 0;
   }
 
   /** A PEP 440 pre or development release (PyPI). */

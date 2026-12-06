@@ -145,7 +145,7 @@ describe('SbomSectionComponent', () => {
         0,
         10,
       );
-      expect(component.components.length).toBe(2);
+      expect(component.components).toHaveSize(2);
       expect(component.componentsTotalPages).toBe(3);
       expect(component.componentsTotalCount).toBe(22);
     });
@@ -175,7 +175,7 @@ describe('SbomSectionComponent', () => {
 
       expect(sbomsApi.listScopedSboms).toHaveBeenCalledWith('acme', 'widget', VERSION, REPO);
       expect(sbomsApi.listScopedSbomComponents).toHaveBeenCalled();
-      expect(component.components.length).toBe(1);
+      expect(component.components).toHaveSize(1);
     });
 
     it('is hidden when the list cannot be read', () => {

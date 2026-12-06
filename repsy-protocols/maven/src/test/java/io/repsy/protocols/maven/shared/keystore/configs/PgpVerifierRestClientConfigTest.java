@@ -27,7 +27,6 @@ import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -216,7 +215,7 @@ class PgpVerifierRestClientConfigTest {
     this.server.start();
   }
 
-  private @NonNull String baseUrl() {
+  private String baseUrl() {
     return "http://127.0.0.1:" + this.server.getAddress().getPort();
   }
 }

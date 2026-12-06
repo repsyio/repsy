@@ -36,7 +36,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
 /**
  * Prunes the timestamped builds of a {@code SNAPSHOT} version (RPS-2801). A {@code mvn deploy} of a
@@ -46,7 +46,7 @@ import org.springframework.stereotype.Component;
  * names them. A build is therefore a set of files, not a row: deleting one deletes its files and
  * takes it out of that metadata file, while the version row stays.
  */
-@Component
+@Service
 @RequiredArgsConstructor
 public class SnapshotBuildService {
 

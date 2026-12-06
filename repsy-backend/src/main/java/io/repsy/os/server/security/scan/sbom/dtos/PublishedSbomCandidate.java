@@ -31,10 +31,15 @@ public record PublishedSbomCandidate(List<String> versions, byte[] bytes, String
 
   @Override
   public boolean equals(final @Nullable Object other) {
-    return other instanceof PublishedSbomCandidate that
-        && this.versions.equals(that.versions)
-        && Arrays.equals(this.bytes, that.bytes)
-        && this.origin.equals(that.origin);
+    return other
+            instanceof
+            PublishedSbomCandidate(
+                final var thatVersions,
+                final var thatBytes,
+                final var thatOrigin)
+        && this.versions.equals(thatVersions)
+        && Arrays.equals(this.bytes, thatBytes)
+        && this.origin.equals(thatOrigin);
   }
 
   @Override

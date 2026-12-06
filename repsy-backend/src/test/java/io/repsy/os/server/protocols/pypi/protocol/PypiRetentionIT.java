@@ -179,8 +179,10 @@ class PypiRetentionIT extends AbstractIT {
         .containsExactlyInAnyOrder(
             NORMALIZED + "@0.9.0", NORMALIZED + "@1.1.0", NORMALIZED + "@1.2.0", OTHER + "@3.0.0");
     final var run = this.retention.onlyRun(this.repoName);
-    assertThat(run).containsEntry("status", "SUCCEEDED").containsEntry("deletedVersions", 4);
-    assertThat(run).containsEntry("failedVersions", 0);
+    assertThat(run)
+        .containsEntry("status", "SUCCEEDED")
+        .containsEntry("deletedVersions", 4)
+        .containsEntry("failedVersions", 0);
     assertThat(this.retention.runVersions(this.repoName, run.get("id")))
         .containsExactlyInAnyOrderElementsOf(preview);
     assertThat(this.simpleIndex(NORMALIZED))
