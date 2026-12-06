@@ -54,7 +54,7 @@ class PublishedSbomCandidateTest {
   void anotherType() {
     final Object other = new Object();
 
-    assertThat(candidate("1.0", new byte[] {1, 2}, "a").equals(other)).isFalse();
+    assertThat(candidate("1.0", new byte[] {1, 2}, "a")).isNotEqualTo(other);
   }
 
   @Test

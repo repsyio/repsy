@@ -1138,14 +1138,6 @@ class ProtocolRepoControllerIT extends AbstractIT {
     private static final List<String> SETTINGS_FIELDS =
         List.of("privateRepo", "allowOverride", "releases", "snapshots", "securityScanEnabled");
 
-    /**
-     * {@link #SETTINGS_KEYS} without {@code releases}/{@code snapshots}: what GET returns for a
-     * repo type whose publish path does not consult them (RPS-1210).
-     */
-    private static final String[] SETTINGS_KEYS_WITHOUT_RELEASES_SNAPSHOTS = {
-      "privateRepo", "allowOverride", "securityScanEnabled", "versionPolicy"
-    };
-
     /** What GET returns for a Docker repo: the settings above plus digestOnlyPull (RPS-2784). */
     private static final String[] DOCKER_SETTINGS_KEYS = {
       "privateRepo",

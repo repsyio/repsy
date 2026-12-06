@@ -26,7 +26,6 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -173,7 +172,7 @@ class TrivyScannerStatusClientTest {
         .isInstanceOf(TrivyScanException.class);
   }
 
-  private void startServer(final @NonNull HttpHandler handler) {
+  private void startServer(final HttpHandler handler) {
     try {
       this.server =
           HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -185,7 +184,7 @@ class TrivyScannerStatusClientTest {
     this.server.start();
   }
 
-  private @NonNull TrivyScannerStatusClient client() {
+  private TrivyScannerStatusClient client() {
     final var properties =
         new TrivyScannerClientProperties(
             "http://127.0.0.1:" + this.server.getAddress().getPort(),
