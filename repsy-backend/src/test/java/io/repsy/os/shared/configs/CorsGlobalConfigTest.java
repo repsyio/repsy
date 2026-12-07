@@ -107,6 +107,20 @@ class CorsGlobalConfigTest {
   }
 
   @Test
+  @DisplayName(
+      "configured: the listed origin may read Content-Disposition, the file name of a download")
+  void configuredOriginReadsContentDisposition() throws Exception {
+
+    final var response = new MockHttpServletResponse();
+
+    this.filter(ALLOWED_ORIGIN)
+        .doFilter(request(API_PORT, "GET", ALLOWED_ORIGIN, false), response, new MockFilterChain());
+
+    assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS))
+        .isEqualTo(HttpHeaders.CONTENT_DISPOSITION);
+  }
+
+  @Test
   @DisplayName("configured: the listed origin is reflected with credentials, on every alias port")
   void configuredOriginIsAllowed() throws Exception {
 

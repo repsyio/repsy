@@ -18,8 +18,8 @@ import { CommonModule } from '@angular/common';
 import { HttpResponse } from '@angular/common/http';
 import { Component, Input, OnChanges, OnDestroy, OnInit, SimpleChanges } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Observable, Subject, Subscription } from 'rxjs';
-import { debounceTime, finalize, map } from 'rxjs/operators';
+import { Observable, of, Subject, Subscription } from 'rxjs';
+import { debounceTime, finalize, map, switchMap, take } from 'rxjs/operators';
 
 import {
   PagedModelSbomComponentItem,
@@ -93,8 +93,6 @@ export class SbomSectionComponent implements OnInit, OnChanges, OnDestroy {
   query = '';
   license = '';
 
-  private isSupported = false;
-  private supportSub: Subscription | null = null;
   private filterSub: Subscription | null = null;
   private pollingSub: Subscription | null = null;
   private readonly filterChanges$ = new Subject<void>();
@@ -107,9 +105,6 @@ export class SbomSectionComponent implements OnInit, OnChanges, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.supportSub = this.securityScanSupportService.isSupported(this.repoType).subscribe((isSupported) => {
-      this.isSupported = isSupported;
-    });
     this.filterSub = this.filterChanges$.pipe(debounceTime(FILTER_DEBOUNCE_MS)).subscribe(() => {
       this.componentsPageNum = 0;
       this.loadComponents();
@@ -125,7 +120,6 @@ export class SbomSectionComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.supportSub?.unsubscribe();
     this.filterSub?.unsubscribe();
     this.stopPolling();
   }
@@ -256,25 +250,35 @@ export class SbomSectionComponent implements OnInit, OnChanges, OnDestroy {
     });
   }
 
-  /** Without an SBOM the card says why, from the newest scan; a format that is not scanned has no card. */
+  /**
+   * Without an SBOM the card says why, from the newest scan; a format that is not scanned has no card. It waits for
+   * the list of scanned types: a card that read it before the answer came would hide itself for a type that is
+   * scanned (RPS-2820, found on the Cloud panel, where nothing else on the page asks for the list first).
+   */
   private explainMissingSbom(): void {
-    if (!this.isSupported) {
-      this.state = 'hidden';
-      return;
-    }
+    this.securityScanSupportService
+      .isSupported(this.repoType)
+      .pipe(
+        take(1),
+        switchMap((isSupported) => (isSupported ? this.fetchLatestScan().pipe(map((scan) => ({ scan }))) : of(null))),
+      )
+      .subscribe({
+        next: (latest) => {
+          if (!latest) {
+            this.state = 'hidden';
+            return;
+          }
 
-    this.fetchLatestScan().subscribe({
-      next: (scan) => {
-        this.state = stateOf(scan);
+          this.state = stateOf(latest.scan);
 
-        if (this.state === 'running') {
-          this.pollLatestScan();
-        }
-      },
-      error: () => {
-        this.state = 'hidden';
-      },
-    });
+          if (this.state === 'running') {
+            this.pollLatestScan();
+          }
+        },
+        error: () => {
+          this.state = 'hidden';
+        },
+      });
   }
 
   private pollLatestScan(): void {
