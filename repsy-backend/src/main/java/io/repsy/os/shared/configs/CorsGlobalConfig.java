@@ -22,6 +22,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -91,6 +92,10 @@ public class CorsGlobalConfig extends OncePerRequestFilter {
     configuration.addAllowedMethod("*");
     configuration.addAllowedHeader("*");
     configuration.setAllowCredentials(true);
+    // The panel reads the file name of a download (an SBOM, RPS-2820) from Content-Disposition, and
+    // a
+    // cross-origin response shows a script only the safelisted headers unless it exposes more.
+    configuration.addExposedHeader(HttpHeaders.CONTENT_DISPOSITION);
 
     // allowCredentials(true) requires exact origins, not patterns.
     allowedOrigins.forEach(configuration::addAllowedOrigin);

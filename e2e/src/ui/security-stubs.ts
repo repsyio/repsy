@@ -838,6 +838,9 @@ export async function stubVersionSboms(
       mine(repo)
         ? fulfillText(route, 200, state.document, 'application/vnd.cyclonedx+json', {
             'Content-Disposition': 'attachment; filename="sbom.cdx.json"',
+            // A panel on another origin than the API (Repsy Cloud runs this suite) reads the name only when the
+            // backend exposes the header, as both backends' CORS configuration does (RPS-2820).
+            'Access-Control-Expose-Headers': 'Content-Disposition',
           })
         : route.fallback(),
   );
