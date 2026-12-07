@@ -76,7 +76,8 @@ public class PublishedSbomPostProcessor extends ProtocolProcessor {
     final var repoInfo = UrlPropertiesUtils.getRepoInfo(context);
     final var repoType = repoInfo.getType().name();
 
-    if (!REPO_TYPES.contains(repoType)) {
+    // RPS-2837: a repo with SBOMs off keeps none, so nothing is looked for.
+    if (!REPO_TYPES.contains(repoType) || !repoInfo.isSbomEnabled()) {
       return ProcessorResult.next();
     }
 

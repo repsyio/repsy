@@ -233,6 +233,7 @@ public class RepoTxService {
     applyIfPresent(settings.getReleases(), repo::setReleases);
     applyIfPresent(settings.getSnapshots(), repo::setSnapshots);
     applyIfPresent(settings.getSecurityScanEnabled(), repo::setSecurityScanEnabled);
+    applyIfPresent(settings.getSbomEnabled(), repo::setSbomEnabled);
     applyIfPresent(
         settings.getPgpVerifyAllSignaturesEnabled(), repo::setPgpVerifyAllSignaturesEnabled);
     applyIfPresent(settings.getPgpKeyServerLookupEnabled(), repo::setPgpKeyServerLookupEnabled);
@@ -331,6 +332,7 @@ public class RepoTxService {
         .snapshots(supportsReleasesSnapshots ? repoInfo.getSnapshots() : null)
         .allowOverride(supportsOverride ? repoInfo.isAllowOverride() : null)
         .securityScanEnabled(repoInfo.isSecurityScanEnabled())
+        .sbomEnabled(repoInfo.isSbomEnabled())
         .pgpVerifyAllSignaturesEnabled(
             supportsPgp ? repoInfo.isPgpVerifyAllSignaturesEnabled() : null)
         .pgpKeyServerLookupEnabled(supportsPgp ? repoInfo.isPgpKeyServerLookupEnabled() : null)

@@ -102,6 +102,11 @@ public class ArtifactSbomService {
     return out.toByteArray();
   }
 
+  /** Whether the SBOM a scan made is kept: its repo has SBOMs on (RPS-2837). */
+  public boolean keepsGeneratedSbom(final UUID scanId) {
+    return this.sbomTxService.isSbomEnabledForScan(scanId);
+  }
+
   /**
    * Stores the SBOM the scanner made for a completed scan and records it in place of the version's
    * earlier one, whose file is then taken away. Nothing is kept when the scan is gone by then.

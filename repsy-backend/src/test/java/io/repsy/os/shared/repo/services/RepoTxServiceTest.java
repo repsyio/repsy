@@ -295,6 +295,22 @@ class RepoTxServiceTest {
       verify(RepoTxServiceTest.this.repoRepository).save(repo);
     }
 
+    @Test
+    @DisplayName("turns SBOMs off and leaves them on when the field is omitted (RPS-2837)")
+    void appliesSbomEnabled() {
+      final var repo = repoOfType(RepoType.MAVEN);
+      when(RepoTxServiceTest.this.repoRepository.findById(repo.getId()))
+          .thenReturn(Optional.of(repo));
+
+      RepoTxServiceTest.this.service.updateSettings(
+          repo.getId(), RepoSettingsForm.builder().securityScanEnabled(false).build());
+      assertThat(repo.isSbomEnabled()).isTrue();
+
+      RepoTxServiceTest.this.service.updateSettings(
+          repo.getId(), RepoSettingsForm.builder().sbomEnabled(false).build());
+      assertThat(repo.isSbomEnabled()).isFalse();
+    }
+
     @ParameterizedTest(name = "{0}")
     @EnumSource(
         value = RepoType.class,
@@ -359,7 +375,21 @@ class RepoTxServiceTest {
           .releases(repo.getReleases())
           .snapshots(repo.getSnapshots())
           .securityScanEnabled(repo.isSecurityScanEnabled())
+          .sbomEnabled(repo.isSbomEnabled())
           .build();
+    }
+
+    @Test
+    @DisplayName("exposes sbomEnabled (RPS-2837)")
+    void exposesSbomEnabled() {
+      final var repo = repoOfType(RepoType.PYPI);
+      repo.setSbomEnabled(false);
+      when(RepoTxServiceTest.this.repoRepository.findById(repo.getId()))
+          .thenReturn(Optional.of(repo));
+      when(RepoTxServiceTest.this.repoConverter.toRepoInfo(repo)).thenReturn(toRepoInfo(repo));
+
+      assertThat(RepoTxServiceTest.this.service.getRepoSettings(repo.getId()).getSbomEnabled())
+          .isFalse();
     }
 
     @ParameterizedTest(name = "{0}")

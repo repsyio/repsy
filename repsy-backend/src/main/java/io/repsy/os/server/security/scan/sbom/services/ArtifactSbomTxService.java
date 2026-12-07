@@ -171,6 +171,17 @@ public class ArtifactSbomTxService {
   }
 
   /**
+   * Whether the repo of a scan keeps SBOMs (RPS-2837); false when the scan is gone (its version or
+   * repo was deleted), which keeps nothing either.
+   */
+  public boolean isSbomEnabledForScan(final UUID scanId) {
+    return this.scanRepository
+        .findById(scanId)
+        .map(scan -> scan.getRepo().isSbomEnabled())
+        .orElse(false);
+  }
+
+  /**
    * The version a scan covered, or empty when the scan is gone (its version or repo was deleted).
    */
   public Optional<SbomTarget> findScanTarget(final UUID scanId) {
