@@ -17,7 +17,7 @@
 import { HttpHeaders, HttpResponse } from '@angular/common/http';
 import { SimpleChange } from '@angular/core';
 import { fakeAsync, tick } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import {
   SbomComponentItem,
@@ -250,6 +250,17 @@ describe('SbomSectionComponent', () => {
 
       expect(component.state).toBe('hidden');
       expect(scansApi.listVulnerabilityScans).not.toHaveBeenCalled();
+    });
+
+    it('waits for the list of scanned types when it comes after the SBOM list', () => {
+      const supported$ = new Subject<boolean>();
+      supportService.isSupported.and.returnValue(supported$);
+
+      bind();
+
+      expect(component.state).toBe('loading');
+      supported$.next(true);
+      expect(component.state).toBe('notMade');
     });
 
     it('is not made yet when the version was never scanned', () => {
