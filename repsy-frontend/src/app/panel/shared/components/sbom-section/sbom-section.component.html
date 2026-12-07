@@ -41,9 +41,29 @@
           [href]="docsUrl"
           target="_blank"
           rel="noopener"
-          class="text-brand-500 text-[13px] font-medium hover:underline"
-          >Learn more</a
+          aria-label="What is an SBOM? Opens the documentation"
+          title="What is an SBOM?"
+          class="flex h-8 w-8 items-center justify-center rounded-full text-[#9C9C9D] transition-colors hover:bg-[#1C1C1C] hover:text-[#FDFDFD]"
         >
+          <svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" />
+            <path
+              d="M9.6 9.3a2.5 2.5 0 014.8.9c0 1.7-2.4 2.2-2.4 3.6"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <circle cx="12" cy="17" r="1" fill="currentColor" />
+          </svg>
+        </a>
 
         @if (state === 'ready' && selected) {
           <button

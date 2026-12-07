@@ -96,7 +96,7 @@ export class SbomSectionComponent implements OnInit, OnChanges, OnDestroy {
 
   private filterSub: Subscription | null = null;
   private pollingSub: Subscription | null = null;
-  /** The SBOM page of the docs, which the card's "Learn more" opens (RPS-2822). */
+  /** The SBOM page of the docs, which the question-mark link of the card opens (RPS-2822). */
   readonly docsUrl = `${environment.docsBase}/getting-started/software-bill-of-materials/`;
 
   private readonly filterChanges$ = new Subject<void>();
