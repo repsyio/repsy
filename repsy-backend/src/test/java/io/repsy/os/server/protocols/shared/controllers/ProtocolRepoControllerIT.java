@@ -102,7 +102,13 @@ class ProtocolRepoControllerIT extends AbstractIT {
   private static final String REPO_SCOPE_NOT_MATCHED_TEXT = "Repository scope does not match.";
 
   private static final String[] SETTINGS_KEYS = {
-    "privateRepo", "releases", "snapshots", "allowOverride", "securityScanEnabled", "versionPolicy"
+    "privateRepo",
+    "releases",
+    "snapshots",
+    "allowOverride",
+    "securityScanEnabled",
+    "sbomEnabled",
+    "versionPolicy"
   };
 
   /** What GET returns for a Maven repo: the settings plus the two PGP ones (RPS-1188, RPS-1204). */
@@ -112,6 +118,7 @@ class ProtocolRepoControllerIT extends AbstractIT {
     "snapshots",
     "allowOverride",
     "securityScanEnabled",
+    "sbomEnabled",
     "pgpVerifyAllSignaturesEnabled",
     "pgpKeyServerLookupEnabled",
     "versionPolicy"
@@ -1143,6 +1150,7 @@ class ProtocolRepoControllerIT extends AbstractIT {
       "privateRepo",
       "allowOverride",
       "securityScanEnabled",
+      "sbomEnabled",
       "digestOnlyPull",
       "versionPolicy",
       "versionPolicyExemptTags"
@@ -1153,7 +1161,7 @@ class ProtocolRepoControllerIT extends AbstractIT {
      * allowOverride}, because those formats never replace a published version (RPS-1435).
      */
     private static final String[] SETTINGS_KEYS_WITHOUT_ALLOW_OVERRIDE = {
-      "privateRepo", "securityScanEnabled", "versionPolicy"
+      "privateRepo", "securityScanEnabled", "sbomEnabled", "versionPolicy"
     };
 
     private Map<String, Object> settingsOf(final Repo repo) throws Exception {
