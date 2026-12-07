@@ -19,6 +19,7 @@ import { SimpleChange } from '@angular/core';
 import { fakeAsync, tick } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
 
+import { environment } from '../../../../../environments/environment';
 import {
   SbomComponentItem,
   SbomItem,
@@ -118,6 +119,10 @@ describe('SbomSectionComponent', () => {
   function bind(): void {
     component.ngOnChanges({ artifactVersion: new SimpleChange(null, VERSION, true) });
   }
+
+  it('links to the SBOM page of the docs', () => {
+    expect(component.docsUrl).toBe(`${environment.docsBase}/getting-started/software-bill-of-materials/`);
+  });
 
   describe('the SBOM of the version', () => {
     it('is ready with the SBOM the card prefers, and loads components only when expanded', () => {

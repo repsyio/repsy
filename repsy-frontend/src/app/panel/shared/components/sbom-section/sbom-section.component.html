@@ -36,6 +36,15 @@
       </button>
 
       <div class="flex shrink-0 items-center gap-3">
+        <a
+          data-testid="sbom-section-docs"
+          [href]="docsUrl"
+          target="_blank"
+          rel="noopener"
+          class="text-brand-500 text-[13px] font-medium hover:underline"
+          >Learn more</a
+        >
+
         @if (state === 'ready' && selected) {
           <button
             data-testid="sbom-section-download"

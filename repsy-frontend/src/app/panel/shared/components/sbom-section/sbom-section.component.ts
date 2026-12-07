@@ -21,6 +21,7 @@ import { RouterLink } from '@angular/router';
 import { Observable, of, Subject, Subscription } from 'rxjs';
 import { debounceTime, finalize, map, switchMap, take } from 'rxjs/operators';
 
+import { environment } from '../../../../../environments/environment';
 import {
   PagedModelSbomComponentItem,
   PagedModelVulnerabilityScanInfo,
@@ -95,6 +96,9 @@ export class SbomSectionComponent implements OnInit, OnChanges, OnDestroy {
 
   private filterSub: Subscription | null = null;
   private pollingSub: Subscription | null = null;
+  /** The SBOM page of the docs, which the card's "Learn more" opens (RPS-2822). */
+  readonly docsUrl = `${environment.docsBase}/getting-started/software-bill-of-materials/`;
+
   private readonly filterChanges$ = new Subject<void>();
 
   constructor(
