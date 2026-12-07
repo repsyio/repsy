@@ -8422,8 +8422,10 @@ components:
           - 'null'
           format: int32
           description: >-
-            How many of the components the component search can find: fewer than `componentCount`
-            when the SBOM is above the indexing cap (10000), absent for an SBOM stored before
+            How many components the component search can find. A component the document lists
+            more than once (the same name, version and purl, for example an npm package installed
+            in several `node_modules` folders) is indexed once, and only the first 10000 are
+            indexed, so it can be fewer than `componentCount`. Absent for an SBOM stored before
             components were indexed.
           x-jackson-json-include-policy: NON_NULL
         sizeBytes:
