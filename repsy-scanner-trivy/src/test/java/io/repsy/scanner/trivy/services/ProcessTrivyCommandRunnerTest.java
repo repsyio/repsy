@@ -25,6 +25,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -76,6 +79,35 @@ class ProcessTrivyCommandRunnerTest {
         .hasMessage("Trivy scan timed out after 1s");
 
     assertThat(System.nanoTime() - started).isLessThan(20_000_000_000L);
+  }
+
+  @Test
+  void readsALargeStandardErrorWhileTheCommonPoolIsBusy() throws IOException {
+    // More than a pipe buffer on stderr: trivy blocks until a reader drains it (RPS-2836). The
+    // common pool is held longer than the timeout, so a reader on it would only start after the
+    // kill and fail with "Stream closed", as on dev.
+    final var trivy = this.script("head -c 300000 /dev/zero | tr '\\0' x >&2\necho ok");
+    final var release = new CountDownLatch(1);
+    final var commonPool = ForkJoinPool.commonPool();
+
+    for (var i = 0; i < commonPool.getParallelism(); i++) {
+      commonPool.execute(() -> awaitQuietly(release));
+    }
+
+    try {
+      assertThat(this.runner.run(List.of(trivy), 10)).isEqualTo("ok\n");
+    } finally {
+      release.countDown();
+    }
+  }
+
+  private static void awaitQuietly(final CountDownLatch latch) {
+    try {
+      // bounded, so that the pool is free again even when the run does not return
+      latch.await(20, TimeUnit.SECONDS);
+    } catch (final InterruptedException exception) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   @Test

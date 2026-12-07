@@ -22,6 +22,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -34,6 +36,12 @@ public class ProcessTrivyCommandRunner implements TrivyCommandRunner {
   private static final int MAX_ERROR_MESSAGE_LENGTH = 1900;
   private static final String TRUNCATION_SUFFIX = "... [truncated]";
 
+  // The readers block until trivy closes its streams, so each gets a thread of its own. On the
+  // common ForkJoin pool (CPU count - 1 threads, shared by every scan worker) a reader could wait
+  // for a thread while trivy blocks on its full pipe, until the scan timed out (RPS-2836).
+  private static final Executor OUTPUT_READERS =
+      Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("trivy-output-", 0).factory());
+
   @Override
   public String run(final List<String> command, final long timeoutSeconds) {
     final Process process;
@@ -45,28 +53,26 @@ public class ProcessTrivyCommandRunner implements TrivyCommandRunner {
     }
 
     final var stdoutFuture =
-        CompletableFuture.supplyAsync(() -> readFully(process.getInputStream()));
+        CompletableFuture.supplyAsync(() -> readFully(process.getInputStream()), OUTPUT_READERS);
     final var stderrFuture =
-        CompletableFuture.supplyAsync(() -> readFully(process.getErrorStream()));
+        CompletableFuture.supplyAsync(() -> readFully(process.getErrorStream()), OUTPUT_READERS);
 
     final var finished = waitForProcess(process, timeoutSeconds);
 
     if (!finished) {
-      // Kill before joining the readers: they only end when the process closes its streams.
+      // Kill before joining the readers: they only end when the process closes its streams. The
+      // kill closes them, so a reader may fail; the timeout is what is reported.
       process.descendants().forEach(ProcessHandle::destroyForcibly);
       process.destroyForcibly();
+      stdoutFuture.exceptionally(exception -> "").join();
+      logStderr(stderrFuture.exceptionally(exception -> "").join());
+
+      throw new TrivyTimeoutException("Trivy scan timed out after " + timeoutSeconds + "s");
     }
 
     final var stdout = stdoutFuture.join();
     final var stderr = stderrFuture.join();
-
-    if (StringUtils.isNotBlank(stderr)) {
-      log.debug("trivy stderr output: {}", stderr);
-    }
-
-    if (!finished) {
-      throw new TrivyTimeoutException("Trivy scan timed out after " + timeoutSeconds + "s");
-    }
+    logStderr(stderr);
 
     if (process.exitValue() != 0) {
       throw new TrivyScanException(
@@ -74,6 +80,12 @@ public class ProcessTrivyCommandRunner implements TrivyCommandRunner {
     }
 
     return stdout;
+  }
+
+  private static void logStderr(final String stderr) {
+    if (StringUtils.isNotBlank(stderr)) {
+      log.debug("trivy stderr output: {}", stderr);
+    }
   }
 
   private static boolean waitForProcess(final Process process, final long timeoutSeconds) {
