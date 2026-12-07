@@ -1,0 +1,30 @@
+@if (isSupported$ | async) {
+  <section data-testid="settings-sbom" id="sbom" class="scroll-mt-[100px]">
+    <h3 class="w-full rounded-t-[12px] border border-[#404141] bg-[#101112] p-[24px] font-medium text-[#FDFDFD]">
+      <a [routerLink]="[]" fragment="sbom"> Software Bill of Materials </a>
+    </h3>
+    <div
+      class="flex flex-col gap-4 rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-[24px] sm:flex-row sm:gap-10"
+    >
+      <app-toggle
+        data-testid="settings-sbom-toggle"
+        class="w-[115px]"
+        [(checked)]="sbomEnabled"
+        checkedLabel="On"
+        uncheckedLabel="Off"
+        [disabled]="saving"
+        (checkedChange)="changeSbomEnabled()"
+      />
+      <div class="text-[13px]">
+        <p class="text-[#FDFDFD]">When active, the repository keeps the SBOMs of its package versions.</p>
+        <p class="text-[#9FA0A0]">
+          {{
+            sbomEnabled
+              ? 'SBOMs shipped with a package and the SBOMs scans produce are kept.'
+              : 'No SBOM is kept: neither the ones shipped with a package nor the ones scans produce. SBOMs kept before stay.'
+          }}
+        </p>
+      </div>
+    </div>
+  </section>
+}

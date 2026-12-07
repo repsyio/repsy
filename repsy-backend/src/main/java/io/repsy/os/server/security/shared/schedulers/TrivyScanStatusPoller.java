@@ -136,6 +136,11 @@ public class TrivyScanStatusPoller {
   // RPS-2814: the SBOM is extra; a failure to fetch or store it leaves the scan completed.
   private void storeSbom(final UUID scanId, final SbomInfo sbom) {
     try {
+      if (!this.sbomService.keepsGeneratedSbom(scanId)) {
+        log.debug("Not fetching the SBOM of scan {}: its repo has SBOMs off", scanId);
+        return;
+      }
+
       this.statusClient
           .fetchSbom(scanId, ArtifactSbomService::gzip)
           .ifPresentOrElse(

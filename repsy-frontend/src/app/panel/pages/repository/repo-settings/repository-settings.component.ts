@@ -37,6 +37,7 @@ import { PackageOverrideComponent } from './package-override/package-override.co
 import { RepoInfoComponent } from './repo-info/repo-info.component';
 import { RepoStorageComponent } from './repo-storage/repo-storage.component';
 import { RetentionPolicyComponent } from './retention-policy/retention-policy.component';
+import { SbomSettingComponent } from './sbom-setting/sbom-setting.component';
 import { SignatureComponent } from './signature/signature.component';
 import { VersionPolicyComponent } from './version-policy/version-policy.component';
 import { VisibilityComponent } from './visibility/visibility.component';
@@ -64,6 +65,7 @@ import { VulnerabilityScanningComponent } from './vulnerability-scanning/vulnera
     DigestOnlyPullComponent,
     VersionPolicyComponent,
     VulnerabilityScanningComponent,
+    SbomSettingComponent,
     SignatureComponent,
     DeployTokenComponent,
   ],
@@ -91,6 +93,7 @@ export class RepositorySettingsComponent implements OnInit, OnDestroy {
       privateRepository: new FormControl(false, [Validators.required]),
       allowOverride: new FormControl(true, [Validators.required]),
       securityScanEnabled: new FormControl(true, [Validators.required]),
+      sbomEnabled: new FormControl(true),
       digestOnlyPull: new FormControl(false),
       versionPolicy: new FormControl('NONE'),
       versionPattern: new FormControl<string | null>(null),
@@ -103,6 +106,7 @@ export class RepositorySettingsComponent implements OnInit, OnDestroy {
       snapshots: new FormControl(false, [Validators.required]),
       allowOverride: new FormControl(true, [Validators.required]),
       securityScanEnabled: new FormControl(true, [Validators.required]),
+      sbomEnabled: new FormControl(true),
       pgpVerifyAllSignaturesEnabled: new FormControl(false),
       pgpKeyServerLookupEnabled: new FormControl(true),
       versionPolicy: new FormControl('NONE'),

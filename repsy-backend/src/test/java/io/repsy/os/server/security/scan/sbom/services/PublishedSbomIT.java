@@ -129,6 +129,21 @@ class PublishedSbomIT extends AbstractIT {
   }
 
   @Test
+  @DisplayName("a repo with SBOMs off keeps no published SBOM (RPS-2837)")
+  void repoWithSbomsOffKeepsNone() throws Exception {
+    final var repo = this.seedRepo(RepoType.MAVEN, uniqueRepoName("sbom"));
+    repo.setSbomEnabled(false);
+    this.repoRepository.save(repo);
+    final var base = "com/example/lib/1.0.0/lib-1.0.0";
+
+    assertThat(this.mavenPut(repo, base + ".jar", utf8("jar"))).isEqualTo(200);
+    assertThat(this.mavenPut(repo, base + "-cyclonedx.json", utf8(CYCLONEDX))).isEqualTo(200);
+
+    assertThat(JsonPath.<List<String>>read(this.sboms(repo, "com.example:lib", "1.0.0"), FORMATS))
+        .isEmpty();
+  }
+
+  @Test
   @DisplayName("Maven: the -cyclonedx.json attached artifact is the version's PUBLISHED SBOM")
   void mavenCycloneDxClassifier() throws Exception {
     final var repo = this.seedRepo(RepoType.MAVEN, uniqueRepoName("sbom"));

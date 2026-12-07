@@ -62,6 +62,7 @@ class TrivyScanStatusPollerTest {
     this.txService = mock(VulnerabilityScanTxService.class);
     this.statusClient = mock(TrivyScannerStatusClient.class);
     this.sbomService = mock(ArtifactSbomService.class);
+    when(this.sbomService.keepsGeneratedSbom(any())).thenReturn(true);
     this.poller =
         new TrivyScanStatusPoller(
             this.repository,
@@ -278,7 +279,20 @@ class TrivyScanStatusPollerTest {
     this.poller.pollActiveScans();
 
     verify(this.txService).recordScanOutcome(eq(scan.getId()), any());
-    verifyNoInteractions(this.sbomService);
+    verify(this.sbomService, never()).storeGenerated(any(), any(), any());
+  }
+
+  @Test
+  void completedWithAnSbomOfARepoWithSbomsOffFetchesNothing() {
+    final var scan = this.activeScan(ScanStatus.RUNNING);
+    this.scannerReportsSbom(scan, SBOM, null);
+    when(this.sbomService.keepsGeneratedSbom(scan.getId())).thenReturn(false);
+
+    this.poller.pollActiveScans();
+
+    verify(this.txService).recordScanOutcome(eq(scan.getId()), any());
+    verify(this.statusClient, never()).fetchSbom(any(), any());
+    verify(this.sbomService, never()).storeGenerated(any(), any(), any());
   }
 
   @Test

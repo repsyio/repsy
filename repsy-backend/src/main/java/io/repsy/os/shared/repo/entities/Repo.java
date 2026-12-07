@@ -86,6 +86,10 @@ public class Repo {
   @Column(name = "digest_only_pull", nullable = false)
   private boolean digestOnlyPull;
 
+  /** Whether the repo keeps SBOMs, published and generated (RPS-2837). */
+  @Column(name = "sbom_enabled", nullable = false)
+  private boolean sbomEnabled = true;
+
   /** Which version names an upload may use (RPS-2785). */
   @Enumerated(EnumType.STRING)
   @Column(name = "version_policy", nullable = false)

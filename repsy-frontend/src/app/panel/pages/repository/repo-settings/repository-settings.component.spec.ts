@@ -30,7 +30,7 @@ const bare = (data: unknown): never => of(data) as never;
 const reply = (data: unknown): never => of(data) as never;
 
 function settings(overrides: Partial<RepoSettingsInfo> = {}): RepoSettingsInfo {
-  return { privateRepo: true, allowOverride: false, securityScanEnabled: false, ...overrides };
+  return { privateRepo: true, allowOverride: false, securityScanEnabled: false, sbomEnabled: true, ...overrides };
 }
 
 describe('RepositorySettingsComponent', () => {
@@ -63,6 +63,7 @@ describe('RepositorySettingsComponent', () => {
       privateRepository: false,
       allowOverride: true,
       securityScanEnabled: true,
+      sbomEnabled: true,
       digestOnlyPull: false,
       versionPolicy: 'NONE',
       versionPattern: null,
@@ -74,6 +75,7 @@ describe('RepositorySettingsComponent', () => {
       snapshots: false,
       allowOverride: true,
       securityScanEnabled: true,
+      sbomEnabled: true,
       pgpVerifyAllSignaturesEnabled: false,
       pgpKeyServerLookupEnabled: true,
       versionPolicy: 'NONE',
@@ -125,6 +127,7 @@ describe('RepositorySettingsComponent', () => {
         privateRepository: true,
         allowOverride: false,
         securityScanEnabled: false,
+        sbomEnabled: true,
         digestOnlyPull: false,
         versionPolicy: 'NONE',
         versionPattern: null,
@@ -157,6 +160,7 @@ describe('RepositorySettingsComponent', () => {
         privateRepository: true,
         allowOverride: true,
         securityScanEnabled: false,
+        sbomEnabled: true,
         digestOnlyPull: false,
         versionPolicy: 'NONE',
         versionPattern: null,
@@ -185,6 +189,7 @@ describe('RepositorySettingsComponent', () => {
       snapshots: false,
       allowOverride: false,
       securityScanEnabled: false,
+      sbomEnabled: true,
       pgpVerifyAllSignaturesEnabled: true,
       pgpKeyServerLookupEnabled: false,
       versionPolicy: 'NONE',
@@ -209,6 +214,7 @@ describe('RepositorySettingsComponent', () => {
       snapshots: true,
       allowOverride: false,
       securityScanEnabled: false,
+      sbomEnabled: true,
       // NuGet's settings carry no PGP fields, so its form keeps their defaults.
       pgpVerifyAllSignaturesEnabled: false,
       pgpKeyServerLookupEnabled: true,

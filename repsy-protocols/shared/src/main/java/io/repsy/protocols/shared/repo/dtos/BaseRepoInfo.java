@@ -51,6 +51,12 @@ public class BaseRepoInfo<I> {
   /** Docker only: a manifest is served by digest, never by tag (RPS-2784). */
   private boolean digestOnlyPull;
 
+  /**
+   * Whether the repo keeps SBOMs (RPS-2837): the ones shipped with a package and the ones a scan
+   * makes. Defaults to {@code true} like the column, so a hand-built info does not switch it off.
+   */
+  @Builder.Default private boolean sbomEnabled = true;
+
   /** Which version names an upload may use (RPS-2785); {@code NONE} accepts any. */
   @Builder.Default private VersionPolicy versionPolicy = VersionPolicy.NONE;
 

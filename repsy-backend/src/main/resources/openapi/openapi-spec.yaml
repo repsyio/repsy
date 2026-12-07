@@ -6906,6 +6906,12 @@ components:
           description: >-
             Whether newly pushed versions are scanned automatically. Manually triggered scans ignore
             this setting.
+        sbomEnabled:
+          type: boolean
+          description: >-
+            Whether the repo keeps SBOMs (RPS-2837): the SBOM a publisher ships with a version and
+            the SBOM a scan makes. When false, neither is kept (a scan still records its findings);
+            SBOMs kept before are not deleted.
         type:
           "$ref": "#/components/schemas/RepoType"
     LoginInfo:
@@ -7686,6 +7692,12 @@ components:
           description: >-
             Whether newly pushed versions are scanned automatically. Manually triggered scans ignore
             this setting.
+        sbomEnabled:
+          type: boolean
+          description: >-
+            Whether the repo keeps SBOMs (RPS-2837): the SBOM a publisher ships with a version and
+            the SBOM a scan makes. When false, neither is kept (a scan still records its findings);
+            SBOMs kept before are not deleted.
         pgpVerifyAllSignaturesEnabled:
           type: boolean
           description: >-
@@ -7836,6 +7848,12 @@ components:
           description: >-
             Whether newly pushed versions are scanned automatically. Manually triggered scans ignore
             this setting.
+        sbomEnabled:
+          type: boolean
+          description: >-
+            Whether the repo keeps SBOMs (RPS-2837): the SBOM a publisher ships with a version and
+            the SBOM a scan makes. When false, neither is kept (a scan still records its findings);
+            SBOMs kept before are not deleted.
         pgpVerifyAllSignaturesEnabled:
           type: boolean
           description: >-
@@ -7864,6 +7882,7 @@ components:
       required:
         - privateRepo
         - securityScanEnabled
+        - sbomEnabled
     StorageItemInfo:
       type: object
       properties:
