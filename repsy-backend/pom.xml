@@ -457,6 +457,9 @@
                                 <!-- The scope enum of a personal access token: the wire values are the ones of
                                      the hand-written enum, which owns their canonical order. -->
                                 <schemaMapping>AccessTokenScope=io.repsy.os.shared.token.dtos.TokenScope</schemaMapping>
+                                <schemaMapping>AuditActorType=io.repsy.os.shared.audit.dtos.AuditActorType</schemaMapping>
+                                <schemaMapping>AuditChannel=io.repsy.os.shared.audit.dtos.AuditChannel</schemaMapping>
+                                <schemaMapping>AuditOutcome=io.repsy.os.shared.audit.dtos.AuditOutcome</schemaMapping>
                             </schemaMappings>
                             <configOptions>
                                 <useSpringBoot3>true</useSpringBoot3>

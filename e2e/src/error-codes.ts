@@ -52,6 +52,7 @@ export const ERROR_CODES = {
   DOCKER_PULL_BY_TAG_DISABLED: 'dockerPullByTagDisabled',
   DOWNLOAD_TOKEN_EXPIRED: 'downloadTokenExpired',
   ERROR_OCCURRED: 'errorOccurred',
+  EXPORT_TOO_LARGE: 'exportTooLarge',
   FILE_ALREADY_EXISTS: 'fileAlreadyExists',
   GEM_NOT_FOUND: 'gemNotFound',
   GEM_VERSION_ALREADY_EXISTS: 'gemVersionAlreadyExists',

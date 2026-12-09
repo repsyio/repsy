@@ -2,6 +2,7 @@
   "allowedTags": [
     "access-tokens",
     "admin-stats",
+    "audit-events",
     "auth",
     "billing",
     "cache",
@@ -51,6 +52,7 @@
     "webhooks"
   ],
   "os": {
+    "audit-event-controller": "audit-events",
     "auth-controller": "auth",
     "cargo-crate-controller": "cargo-crates",
     "docker-cleanup-policy-controller": "docker-cleanup-policy",
