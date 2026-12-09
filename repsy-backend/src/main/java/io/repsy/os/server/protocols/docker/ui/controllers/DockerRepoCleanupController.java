@@ -22,11 +22,17 @@ import io.repsy.os.generated.model.UntaggedManifestCleanupResult;
 import io.repsy.os.server.protocols.docker.shared.layer.dtos.OrphanLayerInfo;
 import io.repsy.os.server.protocols.docker.ui.facades.DockerApiFacade;
 import io.repsy.os.server.protocols.shared.aop.config.RepoOperation;
+import io.repsy.os.shared.audit.constants.AuditActions;
+import io.repsy.os.shared.audit.constants.AuditDetailKeys;
+import io.repsy.os.shared.audit.dtos.AuditTarget;
+import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.usage.dtos.UsageChangedInfo;
 import io.repsy.os.shared.usage.services.UsageUpdateService;
 import io.repsy.os.shared.utils.MultiPortNames;
 import io.repsy.protocols.shared.repo.dtos.Permission;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -47,12 +53,18 @@ public class DockerRepoCleanupController {
 
   private final DockerApiFacade dockerApiFacade;
   private final UsageUpdateService usageUpdateService;
+  private final AuditEventService auditEventService;
 
   @DeleteMapping("/orphan-layers")
   @RepoOperation(permission = Permission.MANAGE)
   public ResponseEntity<Void> deleteOrphanLayers(final RepoInfo repoInfo) {
 
-    this.dockerApiFacade.deleteOrphanLayers(repoInfo);
+    final var orphans = this.dockerApiFacade.deleteOrphanLayers(repoInfo);
+
+    this.auditEventService.record(
+        AuditActions.DOCKER_UNUSED_DELETE,
+        AuditTarget.repo(repoInfo.getStorageKey(), repoInfo.getName()),
+        Map.of(AuditDetailKeys.ORPHAN_LAYERS, orphans.size()));
 
     return ResponseEntities.noContent();
   }
@@ -75,6 +87,18 @@ public class DockerRepoCleanupController {
             BaseUsages.builder().diskUsage(-1L * manifests.freedBytes()).build()));
 
     final var orphans = this.dockerApiFacade.deleteOrphanLayers(repoInfo);
+
+    final var details = new LinkedHashMap<String, Object>();
+    details.put(AuditDetailKeys.DELETED_MANIFESTS, manifests.deletedManifests());
+    details.put(AuditDetailKeys.FREED_BYTES, manifests.freedBytes());
+    details.put(AuditDetailKeys.ORPHAN_LAYERS, orphans.size());
+    if (image != null) {
+      details.put(AuditDetailKeys.IMAGE, image);
+    }
+    this.auditEventService.record(
+        AuditActions.DOCKER_UNUSED_DELETE,
+        AuditTarget.repo(repoInfo.getStorageKey(), repoInfo.getName()),
+        details);
 
     final var result =
         new UntaggedManifestCleanupResult()

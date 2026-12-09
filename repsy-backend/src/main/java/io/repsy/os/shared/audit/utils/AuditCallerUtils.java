@@ -16,6 +16,7 @@
 package io.repsy.os.shared.audit.utils;
 
 import io.repsy.os.shared.audit.dtos.AuditActor;
+import io.repsy.os.shared.audit.dtos.AuditChannel;
 import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
@@ -36,6 +37,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public final class AuditCallerUtils {
 
   public static final String ACTOR_ATTRIBUTE = AuditCallerUtils.class.getName() + ".actor";
+  public static final String CHANNEL_ATTRIBUTE = AuditCallerUtils.class.getName() + ".channel";
 
   private static final int MAX_SOURCE_IP = 64;
   private static final int MAX_USER_AGENT = 200;
@@ -52,6 +54,26 @@ public final class AuditCallerUtils {
     }
   }
 
+  /**
+   * Marks the current request as one of the protocol routes (RPS-2847): its actor is then reported
+   * on {@link AuditChannel#PROTOCOL}, whichever credential it used. Outside a request it does
+   * nothing.
+   */
+  public static void rememberProtocolRequest() {
+
+    final var attributes = RequestContextHolder.getRequestAttributes();
+
+    if (attributes != null) {
+      attributes.setAttribute(
+          CHANNEL_ATTRIBUTE, AuditChannel.PROTOCOL, RequestAttributes.SCOPE_REQUEST);
+    }
+  }
+
+  /** Whether the code runs for a request; the instance's own scheduled work runs outside one. */
+  public static boolean isInRequest() {
+    return RequestContextHolder.getRequestAttributes() != null;
+  }
+
   /** The actor of the current request, or the system outside one. */
   public static AuditActor current() {
 
@@ -61,10 +83,16 @@ public final class AuditCallerUtils {
       return AuditActor.system();
     }
 
-    return attributes.getAttribute(ACTOR_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST)
-            instanceof AuditActor actor
-        ? actor
-        : AuditActor.anonymous();
+    final var actor =
+        attributes.getAttribute(ACTOR_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST)
+                instanceof AuditActor remembered
+            ? remembered
+            : AuditActor.anonymous();
+
+    return attributes.getAttribute(CHANNEL_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST)
+            instanceof AuditChannel channel
+        ? actor.withChannel(channel)
+        : actor;
   }
 
   /**

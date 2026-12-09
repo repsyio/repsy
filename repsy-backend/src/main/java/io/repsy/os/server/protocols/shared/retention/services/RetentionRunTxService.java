@@ -24,8 +24,12 @@ import io.repsy.os.server.protocols.shared.retention.entities.RetentionRunStatus
 import io.repsy.os.server.protocols.shared.retention.entities.RetentionRunVersion;
 import io.repsy.os.server.protocols.shared.retention.repositories.RetentionRunRepository;
 import io.repsy.os.server.protocols.shared.retention.repositories.RetentionRunVersionRepository;
+import io.repsy.os.shared.audit.constants.AuditDetailKeys;
+import io.repsy.os.shared.audit.dtos.AuditTarget;
+import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -47,6 +51,7 @@ public class RetentionRunTxService {
 
   private final RetentionRunRepository runRepository;
   private final RetentionRunVersionRepository runVersionRepository;
+  private final AuditEventService auditEventService;
 
   @Transactional
   public UUID startRun(final UUID repoId, final boolean manual) {
@@ -110,9 +115,17 @@ public class RetentionRunTxService {
   /**
    * Ends the run. Its status follows from what it did unless {@code error} says it stopped: then it
    * is PARTIAL when something was deleted already, FAILED otherwise.
+   *
+   * <p>It records one audit event for the whole run (RPS-2847), {@code auditAction}, with its
+   * counts and the bytes it freed; the versions it deleted stay in the run history, not one event
+   * each.
    */
   @Transactional
-  public RetentionRunStatus finishRun(final UUID runId, final @Nullable String error) {
+  public RetentionRunStatus finishRun(
+      final UUID runId,
+      final @Nullable String error,
+      final String auditAction,
+      final String repoName) {
 
     final var run = this.requireRun(runId);
 
@@ -129,6 +142,16 @@ public class RetentionRunTxService {
     run.setErrorMessage(StringUtils.left(error, MAX_ERROR_MESSAGE_LENGTH));
     run.setFinishedAt(Instant.now());
     this.runRepository.save(run);
+
+    this.auditEventService.record(
+        auditAction,
+        AuditTarget.repo(run.getRepoId(), repoName),
+        Map.of(
+            AuditDetailKeys.STATUS, status.name(),
+            AuditDetailKeys.MANUAL, run.isManual(),
+            AuditDetailKeys.DELETED_VERSIONS, run.getDeletedVersions(),
+            AuditDetailKeys.FAILED_VERSIONS, run.getFailedVersions(),
+            AuditDetailKeys.FREED_BYTES, run.getFreedBytes()));
 
     return status;
   }

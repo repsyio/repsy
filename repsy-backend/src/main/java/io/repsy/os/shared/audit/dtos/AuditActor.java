@@ -63,6 +63,17 @@ public record AuditActor(
     return new AuditActor(AuditActorType.USER, userId, username, null, AuditChannel.PANEL);
   }
 
+  /** A deploy token: it belongs to a repo, not a user, so it is named by its own name. */
+  public static AuditActor deployToken(final UUID tokenId, final String tokenName) {
+    return new AuditActor(
+        AuditActorType.DEPLOY_TOKEN, tokenId, tokenName, tokenName, AuditChannel.PROTOCOL);
+  }
+
+  /** The same actor, reaching Repsy {@code through} another channel. */
+  public AuditActor withChannel(final AuditChannel through) {
+    return new AuditActor(this.type, this.id, this.name, this.credentialName, through);
+  }
+
   public static AuditActor system() {
     return new AuditActor(AuditActorType.SYSTEM, null, SYSTEM_NAME, null, AuditChannel.SCHEDULER);
   }

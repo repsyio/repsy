@@ -15,6 +15,7 @@
  */
 package io.repsy.os.shared.audit.constants;
 
+import io.repsy.protocols.shared.constants.ProtocolAuditActions;
 import java.util.Set;
 
 /**
@@ -45,6 +46,25 @@ public final class AuditDetailKeys {
   public static final String CLIENT_NAME = "clientName";
   public static final String REASON = "reason";
   public static final String FINGERPRINT = "fingerprint";
+  public static final String PACKAGE_NAME = ProtocolAuditActions.DETAIL_PACKAGE_NAME;
+  public static final String VERSION = ProtocolAuditActions.DETAIL_VERSION;
+  public static final String TAG = ProtocolAuditActions.DETAIL_TAG;
+
+  /** How many times it happened in the event's window (an aggregated failure). */
+  public static final String COUNT = "count";
+
+  /** The first and the last time of an aggregated event. */
+  public static final String FIRST_AT = "firstAt";
+
+  public static final String LAST_AT = "lastAt";
+  public static final String STATUS = "status";
+  public static final String MANUAL = "manual";
+  public static final String DELETED_VERSIONS = "deletedVersions";
+  public static final String FAILED_VERSIONS = "failedVersions";
+  public static final String FREED_BYTES = "freedBytes";
+  public static final String DELETED_MANIFESTS = "deletedManifests";
+  public static final String ORPHAN_LAYERS = "orphanLayers";
+  public static final String IMAGE = "image";
 
   /** Every allowed key. */
   public static final Set<String> ALL =
@@ -62,7 +82,21 @@ public final class AuditDetailKeys {
           EXPIRES_AT,
           CLIENT_NAME,
           REASON,
-          FINGERPRINT);
+          FINGERPRINT,
+          PACKAGE_NAME,
+          VERSION,
+          TAG,
+          COUNT,
+          FIRST_AT,
+          LAST_AT,
+          STATUS,
+          MANUAL,
+          DELETED_VERSIONS,
+          FAILED_VERSIONS,
+          FREED_BYTES,
+          DELETED_MANIFESTS,
+          ORPHAN_LAYERS,
+          IMAGE);
 
   private AuditDetailKeys() {}
 }

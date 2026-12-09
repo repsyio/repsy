@@ -88,7 +88,10 @@ class NpmRetentionIT extends AbstractIT {
   void deleteCommittedData() {
     // Every table that references a repo cascades on delete: packages, policy and run history.
     this.createdRepoIds.forEach(
-        id -> this.jdbcTemplate.update("delete from repo where id = ?", id));
+        id -> {
+          this.jdbcTemplate.update("delete from audit_event where repo_id = ?", id);
+          this.jdbcTemplate.update("delete from repo where id = ?", id);
+        });
     this.createdRepoIds.clear();
     this.deleteCommittedUsers(this.createdUserIds);
     this.createdUserIds.clear();
@@ -196,6 +199,37 @@ class NpmRetentionIT extends AbstractIT {
     final var freedBytes = ((Number) run.get("freedBytes")).longValue();
     assertThat(freedBytes).isPositive();
     this.retention.awaitDiskUsage(this.repoId, usageBefore - freedBytes);
+    this.assertOneRunEvent(freedBytes);
+  }
+
+  /**
+   * The run is one audit event of the system with its counts (RPS-2847); the versions it deleted
+   * are not recorded one by one.
+   */
+  private void assertOneRunEvent(final long freedBytes) {
+    final var events =
+        this.jdbcTemplate.queryForList(
+            "select actor_type, channel, details from audit_event where repo_id = ? and action = ?",
+            this.repoId,
+            "retention-run.finish");
+
+    assertThat(events)
+        .singleElement()
+        .satisfies(
+            event -> {
+              assertThat(event)
+                  .containsEntry("actor_type", "SYSTEM")
+                  .containsEntry("channel", "SCHEDULER");
+              assertThat(String.valueOf(event.get("details")))
+                  .contains("\"deletedVersions\":3", "\"freedBytes\":" + freedBytes);
+            });
+    assertThat(
+            this.jdbcTemplate.queryForObject(
+                "select count(*) from audit_event where repo_id = ? and action = ?",
+                Long.class,
+                this.repoId,
+                "package.version.delete"))
+        .isZero();
   }
 
   @Test

@@ -15,6 +15,8 @@
  */
 package io.repsy.os.shared.audit.constants;
 
+import io.repsy.protocols.shared.constants.ProtocolAuditActions;
+
 /** What an audit event acted on ({@code audit_event.target_type}). A client contract too. */
 public final class AuditTargetTypes {
 
@@ -27,7 +29,8 @@ public final class AuditTargetTypes {
   public static final String PUBLIC_KEY = "public-key";
   public static final String RETENTION_POLICY = "retention-policy";
   public static final String CLEANUP_POLICY = "cleanup-policy";
-  public static final String PACKAGE_VERSION = "package-version";
+  public static final String PACKAGE_VERSION = ProtocolAuditActions.TARGET_PACKAGE_VERSION;
+  public static final String PACKAGE = ProtocolAuditActions.TARGET_PACKAGE;
 
   private AuditTargetTypes() {}
 }

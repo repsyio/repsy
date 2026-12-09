@@ -46,8 +46,10 @@ import org.springframework.web.bind.annotation.RestController;
 @DisplayName("Audit log coverage")
 class AuditCoverageTest {
 
-  private static final String PACKAGE_DELETES =
-      "RPS-2847: package and tag deletes are recorded with the protocol events";
+  private static final String VERSION_DELETE =
+      "package.version.delete (docker.tag.delete), one per version, from ArtifactVersionDeletedEvent";
+
+  private static final String DOCKER_UNUSED_DELETE = "docker.unused-delete";
 
   private static final Map<String, String> AUDITED =
       Map.ofEntries(
@@ -87,7 +89,30 @@ class AuditCoverageTest {
           Map.entry("DockerCleanupPolicyController#patchStatus", "cleanup-policy.enable/disable"),
           Map.entry("DockerCleanupPolicyController#run", "cleanup-policy.run"),
           Map.entry("VulnerabilityScanController#triggerScan", "scan.trigger"),
-          Map.entry("VulnerabilityScanController#triggerScopedScan", "scan.trigger"));
+          Map.entry("VulnerabilityScanController#triggerScopedScan", "scan.trigger"),
+          Map.entry("NuGetPackageController#deletePackage", VERSION_DELETE),
+          Map.entry("NuGetPackageController#deleteVersion", VERSION_DELETE),
+          Map.entry("NpmPackageApiController#delete", VERSION_DELETE),
+          Map.entry("NpmPackageApiController#deleteVersion", VERSION_DELETE),
+          Map.entry("NpmScopeApiController#deletePackage", VERSION_DELETE),
+          Map.entry("NpmScopeApiController#deleteVersion", VERSION_DELETE),
+          Map.entry("MavenArtifactController#delete", VERSION_DELETE),
+          Map.entry("MavenArtifactController#deleteVersion", VERSION_DELETE),
+          Map.entry("MavenArtifactController#deleteGroup", VERSION_DELETE),
+          Map.entry("CargoCrateController#delete", VERSION_DELETE),
+          Map.entry("CargoCrateController#deleteVersion", VERSION_DELETE),
+          Map.entry("GoModuleController#delete", VERSION_DELETE),
+          Map.entry("GoModuleController#deleteVersion", VERSION_DELETE),
+          Map.entry("PypiPackageController#delete", VERSION_DELETE),
+          Map.entry("PypiPackageController#deleteVersion", VERSION_DELETE),
+          Map.entry("RubyGemApiController#deleteGem", VERSION_DELETE),
+          Map.entry("RubyGemApiController#deleteVersion", VERSION_DELETE),
+          Map.entry("HelmChartController#deleteAllHelmChartVersions", VERSION_DELETE),
+          Map.entry("HelmChartController#deleteHelmChart", VERSION_DELETE),
+          Map.entry("DockerImageController#delete", VERSION_DELETE),
+          Map.entry("DockerImageController#deleteTag", VERSION_DELETE),
+          Map.entry("DockerRepoCleanupController#deleteOrphanLayers", DOCKER_UNUSED_DELETE),
+          Map.entry("DockerRepoCleanupController#deleteUntaggedManifests", DOCKER_UNUSED_DELETE));
 
   private static final Map<String, String> NOT_AUDITED =
       Map.ofEntries(
@@ -98,30 +123,7 @@ class AuditCoverageTest {
           Map.entry(
               "ProtocolRepoController#createDownloadToken",
               "a short-lived read credential; downloads are not recorded"),
-          Map.entry("RetentionPolicyController#preview", "a read: it changes nothing"),
-          Map.entry("NuGetPackageController#deletePackage", PACKAGE_DELETES),
-          Map.entry("NuGetPackageController#deleteVersion", PACKAGE_DELETES),
-          Map.entry("NpmPackageApiController#delete", PACKAGE_DELETES),
-          Map.entry("NpmPackageApiController#deleteVersion", PACKAGE_DELETES),
-          Map.entry("NpmScopeApiController#deletePackage", PACKAGE_DELETES),
-          Map.entry("NpmScopeApiController#deleteVersion", PACKAGE_DELETES),
-          Map.entry("MavenArtifactController#delete", PACKAGE_DELETES),
-          Map.entry("MavenArtifactController#deleteVersion", PACKAGE_DELETES),
-          Map.entry("MavenArtifactController#deleteGroup", PACKAGE_DELETES),
-          Map.entry("CargoCrateController#delete", PACKAGE_DELETES),
-          Map.entry("CargoCrateController#deleteVersion", PACKAGE_DELETES),
-          Map.entry("GoModuleController#delete", PACKAGE_DELETES),
-          Map.entry("GoModuleController#deleteVersion", PACKAGE_DELETES),
-          Map.entry("PypiPackageController#delete", PACKAGE_DELETES),
-          Map.entry("PypiPackageController#deleteVersion", PACKAGE_DELETES),
-          Map.entry("RubyGemApiController#deleteGem", PACKAGE_DELETES),
-          Map.entry("RubyGemApiController#deleteVersion", PACKAGE_DELETES),
-          Map.entry("HelmChartController#deleteAllHelmChartVersions", PACKAGE_DELETES),
-          Map.entry("HelmChartController#deleteHelmChart", PACKAGE_DELETES),
-          Map.entry("DockerImageController#delete", PACKAGE_DELETES),
-          Map.entry("DockerImageController#deleteTag", PACKAGE_DELETES),
-          Map.entry("DockerRepoCleanupController#deleteOrphanLayers", PACKAGE_DELETES),
-          Map.entry("DockerRepoCleanupController#deleteUntaggedManifests", PACKAGE_DELETES));
+          Map.entry("RetentionPolicyController#preview", "a read: it changes nothing"));
 
   /** A detail key that names a secret: a value under it would put the secret in the log. */
   private static final Pattern SECRET_LIKE =

@@ -24,6 +24,7 @@ import io.repsy.os.server.protocols.docker.shared.tag.services.TagDeleter;
 import io.repsy.os.server.protocols.docker.shared.tag.services.UntaggedManifestCleanupService;
 import io.repsy.os.server.protocols.shared.retention.dtos.RetentionVersion;
 import io.repsy.os.server.protocols.shared.retention.services.RetentionRunTxService;
+import io.repsy.os.shared.audit.constants.AuditActions;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.usage.dtos.UsageChangedInfo;
 import io.repsy.os.shared.usage.services.UsageUpdateService;
@@ -95,7 +96,7 @@ public class CleanupPolicyFacade {
       error = Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName());
     }
 
-    this.runTxService.finishRun(runId, error);
+    this.runTxService.finishRun(runId, error, AuditActions.CLEANUP_RUN_FINISH, repoInfo.getName());
   }
 
   private boolean deleteTag(final UUID runId, final TagDeletionInfo info) {

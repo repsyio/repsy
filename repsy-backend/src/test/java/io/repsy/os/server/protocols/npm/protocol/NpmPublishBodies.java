@@ -22,7 +22,7 @@ import java.util.Map;
 import tools.jackson.databind.ObjectMapper;
 
 /** Builds the body of an {@code npm publish}: one version and its tarball, base64 encoded. */
-final class NpmPublishBodies {
+public final class NpmPublishBodies {
 
   private NpmPublishBodies() {}
 
@@ -30,7 +30,7 @@ final class NpmPublishBodies {
    * @param packageName The name, with its scope for a scoped package
    * @param extra Fields of the version, such as {@code description} and {@code keywords}
    */
-  static byte[] body(
+  public static byte[] body(
       final ObjectMapper objectMapper,
       final String repoName,
       final String packageName,
@@ -50,7 +50,7 @@ final class NpmPublishBodies {
    * Same as {@link #body(ObjectMapper, String, String, String, Map)}, with an explicit tarball
    * instead of a fixed tiny one, so a caller can grow the body past a size limit (RPS-1561).
    */
-  static byte[] body(
+  public static byte[] body(
       final ObjectMapper objectMapper,
       final String repoName,
       final String packageName,

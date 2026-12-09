@@ -26,10 +26,13 @@ import io.repsy.protocols.cargo.shared.crate.dtos.CrateIndexEntry;
 import io.repsy.protocols.cargo.shared.crate.dtos.CrateListItem;
 import io.repsy.protocols.cargo.shared.crate.services.CargoCrateService;
 import io.repsy.protocols.cargo.shared.storage.services.CargoStorageService;
+import io.repsy.protocols.shared.constants.ProtocolAuditActions;
+import io.repsy.protocols.shared.dtos.ProtocolAuditEvent;
 import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.storage.RepoRef;
 import io.repsy.protocols.shared.utils.BoundedLengthInputStream;
 import io.repsy.protocols.shared.utils.EntryTooLargeException;
+import io.repsy.protocols.shared.utils.ProtocolAuditUtils;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import io.repsy.protocols.shared.utils.RequestBodies;
 import io.repsy.protocols.shared.utils.SpooledUpload;
@@ -227,6 +230,13 @@ public abstract class AbstractCargoProtocolFacade<R, P> implements CargoProtocol
     final var nameVersionPair = CrateUtils.extractCrateNameAndVersion(context);
 
     this.cargoCrateService.yank(repoInfo, nameVersionPair.getFirst(), nameVersionPair.getSecond());
+
+    ProtocolAuditUtils.add(
+        context,
+        ProtocolAuditEvent.onVersion(
+            ProtocolAuditActions.PACKAGE_VERSION_YANK,
+            nameVersionPair.getFirst(),
+            nameVersionPair.getSecond()));
   }
 
   @Override
@@ -238,6 +248,13 @@ public abstract class AbstractCargoProtocolFacade<R, P> implements CargoProtocol
 
     this.cargoCrateService.unyank(
         repoInfo, nameVersionPair.getFirst(), nameVersionPair.getSecond());
+
+    ProtocolAuditUtils.add(
+        context,
+        ProtocolAuditEvent.onVersion(
+            ProtocolAuditActions.PACKAGE_VERSION_UNYANK,
+            nameVersionPair.getFirst(),
+            nameVersionPair.getSecond()));
   }
 
   @Override

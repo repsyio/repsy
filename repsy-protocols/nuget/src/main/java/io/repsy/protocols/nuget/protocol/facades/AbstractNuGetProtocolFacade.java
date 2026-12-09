@@ -41,8 +41,11 @@ import io.repsy.protocols.nuget.shared.mappers.NuGetResponseMapper;
 import io.repsy.protocols.nuget.shared.packages.services.NuGetPackageService;
 import io.repsy.protocols.nuget.shared.storage.services.NuGetStorageService;
 import io.repsy.protocols.nuget.shared.utils.NuGetUrlBuilder;
+import io.repsy.protocols.shared.constants.ProtocolAuditActions;
+import io.repsy.protocols.shared.dtos.ProtocolAuditEvent;
 import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.storage.RepoRef;
+import io.repsy.protocols.shared.utils.ProtocolAuditUtils;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import io.repsy.protocols.shared.utils.StoredUpload;
 import io.repsy.protocols.shared.utils.VersionPolicyUtils;
@@ -205,6 +208,13 @@ public abstract class AbstractNuGetProtocolFacade<I> implements NuGetProtocolFac
     final var packageIdVersion = extractPackageIdAndVersion(context);
 
     this.packageService.unlistVersion(repoInfo, packageIdVersion.id(), packageIdVersion.version());
+
+    ProtocolAuditUtils.add(
+        context,
+        ProtocolAuditEvent.onVersion(
+            ProtocolAuditActions.PACKAGE_VERSION_UNLIST,
+            packageIdVersion.id(),
+            packageIdVersion.version()));
   }
 
   @Override
@@ -214,6 +224,13 @@ public abstract class AbstractNuGetProtocolFacade<I> implements NuGetProtocolFac
     final var packageIdVersion = extractPackageIdAndVersion(context);
 
     this.packageService.relistVersion(repoInfo, packageIdVersion.id(), packageIdVersion.version());
+
+    ProtocolAuditUtils.add(
+        context,
+        ProtocolAuditEvent.onVersion(
+            ProtocolAuditActions.PACKAGE_VERSION_RELIST,
+            packageIdVersion.id(),
+            packageIdVersion.version()));
   }
 
   @Override

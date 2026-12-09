@@ -27,6 +27,7 @@ import io.repsy.os.server.protocols.shared.retention.services.RetentionPolicySer
 import io.repsy.os.server.protocols.shared.retention.services.RetentionRunTxService;
 import io.repsy.os.server.protocols.shared.retention.sources.RetentionVersionSource;
 import io.repsy.os.server.protocols.shared.retention.utils.RetentionRuleUtils;
+import io.repsy.os.shared.audit.constants.AuditActions;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.repo.mappers.RepoMapper;
 import io.repsy.os.shared.repo.services.RepoTxService;
@@ -158,11 +159,13 @@ public class RetentionPolicyFacade {
     final UUID repoId = policy.getId();
     final var runId = this.runTxService.startRun(repoId, manual);
     String error = null;
+    var repoName = repoId.toString();
 
     try {
       final var repoInfo =
           Objects.requireNonNull(
               this.repoMapper.toRepoInfo(this.repoTxService.requireRepo(repoId)));
+      repoName = repoInfo.getName();
       final var source = this.requireSource(repoInfo.getType());
       final var selected =
           this.select(source, repoInfo, RetentionPolicyService.criteriaOf(policy), Instant.now());
@@ -175,7 +178,8 @@ public class RetentionPolicyFacade {
       error = Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName());
     }
 
-    final var status = this.runTxService.finishRun(runId, error);
+    final var status =
+        this.runTxService.finishRun(runId, error, AuditActions.RETENTION_RUN_FINISH, repoName);
     log.info("Retention run {} of repository {} finished: {}", runId, repoId, status);
   }
 

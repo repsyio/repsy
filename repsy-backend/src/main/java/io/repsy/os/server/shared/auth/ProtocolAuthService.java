@@ -543,6 +543,9 @@ public class ProtocolAuthService {
     }
 
     this.touchPersonalAccessToken(token);
+
+    AuditCallerUtils.remember(
+        AuditActor.accessToken(token.id(), token.username(), token.name(), false));
   }
 
   /**
@@ -650,6 +653,8 @@ public class ProtocolAuthService {
     }
 
     this.deployTokenService.updateLastUsedTime(deployToken.getId());
+
+    AuditCallerUtils.remember(AuditActor.deployToken(deployToken.getId(), deployToken.getName()));
   }
 
   /** Whether the {@code tf} claim of a deploy-token JWT is the fingerprint of the stored hash. */
@@ -676,6 +681,9 @@ public class ProtocolAuthService {
 
     this.authorizeDeployToken(deployTokenInfo, permission);
     this.deployTokenService.updateLastUsedTime(deployTokenInfo.getId());
+
+    AuditCallerUtils.remember(
+        AuditActor.deployToken(deployTokenInfo.getId(), deployTokenInfo.getName()));
   }
 
   /**
@@ -734,7 +742,11 @@ public class ProtocolAuthService {
   protected void handleUsernamePasswordAuthentication(
       final Credentials credentials, final Permission permission) {
 
-    this.authorizeUser(this.authenticateWithPassword(credentials), permission);
+    final var userInfo = this.authenticateWithPassword(credentials);
+
+    this.authorizeUser(userInfo, permission);
+
+    AuditCallerUtils.remember(AuditActor.user(userInfo.getId(), userInfo.getUsername()));
   }
 
   /**
