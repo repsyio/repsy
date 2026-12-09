@@ -160,6 +160,28 @@ internals of the parent module.
 - **Authentication.** The panel uses a JWT access token (`Authorization: Bearer`, from `login` and
   `refreshToken`). Protocol clients authenticate with account credentials or deploy tokens.
 
+### Audit log
+
+- **Every new mutation path records an audit event** (RPS-2845, RPS-2846). A change made through
+  the panel (users, tokens, repos and their settings, key stores, policies, scans) calls
+  `AuditEventService.record` in the service method that makes the change, inside its transaction,
+  so a rolled back change leaves no event. A refused attempt (a failed sign-in) uses
+  `recordFailure`, which writes in its own transaction, never throws and is capped per source
+  address and minute (`repsy.audit.max-failures-per-minute`).
+- The actor is the caller the request authenticated as: `PanelAuthHelper` and
+  `ProtocolAuthService` remember it (`AuditCallerUtils.remember`). Outside a request it is
+  `system`. The source address is `getRemoteAddr` (behind a proxy, `forward-headers-strategy:
+  native`).
+- Details go through the allow-list `AuditDetailKeys` and never hold a secret (a password, a
+  token, a hash, a key). Action codes are in `AuditActions` and are a contract of the audit API:
+  never rename one.
+- `AuditCoverageTest` fails a POST, PUT, PATCH or DELETE handler that is in neither its `AUDITED`
+  nor its `NOT_AUDITED` list; `NOT_AUDITED` gives the reason and may only shrink. Package
+  deletes and the protocol events (publish, delete, refused protocol sign-ins) come with RPS-2847.
+- Events are kept `repsy.audit.retention` (env `AUDIT_RETENTION`, default `P365D`; `0` keeps them
+  forever) and deleted hourly by `AuditPurgeTask` in `FOR UPDATE SKIP LOCKED` batches. The
+  `audit_event` table is left out of `CommittedRowsGuard`; `AuditEventIT` deletes its own rows.
+
 ### Vulnerability scanning
 
 Optional and off by default (`SECURITY_SCANNER=disabled`). `server/security/` defines

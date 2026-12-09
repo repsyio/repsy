@@ -18,6 +18,8 @@ package io.repsy.os.shared.auth;
 import io.repsy.core.error_handling.exceptions.AccessNotAllowedException;
 import io.repsy.core.error_handling.exceptions.BadRequestException;
 import io.repsy.core.error_handling.exceptions.UnAuthorizedException;
+import io.repsy.os.shared.audit.dtos.AuditActor;
+import io.repsy.os.shared.audit.utils.AuditCallerUtils;
 import io.repsy.os.shared.auth.dtos.PanelSession;
 import io.repsy.os.shared.auth.dtos.TokenManagerSession;
 import io.repsy.os.shared.auth.utils.AuthUtils;
@@ -80,6 +82,8 @@ public final class PanelAuthHelper implements AdminAuthenticator {
     if (!claims.issuedTo(user)) {
       throw new UnAuthorizedException(ErrorConstants.SESSION_EXPIRED);
     }
+
+    AuditCallerUtils.remember(AuditActor.user(user.getId(), user.getUsername()));
 
     return new PanelSession(user, claims.sessionStart());
   }
@@ -237,6 +241,9 @@ public final class PanelAuthHelper implements AdminAuthenticator {
     if (found == null || found.isExpired()) {
       throw new UnAuthorizedException(ProtocolErrorCodes.UN_AUTHORIZED);
     }
+
+    AuditCallerUtils.remember(
+        AuditActor.accessToken(found.id(), found.username(), found.name(), found.isConnector()));
 
     return found;
   }

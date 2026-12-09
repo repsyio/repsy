@@ -23,6 +23,10 @@ import io.repsy.core.web_error.ConstraintViolations;
 import io.repsy.os.generated.model.RepoListInfo;
 import io.repsy.os.generated.model.RepoSettingsForm;
 import io.repsy.os.generated.model.RepoSettingsInfo;
+import io.repsy.os.shared.audit.constants.AuditActions;
+import io.repsy.os.shared.audit.constants.AuditDetailKeys;
+import io.repsy.os.shared.audit.dtos.AuditTarget;
+import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.constants.ErrorConstants;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.repo.entities.Repo;
@@ -39,6 +43,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -105,6 +110,7 @@ public class RepoTxService {
   private final RepoMapper repoConverter;
   private final RepoRepository repoRepository;
   private final ApplicationEventPublisher eventPublisher;
+  private final AuditEventService auditEventService;
 
   @Transactional
   public RepoInfo createRepo(
@@ -128,6 +134,13 @@ public class RepoTxService {
     repo.setType(repoType);
 
     this.saveOrThrowIfNameTaken(repo);
+
+    this.auditEventService.record(
+        AuditActions.REPO_CREATE,
+        AuditTarget.repo(repo.getId(), name),
+        Map.of(
+            AuditDetailKeys.REPO_TYPE, repoType.name(), AuditDetailKeys.PRIVATE_REPO, privateRepo));
+
     return this.mapToRepoInfo(repo);
   }
 
@@ -223,6 +236,7 @@ public class RepoTxService {
     this.rejectPgpSettingsForUnsupportedType(repo, settings);
     this.rejectDigestOnlyPullForUnsupportedType(repo, settings);
 
+    final var before = settingsOf(repo);
     final var verifyAllBefore = repo.isPgpVerifyAllSignaturesEnabled();
     final var keyServerLookupBefore = repo.isPgpKeyServerLookupEnabled();
 
@@ -241,6 +255,15 @@ public class RepoTxService {
     applyVersionPolicy(repo, settings);
 
     this.repoRepository.save(repo);
+
+    final var changes = changesBetween(before, settingsOf(repo));
+
+    if (!changes.isEmpty()) {
+      this.auditEventService.record(
+          AuditActions.REPO_SETTINGS_UPDATE,
+          AuditTarget.repo(repo.getId(), repo.getName()),
+          Map.of(AuditDetailKeys.CHANGES, changes));
+    }
 
     // Handled once this transaction has committed: the versions of the repo are recomputed by the
     // new setting in the background, and a rolled back change starts nothing (RPS-1316).
@@ -263,9 +286,60 @@ public class RepoTxService {
     }
   }
 
+  /**
+   * The settings of a repo the audit log compares before and after an update (RPS-2846), by the
+   * names the settings form gives them. None of them is a secret.
+   */
+  private static Map<String, @Nullable Object> settingsOf(final Repo repo) {
+
+    final var settings = new LinkedHashMap<String, @Nullable Object>();
+    settings.put("privateRepo", repo.isPrivateRepo());
+    settings.put("allowOverride", repo.isAllowOverride());
+    settings.put("releases", repo.getReleases());
+    settings.put("snapshots", repo.getSnapshots());
+    settings.put("securityScanEnabled", repo.isSecurityScanEnabled());
+    settings.put("sbomEnabled", repo.isSbomEnabled());
+    settings.put("pgpVerifyAllSignaturesEnabled", repo.isPgpVerifyAllSignaturesEnabled());
+    settings.put("pgpKeyServerLookupEnabled", repo.isPgpKeyServerLookupEnabled());
+    settings.put("digestOnlyPull", repo.isDigestOnlyPull());
+    settings.put("versionPolicy", repo.getVersionPolicy().name());
+    settings.put("versionPattern", repo.getVersionPattern());
+    settings.put("versionPolicyExemptTags", repo.getVersionPolicyExemptTags());
+    return settings;
+  }
+
+  /** The settings that differ, each as {@code {from, to}}. */
+  private static Map<String, Map<String, @Nullable Object>> changesBetween(
+      final Map<String, @Nullable Object> before, final Map<String, @Nullable Object> after) {
+
+    final var changes = new LinkedHashMap<String, Map<String, @Nullable Object>>();
+
+    after.forEach(
+        (name, value) -> {
+          final var previous = before.get(name);
+
+          if (!Objects.equals(previous, value)) {
+            final var change = new LinkedHashMap<String, @Nullable Object>();
+            change.put(AuditDetailKeys.FROM, previous);
+            change.put(AuditDetailKeys.TO, value);
+            changes.put(name, change);
+          }
+        });
+
+    return changes;
+  }
+
   @Transactional
   public void deleteRepo(final UUID repoId) {
-    this.repoRepository.delete(this.findRepoById(repoId));
+
+    final var repo = this.findRepoById(repoId);
+
+    this.repoRepository.delete(repo);
+
+    this.auditEventService.record(
+        AuditActions.REPO_DELETE,
+        AuditTarget.repo(repo.getId(), repo.getName()),
+        Map.of(AuditDetailKeys.REPO_TYPE, String.valueOf(repo.getType())));
   }
 
   @Transactional
@@ -300,10 +374,26 @@ public class RepoTxService {
 
     if (newName != null && !newName.equals(repoInfo.getName())) {
       this.rename(repoInfo.getName(), newName, repoInfo.getType());
+
+      this.auditEventService.record(
+          AuditActions.REPO_RENAME,
+          AuditTarget.repo(repoInfo.getId(), newName),
+          Map.of(AuditDetailKeys.FROM, repoInfo.getName(), AuditDetailKeys.TO, newName));
     }
 
     if (newDescription != null) {
       this.changeDescription(repoInfo.getId(), newDescription);
+
+      if (!newDescription.equals(repoInfo.getDescription())) {
+        final var change = new LinkedHashMap<String, @Nullable Object>();
+        change.put(AuditDetailKeys.FROM, repoInfo.getDescription());
+        change.put(AuditDetailKeys.TO, newDescription);
+
+        this.auditEventService.record(
+            AuditActions.REPO_UPDATE,
+            AuditTarget.repo(repoInfo.getId(), newName == null ? repoInfo.getName() : newName),
+            Map.of(AuditDetailKeys.CHANGES, Map.of("description", change)));
+      }
     }
 
     return this.getRepoListInfo(repoInfo.getId());

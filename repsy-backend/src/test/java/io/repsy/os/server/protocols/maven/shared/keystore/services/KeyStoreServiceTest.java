@@ -34,6 +34,7 @@ import io.repsy.os.server.protocols.maven.shared.keystore.mappers.KeyStoreMapper
 import io.repsy.os.server.protocols.maven.shared.keystore.repositories.AllowedKeyserverRepository;
 import io.repsy.os.server.protocols.maven.shared.keystore.repositories.KeyStoreRepository;
 import io.repsy.os.server.protocols.maven.shared.keystore.repositories.PgpPublicKeyRepository;
+import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.os.shared.repo.events.PgpKeySourcesChangedEvent;
@@ -89,7 +90,8 @@ class KeyStoreServiceTest {
             this.keyStoreMapper,
             this.eventPublisher,
             this.verifier,
-            this.caps);
+            this.caps,
+            mock(AuditEventService.class));
   }
 
   private PgpPublicKeyForm keyForm() {
@@ -127,6 +129,8 @@ class KeyStoreServiceTest {
     final var id = UUID.randomUUID();
     final var stored = new PgpPublicKey();
     stored.setArmoredKey(KEYS.armoredPublicKey());
+    stored.setKeyId("0123456789ABCDEF");
+    stored.setFingerprint("FINGERPRINT");
     when(this.pgpPublicKeyRepository.findByIdAndRepoId(id, this.repoId))
         .thenReturn(Optional.of(stored));
 
@@ -150,6 +154,8 @@ class KeyStoreServiceTest {
     final var id = UUID.randomUUID();
     final var stored = new PgpPublicKey();
     stored.setArmoredKey(armored);
+    stored.setKeyId("0123456789ABCDEF");
+    stored.setFingerprint("FINGERPRINT");
     when(this.pgpPublicKeyRepository.findByIdAndRepoId(id, this.repoId))
         .thenReturn(Optional.of(stored));
 
@@ -181,8 +187,12 @@ class KeyStoreServiceTest {
   @DisplayName("removing a key-server host publishes the event for its repo")
   void removingAHostPublishes() {
     final var id = UUID.randomUUID();
+    final var allowed = new AllowedKeyserver();
+    allowed.setHost("keys.example.org");
+    final var keyStore = new KeyStore();
+    keyStore.setAllowedKeyserver(allowed);
     when(this.keyStoreRepository.findByIdAndRepoId(id, this.repoId))
-        .thenReturn(Optional.of(new KeyStore()));
+        .thenReturn(Optional.of(keyStore));
 
     this.service.delete(this.repoInfo, id);
 

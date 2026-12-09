@@ -17,6 +17,7 @@ package io.repsy.os;
 
 import io.repsy.libs.testsupport.AbstractCommittedRowsGuard;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
+import java.util.Set;
 
 /**
  * The OS side of {@link AbstractCommittedRowsGuard}: the startup seeding creates one default repo
@@ -27,5 +28,14 @@ public final class CommittedRowsGuard extends AbstractCommittedRowsGuard {
   @Override
   protected int defaultRepoCount() {
     return RepoType.values().length;
+  }
+
+  /**
+   * The audit log is append-only, and a refused sign-in is recorded in a transaction of its own
+   * that a test's rollback does not undo (RPS-2846). {@code AuditEventIT} deletes its own rows.
+   */
+  @Override
+  protected Set<String> ignoredTables() {
+    return Set.of("audit_event");
   }
 }

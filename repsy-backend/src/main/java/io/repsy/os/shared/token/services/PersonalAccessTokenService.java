@@ -23,6 +23,12 @@ import io.repsy.core.error_handling.exceptions.UnAuthorizedException;
 import io.repsy.os.generated.model.AccessTokenCreated;
 import io.repsy.os.generated.model.AccessTokenForm;
 import io.repsy.os.generated.model.AccessTokenInfo;
+import io.repsy.os.shared.audit.constants.AuditActions;
+import io.repsy.os.shared.audit.constants.AuditDetailKeys;
+import io.repsy.os.shared.audit.constants.AuditTargetTypes;
+import io.repsy.os.shared.audit.dtos.AuditActor;
+import io.repsy.os.shared.audit.dtos.AuditTarget;
+import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.constants.ErrorConstants;
 import io.repsy.os.shared.token.dtos.PersonalAccessTokenInfo;
 import io.repsy.os.shared.token.dtos.PersonalAccessTokenKind;
@@ -33,6 +39,7 @@ import io.repsy.os.shared.token.mappers.PersonalAccessTokenMapper;
 import io.repsy.os.shared.token.repositories.PersonalAccessTokenRepository;
 import io.repsy.os.shared.token.utils.TokenFactory;
 import io.repsy.os.shared.token.utils.TokenHash;
+import io.repsy.os.shared.user.entities.User;
 import io.repsy.os.shared.user.repositories.UserRepository;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import java.time.Clock;
@@ -41,6 +48,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -112,6 +120,8 @@ public class PersonalAccessTokenService {
   private final PersonalAccessTokenMapper converter;
   private final Clock clock;
 
+  private @Nullable AuditEventService auditEventService;
+
   @Autowired
   public PersonalAccessTokenService(
       final PersonalAccessTokenRepository tokenRepository,
@@ -133,6 +143,60 @@ public class PersonalAccessTokenService {
     this.userRepository = userRepository;
     this.converter = converter;
     this.clock = clock;
+  }
+
+  /**
+   * Setter-injected, so that the tests that build this service by hand need no audit log
+   * (RPS-2846). Without it nothing is recorded.
+   */
+  @Autowired(required = false)
+  public void setAuditEventService(final @Nullable AuditEventService auditEventService) {
+    this.auditEventService = auditEventService;
+  }
+
+  private void audit(final String action, final String tokenName, final Map<String, ?> details) {
+
+    final var audit = this.auditEventService;
+
+    if (audit != null) {
+      audit.record(action, AuditTarget.of(AuditTargetTypes.ACCESS_TOKEN, tokenName), details);
+    }
+  }
+
+  /**
+   * Records as {@code userId} itself: the connector token is created by the token exchange, which
+   * the user's AI client calls without a session (RPS-2846), so there is no current actor.
+   */
+  private void auditAsUser(
+      final UUID userId,
+      final String action,
+      final String tokenName,
+      final Map<String, ?> details) {
+
+    final var audit = this.auditEventService;
+
+    if (audit != null) {
+      final var username =
+          this.userRepository.findById(userId).map(User::getUsername).orElse(userId.toString());
+
+      audit.recordAs(
+          AuditActor.user(userId, username),
+          action,
+          AuditTarget.of(AuditTargetTypes.ACCESS_TOKEN, tokenName),
+          details);
+    }
+  }
+
+  private static Map<String, Object> created(
+      final PersonalAccessTokenKind kind, final Set<TokenScope> scopes, final Instant expiresAt) {
+
+    return Map.of(
+        AuditDetailKeys.TOKEN_KIND,
+        kind.name(),
+        AuditDetailKeys.SCOPES,
+        scopes.stream().map(TokenScope::getValue).sorted().toList(),
+        AuditDetailKeys.EXPIRES_AT,
+        expiresAt.toString());
   }
 
   public Page<PersonalAccessTokenListItem> getTokens(final UUID userId, final Pageable pageable) {
@@ -240,13 +304,21 @@ public class PersonalAccessTokenService {
     this.requireRoom(userId, now);
     this.requireFreeName(userId, form.getName(), now);
 
-    return this.insert(
-        userId,
-        PersonalAccessTokenKind.PERSONAL,
-        TokenFactory.personalAccessToken(),
+    final var created =
+        this.insert(
+            userId,
+            PersonalAccessTokenKind.PERSONAL,
+            TokenFactory.personalAccessToken(),
+            form.getName(),
+            scopes,
+            expirationDate);
+
+    this.audit(
+        AuditActions.ACCESS_TOKEN_CREATE,
         form.getName(),
-        scopes,
-        expirationDate);
+        created(PersonalAccessTokenKind.PERSONAL, scopes, expirationDate));
+
+    return created;
   }
 
   /**
@@ -288,6 +360,11 @@ public class PersonalAccessTokenService {
       this.tokenRepository.findById(created.getId()).ifPresent(token -> token.setHighImpact(true));
     }
 
+    this.audit(
+        AuditActions.ACCESS_TOKEN_CREATE,
+        TEMPORARY_TOKEN_NAME,
+        created(PersonalAccessTokenKind.TEMPORARY, scopes, now.plus(TEMPORARY_TOKEN_LIFETIME)));
+
     return created;
   }
 
@@ -308,6 +385,15 @@ public class PersonalAccessTokenService {
 
     this.tokenRepository.deleteByUserIdAndKindCreatedBefore(
         userId, PersonalAccessTokenKind.TEMPORARY, current.getCreatedAt());
+
+    this.audit(
+        AuditActions.ACCESS_TOKEN_REVOKE,
+        TEMPORARY_TOKEN_NAME,
+        Map.of(
+            AuditDetailKeys.TOKEN_KIND,
+            PersonalAccessTokenKind.TEMPORARY.name(),
+            AuditDetailKeys.REASON,
+            "previousCliLogins"));
   }
 
   /**
@@ -338,13 +424,23 @@ public class PersonalAccessTokenService {
       throw new BadRequestException(ErrorConstants.CONNECTOR_TOKEN_LIMIT_REACHED);
     }
 
-    return this.insert(
+    final var created =
+        this.insert(
+            userId,
+            PersonalAccessTokenKind.CONNECTOR,
+            TokenFactory.connectorToken(),
+            name,
+            scopes,
+            now.plus(CONNECTOR_TOKEN_IDLE_LIFETIME));
+
+    this.auditAsUser(
         userId,
-        PersonalAccessTokenKind.CONNECTOR,
-        TokenFactory.connectorToken(),
+        AuditActions.CONNECTOR_AUTHORIZE,
         name,
-        scopes,
-        now.plus(CONNECTOR_TOKEN_IDLE_LIFETIME));
+        created(
+            PersonalAccessTokenKind.CONNECTOR, scopes, now.plus(CONNECTOR_TOKEN_IDLE_LIFETIME)));
+
+    return created;
   }
 
   /**
@@ -362,6 +458,8 @@ public class PersonalAccessTokenService {
             .orElseThrow(() -> new ItemNotFoundException(ErrorConstants.ACCESS_TOKEN_NOT_FOUND));
 
     this.tokenRepository.delete(token);
+
+    this.audit(AuditActions.CONNECTOR_REVOKE, token.getName(), Map.of());
   }
 
   /**
@@ -376,6 +474,8 @@ public class PersonalAccessTokenService {
     }
 
     this.tokenRepository.deleteById(token.id());
+
+    this.audit(AuditActions.CONNECTOR_REVOKE, token.name(), Map.of());
   }
 
   private AccessTokenCreated insert(
@@ -427,6 +527,11 @@ public class PersonalAccessTokenService {
     }
 
     this.tokenRepository.delete(token);
+
+    this.audit(
+        AuditActions.ACCESS_TOKEN_REVOKE,
+        token.getName(),
+        Map.of(AuditDetailKeys.TOKEN_KIND, PersonalAccessTokenKind.PERSONAL.name()));
   }
 
   /**
@@ -483,13 +588,21 @@ public class PersonalAccessTokenService {
 
     this.tokenRepository.delete(token);
 
-    return this.insert(
-        userId,
-        PersonalAccessTokenKind.PERSONAL,
-        TokenFactory.personalAccessToken(),
+    final var rotated =
+        this.insert(
+            userId,
+            PersonalAccessTokenKind.PERSONAL,
+            TokenFactory.personalAccessToken(),
+            token.getName(),
+            token.getScopes(),
+            expirationDate);
+
+    this.audit(
+        AuditActions.ACCESS_TOKEN_ROTATE,
         token.getName(),
-        token.getScopes(),
-        expirationDate);
+        Map.of(AuditDetailKeys.EXPIRES_AT, expirationDate.toString()));
+
+    return rotated;
   }
 
   /**

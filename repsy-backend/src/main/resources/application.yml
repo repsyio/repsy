@@ -362,6 +362,18 @@ repsy:
     max-deletions-per-run: ${RETENTION_MAX_DELETIONS_PER_RUN:500}
     history-retention: ${RETENTION_HISTORY_RETENTION:P90D}
 
+  # The audit log (RPS-2846): who changed what, from where. An event is kept `retention` (ISO-8601,
+  # `P0D` keeps every event) and deleted by an hourly purge in batches. One source IP adds at most
+  # `max-failures-per-minute` failed or refused attempts a minute; the rest are only logged.
+  audit:
+    retention: ${AUDIT_RETENTION:P365D}
+    max-failures-per-minute: ${AUDIT_MAX_FAILURES_PER_MINUTE:30}
+    purge:
+      initial-delay: ${AUDIT_PURGE_INITIAL_DELAY:PT5M}
+      interval: ${AUDIT_PURGE_INTERVAL:PT1H}
+      batch-size: ${AUDIT_PURGE_BATCH_SIZE:1000}
+      max-batches-per-run: ${AUDIT_PURGE_MAX_BATCHES_PER_RUN:50}
+
 logging:
   level:
     root: WARN

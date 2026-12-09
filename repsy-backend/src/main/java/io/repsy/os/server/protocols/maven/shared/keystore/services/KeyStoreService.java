@@ -29,6 +29,11 @@ import io.repsy.os.server.protocols.maven.shared.keystore.mappers.KeyStoreMapper
 import io.repsy.os.server.protocols.maven.shared.keystore.repositories.AllowedKeyserverRepository;
 import io.repsy.os.server.protocols.maven.shared.keystore.repositories.KeyStoreRepository;
 import io.repsy.os.server.protocols.maven.shared.keystore.repositories.PgpPublicKeyRepository;
+import io.repsy.os.shared.audit.constants.AuditActions;
+import io.repsy.os.shared.audit.constants.AuditDetailKeys;
+import io.repsy.os.shared.audit.constants.AuditTargetTypes;
+import io.repsy.os.shared.audit.dtos.AuditTarget;
+import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.repo.events.PgpKeySourcesChangedEvent;
 import io.repsy.os.shared.repo.services.RepoTxService;
@@ -37,6 +42,7 @@ import io.repsy.protocols.maven.shared.keystore.services.PgpVerifierService;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -66,6 +72,7 @@ public class KeyStoreService {
   private final ApplicationEventPublisher eventPublisher;
   private final PgpVerifierService pgpVerifierService;
   private final MavenPgpCaps caps;
+  private final AuditEventService auditEventService;
 
   @Transactional
   public io.repsy.os.generated.model.KeyStoreItem create(
@@ -94,6 +101,12 @@ public class KeyStoreService {
 
     final var saved = this.keyStoreRepository.save(keyStore);
     this.publishKeySourcesChanged(repoInfo);
+    this.audit(
+        AuditActions.KEY_STORE_CREATE,
+        AuditTargetTypes.KEY_STORE,
+        repoInfo,
+        allowedKeyserver.getHost(),
+        Map.of());
 
     return io.repsy.os.generated.model.KeyStoreItem.builder()
         .id(saved.getId())
@@ -129,6 +142,25 @@ public class KeyStoreService {
 
     this.keyStoreRepository.delete(keyStore);
     this.publishKeySourcesChanged(repoInfo);
+    this.audit(
+        AuditActions.KEY_STORE_DELETE,
+        AuditTargetTypes.KEY_STORE,
+        repoInfo,
+        keyStore.getAllowedKeyserver().getHost(),
+        Map.of());
+  }
+
+  private void audit(
+      final String action,
+      final String targetType,
+      final RepoInfo repoInfo,
+      final String targetName,
+      final Map<String, ?> details) {
+
+    this.auditEventService.record(
+        action,
+        AuditTarget.inRepo(targetType, targetName, repoInfo.getId(), repoInfo.getName()),
+        details);
   }
 
   public Page<io.repsy.os.generated.model.KeyStoreItem> findAll(
@@ -194,6 +226,12 @@ public class KeyStoreService {
 
     final var saved = this.pgpPublicKeyRepository.saveAndFlush(pgpPublicKey);
     this.publishKeySourcesChanged(repoInfo);
+    this.audit(
+        AuditActions.KEY_STORE_PUBLIC_KEY_ADD,
+        AuditTargetTypes.PUBLIC_KEY,
+        repoInfo,
+        parsed.keyIdHex(),
+        Map.of(AuditDetailKeys.FINGERPRINT, parsed.fingerprintHex()));
 
     return this.keyStoreMapper.toPgpPublicKeyItemDto(saved);
   }
@@ -218,6 +256,12 @@ public class KeyStoreService {
     this.pgpPublicKeyRepository.delete(pgpPublicKey);
     this.pgpVerifierService.evictRegisteredKey(pgpPublicKey.getArmoredKey());
     this.publishKeySourcesChanged(repoInfo);
+    this.audit(
+        AuditActions.KEY_STORE_PUBLIC_KEY_DELETE,
+        AuditTargetTypes.PUBLIC_KEY,
+        repoInfo,
+        pgpPublicKey.getKeyId(),
+        Map.of(AuditDetailKeys.FINGERPRINT, pgpPublicKey.getFingerprint()));
   }
 
   public Page<PgpPublicKeyItem> findAllPublicKeys(
