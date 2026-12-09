@@ -44,6 +44,7 @@ public class RepoUtils {
           "repositories",
           "users",
           "security",
+          "audit-log",
           "not-found",
           "api",
           "assets",

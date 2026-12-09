@@ -65,7 +65,8 @@ class RepoUtilsTest {
           "api",
           "assets",
           "counts",
-          "security-summary"
+          "security-summary",
+          "audit-log"
         })
     @DisplayName("rejects every reserved name that is also a legal character set (RPS-1158)")
     void rejectsReservedNames(final String name) {

@@ -1,0 +1,31 @@
+<section data-testid="settings-audit-log" id="audit-log" class="scroll-mt-[100px]">
+  <button
+    type="button"
+    data-testid="settings-audit-log-toggle"
+    [attr.aria-expanded]="isOpen"
+    aria-controls="settings-audit-log-body"
+    [class.rounded-b-[12px]]="!isOpen"
+    class="flex w-full items-center justify-between rounded-t-[12px] border border-[#404141] bg-[#101112] p-[24px] text-left"
+    (click)="onToggle()"
+  >
+    <span>
+      <span class="block font-medium text-[#FDFDFD]">Audit log</span>
+      <span class="mt-1 block text-[14px] text-[#9FA0A0]"
+        >Every change to this repository, under any of its names.</span
+      >
+    </span>
+    <i
+      [class]="isOpen ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'"
+      class="text-[20px] text-[#9FA0A0]"
+      aria-hidden="true"
+    ></i>
+  </button>
+  @if (isOpen) {
+    <div
+      id="settings-audit-log-body"
+      class="rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-[24px]"
+    >
+      <app-audit-log [repoName]="repoName" />
+    </div>
+  }
+</section>

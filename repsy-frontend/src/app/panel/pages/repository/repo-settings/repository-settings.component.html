@@ -93,6 +93,9 @@
       @if (repoType !== 'docker' && activeRepository) {
         <div><app-retention-policy [activeRepository]="activeRepository" [repoType]="repoType" /></div>
       }
+      @if (activeRepository?.canManage) {
+        <div><app-repo-audit-log [repoName]="activeRepository.repoName" /></div>
+      }
       <div><app-delete-repo [repoType]="repoType" [activeRepository]="activeRepository" /></div>
     </div>
   } @else {

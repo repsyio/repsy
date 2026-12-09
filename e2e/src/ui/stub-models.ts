@@ -26,6 +26,7 @@ export {
   RepoType,
   ScanStatus,
   Severity,
+  type PagedModelAuditEventItem,
   type ProblemDetail,
   type PagedModelVulnerabilityFindingInfo,
   type PagedModelVulnerabilityScanInfo,

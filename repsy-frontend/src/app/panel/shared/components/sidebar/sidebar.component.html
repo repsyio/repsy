@@ -103,6 +103,18 @@
           <span class="text-[14px] font-medium text-[#FDFDFD]">Security</span>
         </a>
       }
+      <!-- Audit log Link (Admin Only, RPS-2849) -->
+      @if (isAdmin()) {
+        <a
+          data-testid="sidebar-link-audit-log"
+          routerLink="/audit-log"
+          class="flex h-[44px] items-center gap-2 rounded-lg px-4 hover:bg-[#404141]"
+          routerLinkActive="bg-[#333333]"
+        >
+          <i class="ri-file-list-3-line text-[20px] leading-none" aria-hidden="true"></i>
+          <span class="text-[14px] font-medium text-[#FDFDFD]">Audit log</span>
+        </a>
+      }
     </nav>
   </div>
 
@@ -277,6 +289,20 @@
               />
             </svg>
             <span class="text-[14px] font-medium text-[#FDFDFD]">Security</span>
+          </a>
+        }
+
+        <!-- Audit log Link (Admin Only, RPS-2849) -->
+        @if (isAdmin()) {
+          <a
+            data-testid="mobile-sidebar-link-audit-log"
+            (click)="closeMobileMenu()"
+            routerLink="/audit-log"
+            class="flex h-[44px] items-center gap-2 rounded-lg px-4 hover:bg-[#404141]"
+            routerLinkActive="bg-[#333333]"
+          >
+            <i class="ri-file-list-3-line text-[20px] leading-none" aria-hidden="true"></i>
+            <span class="text-[14px] font-medium text-[#FDFDFD]">Audit log</span>
           </a>
         }
       </nav>

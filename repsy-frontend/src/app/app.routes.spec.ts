@@ -22,6 +22,7 @@ import { adminGuard } from './auth/guards/admin.guard';
 import { AuthGuard } from './auth/guards/auth.guard';
 import { AuthRedirectGuard } from './auth/guards/auth-redirect.guard';
 import { LoginComponent } from './auth/pages/login/login.component';
+import { AuditLogPageComponent } from './panel/pages/audit-log/audit-log-page.component';
 import { CliAuthComponent } from './panel/pages/cli-auth/cli-auth.component';
 import { ConnectorAuthComponent } from './panel/pages/connector-auth/connector-auth.component';
 import { NotFoundComponent } from './panel/pages/not-found/not-found.component';
@@ -72,6 +73,7 @@ describe('app routes', () => {
         'users',
         'security',
         'security/components',
+        'audit-log',
         'cli/auth',
         'connector/auth',
         'not-found',
@@ -86,6 +88,7 @@ describe('app routes', () => {
         ['users', UserManagementComponent, 'repsy | User Management'],
         ['security', SecurityComponent, 'repsy | Security'],
         ['security/components', SecurityComponentsComponent, 'repsy | Components'],
+        ['audit-log', AuditLogPageComponent, 'repsy | Audit Log'],
         ['cli/auth', CliAuthComponent, 'repsy | CLI Sign In'],
         ['connector/auth', ConnectorAuthComponent, 'repsy | Connect an Application'],
         ['not-found', NotFoundComponent, 'repsy | Not Found'],
@@ -103,6 +106,7 @@ describe('app routes', () => {
       expect(child('users').canActivate).toEqual([AuthGuard, adminGuard]);
       expect(child('security').canActivate).toEqual([AuthGuard, adminGuard]);
       expect(child('security/components').canActivate).toEqual([AuthGuard, adminGuard]);
+      expect(child('audit-log').canActivate).toEqual([AuthGuard, adminGuard]);
       expect(child('cli/auth').canActivate).toEqual([AuthGuard]);
       expect(child('connector/auth').canActivate).toEqual([AuthGuard]);
       expect(child('not-found').canActivate).toBeUndefined();
