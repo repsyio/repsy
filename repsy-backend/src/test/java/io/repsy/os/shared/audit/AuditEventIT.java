@@ -87,6 +87,10 @@ class AuditEventIT extends AbstractIT {
   }
 
   private List<Map<String, Object>> eventsOf(final String targetName) {
+    if (this.entityManager.isJoinedToTransaction()) {
+      // The events are JPA entities; push them to the database before reading it with JDBC.
+      this.entityManager.flush();
+    }
     return this.jdbcTemplate.queryForList(SELECT_BY_TARGET, targetName);
   }
 
@@ -174,7 +178,8 @@ class AuditEventIT extends AbstractIT {
             event -> {
               assertThat(event)
                   .containsEntry("action", "repo.create")
-                  .containsEntry("actor_name", SEEDED_ADMIN_USERNAME)
+                  .containsEntry("actor_type", "USER")
+                  .containsEntry("channel", "PANEL")
                   .containsEntry("target_type", "repo")
                   .containsEntry("repo_id", repoId)
                   .containsEntry("repo_name", name);
