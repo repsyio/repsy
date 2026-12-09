@@ -59,7 +59,7 @@ class AuditEventIT extends AbstractIT {
   private static final String SELECT_BY_TARGET =
       """
       select "actor_type", "actor_id", "actor_name", "channel", "source_ip", "user_agent", "action",
-             "target_type", "target_name", "repo_id", "repo_name", "outcome", "details"
+        "target_type", "target_name", "repo_id", "repo_name", "outcome", "details"
       from "audit_event" where "target_name" = ? order by "created_at"
       """;
 
