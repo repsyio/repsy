@@ -83,6 +83,7 @@
   },
   "cloud": {
     "account-controller": "oauth-accounts",
+    "audit-event-controller": "audit-events",
     "auth-controller": "auth",
     "billing-controller": "billing",
     "cargo-crate-controller": "cargo-crates",
