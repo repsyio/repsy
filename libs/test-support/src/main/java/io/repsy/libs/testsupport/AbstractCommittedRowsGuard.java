@@ -121,6 +121,16 @@ public abstract class AbstractCommittedRowsGuard implements BeforeAllCallback, A
    */
   protected abstract int defaultRepoCount();
 
+  /**
+   * Tables whose committed rows are not a leak and are left out of every snapshot. The default is
+   * none. An append-only log that the application writes in its own transaction on purpose, such as
+   * a failed sign-in in the audit log (RPS-2846), goes here; the tests of that log clean up their
+   * own rows.
+   */
+  protected Set<String> ignoredTables() {
+    return Set.of();
+  }
+
   @Override
   public void beforeAll(final ExtensionContext context) throws InterruptedException {
     if (isNested(context)) {
@@ -130,7 +140,7 @@ public abstract class AbstractCommittedRowsGuard implements BeforeAllCallback, A
     final var jdbc = jdbcTemplate(context);
 
     this.awaitDefaultRepos(jdbc);
-    context.getStore(NAMESPACE).put(BASELINE_KEY, snapshot(jdbc));
+    context.getStore(NAMESPACE).put(BASELINE_KEY, this.snapshot(jdbc));
   }
 
   @Override
@@ -146,7 +156,7 @@ public abstract class AbstractCommittedRowsGuard implements BeforeAllCallback, A
     }
 
     final var jdbc = jdbcTemplate(context);
-    final var current = awaitSettled(jdbc, baseline);
+    final var current = this.awaitSettled(jdbc, baseline);
     final var leaked = changes(baseline.rowCounts(), current.rowCounts());
 
     if (leaked.isEmpty()) {
@@ -155,7 +165,7 @@ public abstract class AbstractCommittedRowsGuard implements BeforeAllCallback, A
 
     removeAddedRows(jdbc, baseline, current);
 
-    final var remaining = changes(baseline.rowCounts(), snapshot(jdbc).rowCounts());
+    final var remaining = changes(baseline.rowCounts(), this.snapshot(jdbc).rowCounts());
 
     throw new AssertionFailedError(
         message(context.getRequiredTestClass().getName(), leaked, remaining));
@@ -187,15 +197,15 @@ public abstract class AbstractCommittedRowsGuard implements BeforeAllCallback, A
    * that ends while an {@code @Async} task is still committing would otherwise be blamed for a row
    * that is about to be removed again; a real leak only costs the wait.
    */
-  private static Snapshot awaitSettled(final JdbcTemplate jdbc, final Snapshot baseline)
+  private Snapshot awaitSettled(final JdbcTemplate jdbc, final Snapshot baseline)
       throws InterruptedException {
     final var deadline = System.nanoTime() + SETTLE_TIMEOUT.toNanos();
-    var current = snapshot(jdbc);
+    var current = this.snapshot(jdbc);
 
     while (!changes(baseline.rowCounts(), current.rowCounts()).isEmpty()
         && System.nanoTime() < deadline) {
       Thread.sleep(POLL_MILLIS);
-      current = snapshot(jdbc);
+      current = this.snapshot(jdbc);
     }
 
     return current;
@@ -215,7 +225,7 @@ public abstract class AbstractCommittedRowsGuard implements BeforeAllCallback, A
     return new JdbcTemplate(dataSource);
   }
 
-  private static Snapshot snapshot(final JdbcTemplate jdbc) {
+  private Snapshot snapshot(final JdbcTemplate jdbc) {
     final Map<String, Long> rowCounts = new LinkedHashMap<>();
 
     jdbc.query(
@@ -223,6 +233,8 @@ public abstract class AbstractCommittedRowsGuard implements BeforeAllCallback, A
         rs -> {
           rowCounts.put(rs.getString("table_name"), rs.getLong("row_count"));
         });
+
+    rowCounts.keySet().removeAll(this.ignoredTables());
 
     return new Snapshot(
         rowCounts,

@@ -20,6 +20,13 @@ import io.repsy.core.error_handling.exceptions.UnAuthorizedException;
 import io.repsy.core.events.UserLoginEvent;
 import io.repsy.os.generated.model.LoginForm;
 import io.repsy.os.generated.model.LoginInfo;
+import io.repsy.os.shared.audit.constants.AuditActions;
+import io.repsy.os.shared.audit.constants.AuditDetailKeys;
+import io.repsy.os.shared.audit.constants.AuditTargetTypes;
+import io.repsy.os.shared.audit.dtos.AuditActor;
+import io.repsy.os.shared.audit.dtos.AuditOutcome;
+import io.repsy.os.shared.audit.dtos.AuditTarget;
+import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.auth.dtos.RefreshTokenClaims;
 import io.repsy.os.shared.auth.services.LoginInfoFactory;
 import io.repsy.os.shared.auth.services.RefreshTokenService;
@@ -31,8 +38,11 @@ import io.repsy.protocols.shared.auth.AuthFailureThrottle;
 import io.repsy.protocols.shared.auth.PasswordHasher;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -50,6 +60,7 @@ public class AuthUserService {
   private final ApplicationEventPublisher eventPublisher;
   private final AuthFailureThrottle authFailureThrottle;
   private final TransactionOperations transactionOperations;
+  private final AuditEventService auditEventService;
 
   // RPS-2176: no transaction around the whole login. The hash upgrade runs in a transaction of its
   // own (REQUIRES_NEW, a protocol facade may call it from a read-only one), which needs a second
@@ -71,11 +82,13 @@ public class AuthUserService {
       // Perform the same hash work for unknown usernames to avoid leaking account existence.
       PasswordHasher.verifyDummy(form.getPassword());
       this.authFailureThrottle.recordFailure();
+      this.recordLoginFailure(null, form.getUsername());
       throw new UnAuthorizedException(ErrorConstants.INVALID_CREDENTIALS);
     }
 
     if (!PasswordHasher.matches(form.getPassword(), user.getHash(), user.getSalt())) {
       this.authFailureThrottle.recordFailure();
+      this.recordLoginFailure(user.getId(), user.getUsername());
       throw new UnAuthorizedException(ErrorConstants.INVALID_CREDENTIALS);
     }
 
@@ -97,8 +110,16 @@ public class AuthUserService {
                 throw new UnAuthorizedException(ErrorConstants.INVALID_CREDENTIALS);
               }
 
-              return this.loginInfoFactory.create(
-                  user, Instant.now().truncatedTo(ChronoUnit.SECONDS));
+              final var loginInfo =
+                  this.loginInfoFactory.create(user, Instant.now().truncatedTo(ChronoUnit.SECONDS));
+
+              this.auditEventService.recordAs(
+                  AuditActor.user(user.getId(), user.getUsername()),
+                  AuditActions.AUTH_LOGIN,
+                  AuditTarget.of(AuditTargetTypes.SESSION, user.getUsername()),
+                  Map.of());
+
+              return loginInfo;
             }));
   }
 
@@ -111,6 +132,41 @@ public class AuthUserService {
   // (RPS-1682).
   @Transactional(noRollbackFor = UnAuthorizedException.class)
   public LoginInfo refreshToken(final RefreshTokenClaims claims) {
+
+    try {
+      return this.refresh(claims);
+    } catch (final UnAuthorizedException e) {
+      // A refused refresh is recorded (RPS-2846): a replayed refresh token revokes its family and
+      // is the sign of a stolen one. An invalid token never gets here (JwtUtils refuses it first).
+      this.auditEventService.recordFailure(
+          this.claimedActor(claims.userId()),
+          AuditActions.AUTH_TOKEN_REFRESH,
+          AuditTarget.of(AuditTargetTypes.SESSION, this.usernameOrId(claims.userId())),
+          AuditOutcome.FAILED,
+          Map.of(AuditDetailKeys.REASON, Objects.requireNonNullElse(e.getMessage(), "")));
+      throw e;
+    }
+  }
+
+  /**
+   * Ends the session of a refresh token: its whole family is revoked (the logout of the panel), and
+   * the logout is recorded in the audit log as the user the token was issued to.
+   */
+  @Transactional
+  public void logout(final RefreshTokenClaims claims) {
+
+    this.refreshTokenService.revoke(claims.familyId());
+
+    final var actor = this.claimedActor(claims.userId());
+
+    this.auditEventService.recordAs(
+        actor,
+        AuditActions.AUTH_LOGOUT,
+        AuditTarget.of(AuditTargetTypes.SESSION, actor.name()),
+        Map.of());
+  }
+
+  private LoginInfo refresh(final RefreshTokenClaims claims) {
 
     this.refreshTokenService.consume(claims);
 
@@ -134,5 +190,27 @@ public class AuthUserService {
     }
 
     return this.loginInfoFactory.create(user, claims.sessionStart(), claims.familyId());
+  }
+
+  private void recordLoginFailure(final @Nullable UUID userId, final String username) {
+
+    this.auditEventService.recordFailure(
+        AuditActor.claimed(userId, username),
+        AuditActions.AUTH_LOGIN,
+        AuditTarget.of(AuditTargetTypes.SESSION, username),
+        AuditOutcome.FAILED,
+        Map.of(AuditDetailKeys.REASON, ErrorConstants.INVALID_CREDENTIALS));
+  }
+
+  private AuditActor claimedActor(final UUID userId) {
+    return AuditActor.claimed(userId, this.usernameOrId(userId));
+  }
+
+  /** The username of {@code userId}, or the id itself for a user that is gone. */
+  private String usernameOrId(final UUID userId) {
+    return this.userTxService
+        .findUserInfoById(userId)
+        .map(UserInfo::getUsername)
+        .orElse(userId.toString());
   }
 }

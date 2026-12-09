@@ -26,15 +26,23 @@ import io.repsy.os.generated.model.RetentionRunVersionItem;
 import io.repsy.os.server.protocols.docker.shared.cleanup.services.CleanupPolicyService;
 import io.repsy.os.server.protocols.shared.aop.config.RepoOperation;
 import io.repsy.os.server.protocols.shared.retention.services.RetentionRunTxService;
+import io.repsy.os.shared.audit.constants.AuditActions;
+import io.repsy.os.shared.audit.constants.AuditDetailKeys;
+import io.repsy.os.shared.audit.constants.AuditTargetTypes;
+import io.repsy.os.shared.audit.dtos.AuditTarget;
+import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.utils.MultiPortNames;
 import io.repsy.protocols.shared.repo.dtos.Permission;
 import io.repsy.protocols.shared.repo.dtos.RepoScope;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -60,11 +68,14 @@ import org.springframework.web.bind.annotation.RestController;
 @SuppressWarnings("java:S6856")
 public class DockerCleanupPolicyController {
 
+  private static final String TARGET_TYPE = AuditTargetTypes.CLEANUP_POLICY;
+
   private static final Set<String> RUN_SORT_PROPERTIES = Set.of("startedAt");
   private static final Set<String> RUN_VERSION_SORT_PROPERTIES = Set.of("deletedAt");
 
   private final CleanupPolicyService policyService;
   private final RetentionRunTxService runTxService;
+  private final AuditEventService auditEventService;
 
   @GetMapping
   @RepoOperation(scope = RepoScope.DOCKER, permission = Permission.MANAGE)
@@ -78,7 +89,20 @@ public class DockerCleanupPolicyController {
   public CleanupPolicyItem update(
       final RepoInfo repoInfo, @Valid @RequestBody final CleanupPolicyForm form) {
 
-    return this.policyService.updatePolicy(repoInfo.getStorageKey(), form);
+    final var item = this.policyService.updatePolicy(repoInfo.getStorageKey(), form);
+
+    final var changes = new LinkedHashMap<String, @Nullable Object>();
+    changes.put("enabled", form.getEnabled());
+    changes.put("cadence", String.valueOf(form.getCadence()));
+    changes.put("keepLastN", form.getKeepLastN());
+    changes.put("keepDays", form.getKeepDays());
+    changes.put("nameRegex", form.getNameRegex());
+    changes.put("nameRegexKeep", form.getNameRegexKeep());
+
+    this.audit(
+        repoInfo, AuditActions.CLEANUP_POLICY_UPDATE, Map.of(AuditDetailKeys.CHANGES, changes));
+
+    return item;
   }
 
   @PatchMapping("/status")
@@ -86,8 +110,15 @@ public class DockerCleanupPolicyController {
   public CleanupPolicyItem patchStatus(
       final RepoInfo repoInfo, @Valid @RequestBody final CleanupPolicyStatusForm form) {
 
-    return this.policyService.enableOrDisablePolicy(
-        repoInfo.getStorageKey(), Boolean.TRUE.equals(form.getEnabled()));
+    final var enabled = Boolean.TRUE.equals(form.getEnabled());
+    final var item = this.policyService.enableOrDisablePolicy(repoInfo.getStorageKey(), enabled);
+
+    this.audit(
+        repoInfo,
+        enabled ? AuditActions.CLEANUP_POLICY_ENABLE : AuditActions.CLEANUP_POLICY_DISABLE,
+        Map.of());
+
+    return item;
   }
 
   @PostMapping("/actions/run")
@@ -95,6 +126,7 @@ public class DockerCleanupPolicyController {
   public ResponseEntity<Void> run(final RepoInfo repoInfo) {
 
     this.policyService.requestRun(repoInfo.getStorageKey());
+    this.audit(repoInfo, AuditActions.CLEANUP_POLICY_RUN, Map.of());
 
     return ResponseEntities.accepted(
         URI.create("/api/repos/" + repoInfo.getName() + "/docker/cleanup-policy"));
@@ -124,5 +156,17 @@ public class DockerCleanupPolicyController {
 
     return new PagedModel<>(
         this.runTxService.findRunVersions(repoInfo.getStorageKey(), runId, pageable));
+  }
+
+  /**
+   * Records a change of the policy (RPS-2846). The controller records it after the policy service
+   * committed, in a transaction of its own: the policy services know the repo by id only.
+   */
+  private void audit(final RepoInfo repoInfo, final String action, final Map<String, ?> details) {
+
+    this.auditEventService.record(
+        action,
+        AuditTarget.inRepo(TARGET_TYPE, repoInfo.getName(), repoInfo.getId(), repoInfo.getName()),
+        details);
   }
 }

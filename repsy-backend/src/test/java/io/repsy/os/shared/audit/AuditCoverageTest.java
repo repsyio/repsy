@@ -1,0 +1,217 @@
+/*
+ * Copyright 2026 the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.repsy.os.shared.audit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.repsy.os.shared.audit.constants.AuditDetailKeys;
+import java.lang.reflect.Method;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.util.ClassUtils;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Every panel route that changes something records an audit event (RPS-2846). A handler mapped to
+ * POST, PUT, PATCH or DELETE is either in {@link #AUDITED}, with the action it records, or in
+ * {@link #NOT_AUDITED}, with the reason it does not. A new handler fails this test until it is put
+ * in one of them; a stale entry fails it too, so both lists stay true. {@link #NOT_AUDITED} may
+ * only shrink.
+ */
+@DisplayName("Audit log coverage")
+class AuditCoverageTest {
+
+  private static final String PACKAGE_DELETES =
+      "RPS-2847: package and tag deletes are recorded with the protocol events";
+
+  private static final Map<String, String> AUDITED =
+      Map.ofEntries(
+          Map.entry("AuthController#login", "auth.login"),
+          Map.entry("AuthController#refreshToken", "auth.token-refresh (refused only)"),
+          Map.entry("AuthController#logout", "auth.logout"),
+          Map.entry("ProfileController#updateUsername", "user.username-change"),
+          Map.entry("ProfileController#updatePassword", "user.password-change"),
+          Map.entry("ProfileController#deleteProfile", "user.delete"),
+          Map.entry("CliTokenController#create", "access-token.create"),
+          Map.entry("CliTokenController#revokePrevious", "access-token.revoke"),
+          Map.entry("PersonalAccessTokenController#create", "access-token.create"),
+          Map.entry("PersonalAccessTokenController#revoke", "access-token.revoke"),
+          Map.entry("PersonalAccessTokenController#rotate", "access-token.rotate"),
+          Map.entry("ConnectorTokenExchangeController#exchange", "connector.authorize"),
+          Map.entry("ConnectorTokenController#revokeCurrent", "connector.revoke"),
+          Map.entry("ConnectorTokenController#revoke", "connector.revoke"),
+          Map.entry("UserController#createUser", "user.create"),
+          Map.entry("UserController#updateUser", "user.update"),
+          Map.entry("UserController#deleteUser", "user.delete"),
+          Map.entry("UserController#resetPassword", "user.password-reset"),
+          Map.entry("KeyStoreController#create", "key-store.create"),
+          Map.entry("KeyStoreController#delete", "key-store.delete"),
+          Map.entry("KeyStoreController#createPublicKey", "key-store.public-key-add"),
+          Map.entry("KeyStoreController#deletePublicKey", "key-store.public-key-delete"),
+          Map.entry("RepoCollectionController#create", "repo.create"),
+          Map.entry("ProtocolDeployTokenController#create", "deploy-token.create"),
+          Map.entry("ProtocolDeployTokenController#revokeDeployToken", "deploy-token.revoke"),
+          Map.entry("ProtocolDeployTokenController#rotateDeployToken", "deploy-token.rotate"),
+          Map.entry("ProtocolRepoController#update", "repo.rename, repo.update"),
+          Map.entry("ProtocolRepoController#delete", "repo.delete"),
+          Map.entry("ProtocolRepoController#updateRepoSettings", "repo.settings-update"),
+          Map.entry("RetentionPolicyController#update", "retention-policy.update"),
+          Map.entry("RetentionPolicyController#patchStatus", "retention-policy.enable/disable"),
+          Map.entry("RetentionPolicyController#run", "retention-policy.run"),
+          Map.entry("DockerCleanupPolicyController#update", "cleanup-policy.update"),
+          Map.entry("DockerCleanupPolicyController#patchStatus", "cleanup-policy.enable/disable"),
+          Map.entry("DockerCleanupPolicyController#run", "cleanup-policy.run"),
+          Map.entry("VulnerabilityScanController#triggerScan", "scan.trigger"),
+          Map.entry("VulnerabilityScanController#triggerScopedScan", "scan.trigger"));
+
+  private static final Map<String, String> NOT_AUDITED =
+      Map.ofEntries(
+          Map.entry(
+              "ConnectorAuthorizationController#create",
+              "stores a one-time code that lives 60 seconds; the token it is exchanged for is"
+                  + " recorded as connector.authorize"),
+          Map.entry(
+              "ProtocolRepoController#createDownloadToken",
+              "a short-lived read credential; downloads are not recorded"),
+          Map.entry("RetentionPolicyController#preview", "a read: it changes nothing"),
+          Map.entry("NuGetPackageController#deletePackage", PACKAGE_DELETES),
+          Map.entry("NuGetPackageController#deleteVersion", PACKAGE_DELETES),
+          Map.entry("NpmPackageApiController#delete", PACKAGE_DELETES),
+          Map.entry("NpmPackageApiController#deleteVersion", PACKAGE_DELETES),
+          Map.entry("NpmScopeApiController#deletePackage", PACKAGE_DELETES),
+          Map.entry("NpmScopeApiController#deleteVersion", PACKAGE_DELETES),
+          Map.entry("MavenArtifactController#delete", PACKAGE_DELETES),
+          Map.entry("MavenArtifactController#deleteVersion", PACKAGE_DELETES),
+          Map.entry("MavenArtifactController#deleteGroup", PACKAGE_DELETES),
+          Map.entry("CargoCrateController#delete", PACKAGE_DELETES),
+          Map.entry("CargoCrateController#deleteVersion", PACKAGE_DELETES),
+          Map.entry("GoModuleController#delete", PACKAGE_DELETES),
+          Map.entry("GoModuleController#deleteVersion", PACKAGE_DELETES),
+          Map.entry("PypiPackageController#delete", PACKAGE_DELETES),
+          Map.entry("PypiPackageController#deleteVersion", PACKAGE_DELETES),
+          Map.entry("RubyGemApiController#deleteGem", PACKAGE_DELETES),
+          Map.entry("RubyGemApiController#deleteVersion", PACKAGE_DELETES),
+          Map.entry("HelmChartController#deleteAllHelmChartVersions", PACKAGE_DELETES),
+          Map.entry("HelmChartController#deleteHelmChart", PACKAGE_DELETES),
+          Map.entry("DockerImageController#delete", PACKAGE_DELETES),
+          Map.entry("DockerImageController#deleteTag", PACKAGE_DELETES),
+          Map.entry("DockerRepoCleanupController#deleteOrphanLayers", PACKAGE_DELETES),
+          Map.entry("DockerRepoCleanupController#deleteUntaggedManifests", PACKAGE_DELETES));
+
+  /** A detail key that names a secret: a value under it would put the secret in the log. */
+  private static final Pattern SECRET_LIKE =
+      Pattern.compile(
+          "(?i)password|secret|hash|salt|credential|otp|privatekey|armored|^token$|^key$");
+
+  @Test
+  @DisplayName("every handler that changes something is audited or says why not")
+  void everyMutatingHandlerIsListed() throws ClassNotFoundException {
+
+    final var handlers = mutatingHandlers();
+
+    final var unlisted = new TreeSet<>(handlers);
+    unlisted.removeAll(AUDITED.keySet());
+    unlisted.removeAll(NOT_AUDITED.keySet());
+
+    assertThat(unlisted).as("handlers that are in neither list").isEmpty();
+  }
+
+  @Test
+  @DisplayName("no entry names a handler that does not exist")
+  void noStaleEntries() throws ClassNotFoundException {
+
+    final var handlers = mutatingHandlers();
+
+    final var stale = new TreeSet<String>(AUDITED.keySet());
+    stale.addAll(NOT_AUDITED.keySet());
+    stale.removeAll(handlers);
+
+    assertThat(stale).as("entries without a handler").isEmpty();
+  }
+
+  @Test
+  @DisplayName("a handler is in one list only")
+  void noHandlerInBothLists() {
+
+    final var both = new TreeSet<>(AUDITED.keySet());
+    both.retainAll(NOT_AUDITED.keySet());
+
+    assertThat(both).isEmpty();
+  }
+
+  @Test
+  @DisplayName("no allowed detail key names a secret")
+  void noDetailKeyNamesASecret() {
+
+    final var secretLike =
+        AuditDetailKeys.ALL.stream().filter(key -> SECRET_LIKE.matcher(key).find()).toList();
+
+    assertThat(secretLike).isEmpty();
+  }
+
+  private static Set<String> mutatingHandlers() throws ClassNotFoundException {
+
+    final var scanner = new ClassPathScanningCandidateComponentProvider(false);
+    scanner.addIncludeFilter(new AnnotationTypeFilter(RestController.class));
+
+    final var handlers = new TreeSet<String>();
+
+    for (final var candidate : scanner.findCandidateComponents("io.repsy.os")) {
+
+      final var type =
+          ClassUtils.forName(
+              Objects.requireNonNull(candidate.getBeanClassName()),
+              AuditCoverageTest.class.getClassLoader());
+
+      if (isTestClass(type)) {
+        continue;
+      }
+
+      for (final var method : type.getDeclaredMethods()) {
+        if (isMutating(method)) {
+          handlers.add(type.getSimpleName() + "#" + method.getName());
+        }
+      }
+    }
+
+    return handlers;
+  }
+
+  /** A controller of the tests themselves (a stub that throws), not a route of the product. */
+  private static boolean isTestClass(final Class<?> type) {
+    final var source = type.getProtectionDomain().getCodeSource();
+    return source != null && source.getLocation().getPath().contains("test-classes");
+  }
+
+  private static boolean isMutating(final Method method) {
+    return AnnotatedElementUtils.hasAnnotation(method, PostMapping.class)
+        || AnnotatedElementUtils.hasAnnotation(method, PutMapping.class)
+        || AnnotatedElementUtils.hasAnnotation(method, PatchMapping.class)
+        || AnnotatedElementUtils.hasAnnotation(method, DeleteMapping.class);
+  }
+}

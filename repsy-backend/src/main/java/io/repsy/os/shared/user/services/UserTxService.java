@@ -22,6 +22,11 @@ import io.repsy.core.web.utils.LikePatterns;
 import io.repsy.os.generated.model.UserCreateForm;
 import io.repsy.os.generated.model.UserResponse;
 import io.repsy.os.generated.model.UserUpdateForm;
+import io.repsy.os.shared.audit.constants.AuditActions;
+import io.repsy.os.shared.audit.constants.AuditDetailKeys;
+import io.repsy.os.shared.audit.constants.AuditTargetTypes;
+import io.repsy.os.shared.audit.dtos.AuditTarget;
+import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.constants.ErrorConstants;
 import io.repsy.os.shared.user.dtos.UserInfo;
 import io.repsy.os.shared.user.entities.User;
@@ -32,10 +37,14 @@ import io.repsy.os.shared.user.utils.PasswordGeneratorUtils;
 import io.repsy.protocols.shared.auth.PasswordHasher;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -50,6 +59,26 @@ public class UserTxService {
 
   private final UserRepository userRepository;
   private final UserMapper userConverter;
+
+  private @Nullable AuditEventService auditEventService;
+
+  /**
+   * Setter-injected, so that the many tests that build this service by hand need no audit log
+   * (RPS-2846). Without it nothing is recorded.
+   */
+  @Autowired(required = false)
+  public void setAuditEventService(final @Nullable AuditEventService auditEventService) {
+    this.auditEventService = auditEventService;
+  }
+
+  private void audit(final String action, final String username, final Map<String, ?> details) {
+
+    final var audit = this.auditEventService;
+
+    if (audit != null) {
+      audit.record(action, AuditTarget.of(AuditTargetTypes.USER, username), details);
+    }
+  }
 
   @Transactional
   public UserInfo create(final String username, final UserRole role, final String hash) {
@@ -96,6 +125,10 @@ public class UserTxService {
         .orElseThrow(() -> new UnAuthorizedException(ProtocolErrorCodes.UN_AUTHORIZED));
   }
 
+  public Optional<UserInfo> findUserInfoById(final UUID userId) {
+    return this.userRepository.findById(userId).map(this.userConverter::toUserInfo);
+  }
+
   public Optional<UserInfo> findUserInfoByUsername(final String username) {
     return this.userRepository.findByUsername(username).map(this.userConverter::toUserInfo);
   }
@@ -119,9 +152,15 @@ public class UserTxService {
   @Transactional
   public void updateUsername(final UUID userId, final String newUsername) {
     final var user = this.findUserById(userId);
+    final var previous = user.getUsername();
     user.setUsername(newUsername);
     user.revokeRefreshTokens();
     this.userRepository.save(user);
+
+    this.audit(
+        AuditActions.USER_USERNAME_CHANGE,
+        newUsername,
+        Map.of(AuditDetailKeys.FROM, previous, AuditDetailKeys.TO, newUsername));
   }
 
   @Transactional
@@ -132,6 +171,7 @@ public class UserTxService {
     user.setSalt(null);
     user.revokeRefreshTokens();
     this.userRepository.save(user);
+    this.audit(AuditActions.USER_PASSWORD_CHANGE, user.getUsername(), Map.of());
   }
 
   public Page<UserResponse> getAllUsers(final String search, final Pageable pageable) {
@@ -162,6 +202,12 @@ public class UserTxService {
     // The id is application-generated, so save() defers the INSERT; flush it so the
     // @CreationTimestamp value is populated before the entity is mapped to the response.
     final var savedUser = this.userRepository.saveAndFlush(user);
+
+    this.audit(
+        AuditActions.USER_CREATE,
+        savedUser.getUsername(),
+        Map.of(AuditDetailKeys.ROLE, savedUser.getRole().name()));
+
     return this.userConverter.toUserResponseDto(savedUser);
   }
 
@@ -171,8 +217,17 @@ public class UserTxService {
     final var newRole = UserRole.valueOf(dto.getRole().name());
 
     final var user = this.findUserForRoleChange(userId, newRole);
+    final var changes = new LinkedHashMap<String, Object>();
+
+    if (user.getRole() != newRole) {
+      changes.put(AuditDetailKeys.PREVIOUS_ROLE, user.getRole().name());
+      changes.put(AuditDetailKeys.ROLE, newRole.name());
+    }
 
     if (!user.getUsername().equals(dto.getUsername())) {
+      changes.put(AuditDetailKeys.FROM, user.getUsername());
+      changes.put(AuditDetailKeys.TO, dto.getUsername());
+
       if (this.userRepository.existsByUsername(dto.getUsername())) {
         throw new BadRequestException(ErrorConstants.USERNAME_IN_USE);
       }
@@ -181,6 +236,10 @@ public class UserTxService {
     }
 
     user.setRole(newRole);
+
+    if (!changes.isEmpty()) {
+      this.audit(AuditActions.USER_UPDATE, user.getUsername(), changes);
+    }
 
     return this.userConverter.toUserResponseDto(this.userRepository.save(user));
   }
@@ -195,6 +254,9 @@ public class UserTxService {
     user.revokeRefreshTokens();
 
     this.userRepository.save(user);
+
+    this.audit(AuditActions.USER_PASSWORD_RESET, user.getUsername(), Map.of());
+
     return newPassword;
   }
 
@@ -211,6 +273,11 @@ public class UserTxService {
     }
 
     this.userRepository.delete(user);
+
+    this.audit(
+        AuditActions.USER_DELETE,
+        user.getUsername(),
+        Map.of(AuditDetailKeys.ROLE, user.getRole().name()));
   }
 
   /**

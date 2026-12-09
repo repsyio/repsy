@@ -29,6 +29,7 @@ import io.repsy.core.error_handling.exceptions.BadRequestException;
 import io.repsy.core.error_handling.exceptions.ItemAlreadyExistException;
 import io.repsy.core.error_handling.exceptions.ItemNotFoundException;
 import io.repsy.os.generated.model.RepoSettingsForm;
+import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.os.shared.repo.events.PgpKeySourcesChangedEvent;
@@ -69,12 +70,15 @@ class RepoTxServiceTest {
   @Mock private RepoMapper repoConverter;
   @Mock private RepoRepository repoRepository;
   @Mock private ApplicationEventPublisher eventPublisher;
+  @Mock private AuditEventService auditEventService;
 
   private RepoTxService service;
 
   @BeforeEach
   void setUp() {
-    this.service = new RepoTxService(this.repoConverter, this.repoRepository, this.eventPublisher);
+    this.service =
+        new RepoTxService(
+            this.repoConverter, this.repoRepository, this.eventPublisher, this.auditEventService);
   }
 
   private static DataIntegrityViolationException uniqueViolation(final String constraintName) {

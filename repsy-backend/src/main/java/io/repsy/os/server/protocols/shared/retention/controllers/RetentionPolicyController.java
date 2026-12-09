@@ -28,14 +28,22 @@ import io.repsy.os.server.protocols.shared.aop.config.RepoOperation;
 import io.repsy.os.server.protocols.shared.retention.facades.RetentionPolicyFacade;
 import io.repsy.os.server.protocols.shared.retention.services.RetentionPolicyService;
 import io.repsy.os.server.protocols.shared.retention.services.RetentionRunTxService;
+import io.repsy.os.shared.audit.constants.AuditActions;
+import io.repsy.os.shared.audit.constants.AuditDetailKeys;
+import io.repsy.os.shared.audit.constants.AuditTargetTypes;
+import io.repsy.os.shared.audit.dtos.AuditTarget;
+import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.utils.MultiPortNames;
 import io.repsy.protocols.shared.repo.dtos.Permission;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -61,12 +69,15 @@ import org.springframework.web.bind.annotation.RestController;
 @SuppressWarnings("java:S6856")
 public class RetentionPolicyController {
 
+  private static final String TARGET_TYPE = AuditTargetTypes.RETENTION_POLICY;
+
   private static final Set<String> RUN_SORT_PROPERTIES = Set.of("startedAt");
   private static final Set<String> RUN_VERSION_SORT_PROPERTIES = Set.of("deletedAt");
 
   private final RetentionPolicyService policyService;
   private final RetentionRunTxService runTxService;
   private final RetentionPolicyFacade policyFacade;
+  private final AuditEventService auditEventService;
 
   @GetMapping
   @RepoOperation(permission = Permission.MANAGE)
@@ -84,7 +95,20 @@ public class RetentionPolicyController {
 
     this.policyFacade.checkSupported(repoInfo.getType());
 
-    return this.policyService.updatePolicy(repoInfo.getStorageKey(), form);
+    final var item = this.policyService.updatePolicy(repoInfo.getStorageKey(), form);
+
+    final var changes = new LinkedHashMap<String, @Nullable Object>();
+    changes.put("cadence", String.valueOf(form.getCadence()));
+    changes.put("packageRegex", form.getPackageRegex());
+    changes.put("keepVersionRegex", form.getKeepVersionRegex());
+    changes.put("keepLastN", form.getKeepLastN());
+    changes.put("keepDays", form.getKeepDays());
+    changes.put("prereleaseOnly", form.getPrereleaseOnly());
+
+    this.audit(
+        repoInfo, AuditActions.RETENTION_POLICY_UPDATE, Map.of(AuditDetailKeys.CHANGES, changes));
+
+    return item;
   }
 
   @PatchMapping("/status")
@@ -94,8 +118,15 @@ public class RetentionPolicyController {
 
     this.policyFacade.checkSupported(repoInfo.getType());
 
-    return this.policyService.updateStatus(
-        repoInfo.getStorageKey(), Boolean.TRUE.equals(form.getEnabled()));
+    final var enabled = Boolean.TRUE.equals(form.getEnabled());
+    final var item = this.policyService.updateStatus(repoInfo.getStorageKey(), enabled);
+
+    this.audit(
+        repoInfo,
+        enabled ? AuditActions.RETENTION_POLICY_ENABLE : AuditActions.RETENTION_POLICY_DISABLE,
+        Map.of());
+
+    return item;
   }
 
   @PostMapping("/actions/run")
@@ -104,6 +135,7 @@ public class RetentionPolicyController {
 
     this.policyFacade.checkSupported(repoInfo.getType());
     this.policyService.requestRun(repoInfo.getStorageKey());
+    this.audit(repoInfo, AuditActions.RETENTION_POLICY_RUN, Map.of());
 
     return ResponseEntities.accepted(
         URI.create("/api/repos/" + repoInfo.getName() + "/retention-policy/runs"));
@@ -143,5 +175,17 @@ public class RetentionPolicyController {
 
     return new PagedModel<>(
         this.runTxService.findRunVersions(repoInfo.getStorageKey(), runId, pageable));
+  }
+
+  /**
+   * Records a change of the policy (RPS-2846). The controller records it after the policy service
+   * committed, in a transaction of its own: the policy services know the repo by id only.
+   */
+  private void audit(final RepoInfo repoInfo, final String action, final Map<String, ?> details) {
+
+    this.auditEventService.record(
+        action,
+        AuditTarget.inRepo(TARGET_TYPE, repoInfo.getName(), repoInfo.getId(), repoInfo.getName()),
+        details);
   }
 }

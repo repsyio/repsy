@@ -28,6 +28,8 @@ import io.repsy.core.error_handling.exceptions.UnAuthorizedException;
 import io.repsy.os.generated.model.RepoPermissionInfo;
 import io.repsy.os.server.shared.token.dtos.DeployTokenInfo;
 import io.repsy.os.server.shared.token.services.DeployTokenService;
+import io.repsy.os.shared.audit.dtos.AuditActor;
+import io.repsy.os.shared.audit.utils.AuditCallerUtils;
 import io.repsy.os.shared.auth.dtos.AuthenticationType;
 import io.repsy.os.shared.auth.dtos.PermissionInfo;
 import io.repsy.os.shared.auth.services.RevokedProtocolTokenService;
@@ -407,6 +409,10 @@ public class ProtocolAuthService {
       final String secret, final Permission permission, final boolean scanRead) {
 
     final var token = this.authenticateWithPat(secret);
+
+    AuditCallerUtils.remember(
+        AuditActor.accessToken(token.id(), token.username(), token.name(), token.isConnector()));
+
     final var isAdmin =
         this.userTxService.getAuthenticatedUserById(token.userId()).getRole() == UserRole.ADMIN;
 
@@ -720,6 +726,8 @@ public class ProtocolAuthService {
       throw new UnAuthorizedException(ErrorConstants.SESSION_EXPIRED);
     }
 
+    AuditCallerUtils.remember(AuditActor.user(userInfo.getId(), userInfo.getUsername()));
+
     return userInfo;
   }
 
@@ -854,7 +862,11 @@ public class ProtocolAuthService {
       throw new UnAuthorizedException(ProtocolErrorCodes.UN_AUTHORIZED);
     }
 
-    return this.authenticateWithPassword(credentials);
+    final var userInfo = this.authenticateWithPassword(credentials);
+
+    AuditCallerUtils.remember(AuditActor.user(userInfo.getId(), userInfo.getUsername()));
+
+    return userInfo;
   }
 
   private UserInfo authenticateWithBearer(final String authHeader) {

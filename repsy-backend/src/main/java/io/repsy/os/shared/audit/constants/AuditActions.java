@@ -1,0 +1,70 @@
+/*
+ * Copyright 2026 the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.repsy.os.shared.audit.constants;
+
+/**
+ * The codes of the recorded actions (RPS-2845). A code is a client contract, like an error code:
+ * the panel, {@code rp} and exports read it, so it is never renamed or reused. A new action gets a
+ * new code here and in the {@code AuditEventItem.action} enum of the spec.
+ */
+public final class AuditActions {
+
+  public static final String AUTH_LOGIN = "auth.login";
+  public static final String AUTH_LOGOUT = "auth.logout";
+  public static final String AUTH_TOKEN_REFRESH = "auth.token-refresh";
+
+  public static final String USER_CREATE = "user.create";
+  public static final String USER_UPDATE = "user.update";
+  public static final String USER_DELETE = "user.delete";
+  public static final String USER_PASSWORD_RESET = "user.password-reset";
+  public static final String USER_PASSWORD_CHANGE = "user.password-change";
+  public static final String USER_USERNAME_CHANGE = "user.username-change";
+
+  public static final String ACCESS_TOKEN_CREATE = "access-token.create";
+  public static final String ACCESS_TOKEN_ROTATE = "access-token.rotate";
+  public static final String ACCESS_TOKEN_REVOKE = "access-token.revoke";
+  public static final String CONNECTOR_AUTHORIZE = "connector.authorize";
+  public static final String CONNECTOR_REVOKE = "connector.revoke";
+
+  public static final String DEPLOY_TOKEN_CREATE = "deploy-token.create";
+  public static final String DEPLOY_TOKEN_ROTATE = "deploy-token.rotate";
+  public static final String DEPLOY_TOKEN_REVOKE = "deploy-token.revoke";
+
+  public static final String REPO_CREATE = "repo.create";
+  public static final String REPO_RENAME = "repo.rename";
+  public static final String REPO_UPDATE = "repo.update";
+  public static final String REPO_SETTINGS_UPDATE = "repo.settings-update";
+  public static final String REPO_DELETE = "repo.delete";
+
+  public static final String KEY_STORE_CREATE = "key-store.create";
+  public static final String KEY_STORE_DELETE = "key-store.delete";
+  public static final String KEY_STORE_PUBLIC_KEY_ADD = "key-store.public-key-add";
+  public static final String KEY_STORE_PUBLIC_KEY_DELETE = "key-store.public-key-delete";
+
+  public static final String RETENTION_POLICY_UPDATE = "retention-policy.update";
+  public static final String RETENTION_POLICY_ENABLE = "retention-policy.enable";
+  public static final String RETENTION_POLICY_DISABLE = "retention-policy.disable";
+  public static final String RETENTION_POLICY_RUN = "retention-policy.run";
+
+  public static final String CLEANUP_POLICY_UPDATE = "cleanup-policy.update";
+  public static final String CLEANUP_POLICY_ENABLE = "cleanup-policy.enable";
+  public static final String CLEANUP_POLICY_DISABLE = "cleanup-policy.disable";
+  public static final String CLEANUP_POLICY_RUN = "cleanup-policy.run";
+
+  public static final String SCAN_TRIGGER = "scan.trigger";
+
+  private AuditActions() {}
+}

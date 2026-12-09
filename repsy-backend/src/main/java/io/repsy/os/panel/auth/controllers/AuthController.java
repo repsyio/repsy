@@ -22,7 +22,6 @@ import io.repsy.os.generated.model.LoginForm;
 import io.repsy.os.generated.model.LoginInfo;
 import io.repsy.os.generated.model.RefreshTokenForm;
 import io.repsy.os.panel.auth.services.AuthUserService;
-import io.repsy.os.shared.auth.services.RefreshTokenService;
 import io.repsy.os.shared.auth.utils.JwtUtils;
 import io.repsy.os.shared.utils.MultiPortNames;
 import io.repsy.protocols.shared.auth.PasswordHasher;
@@ -43,7 +42,6 @@ class AuthController {
 
   private final AuthUserService authUserService;
   private final JwtUtils jwtUtils;
-  private final RefreshTokenService refreshTokenService;
 
   @PostMapping("/login")
   public LoginInfo login(
@@ -87,7 +85,7 @@ class AuthController {
 
     final var claims = this.jwtUtils.verifyRefreshToken(form.getRefreshToken());
 
-    this.refreshTokenService.revoke(claims.familyId());
+    this.authUserService.logout(claims);
 
     return ResponseEntities.noContent();
   }

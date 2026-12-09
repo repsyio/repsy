@@ -25,6 +25,11 @@ import io.repsy.os.server.shared.token.entities.RepoDeployToken;
 import io.repsy.os.server.shared.token.mappers.DeployTokenMapper;
 import io.repsy.os.server.shared.token.repositories.RepoDeployTokenRepository;
 import io.repsy.os.server.shared.token.utils.TokenUsernameGenerator;
+import io.repsy.os.shared.audit.constants.AuditActions;
+import io.repsy.os.shared.audit.constants.AuditDetailKeys;
+import io.repsy.os.shared.audit.constants.AuditTargetTypes;
+import io.repsy.os.shared.audit.dtos.AuditTarget;
+import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.repo.services.RepoTxService;
 import io.repsy.os.shared.token.utils.TokenFactory;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
@@ -35,6 +40,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +62,7 @@ public class DeployTokenService {
   private final RepoTxService repoTxService;
   private final RepoDeployTokenRepository deployTokenRepository;
   private final DeployTokenMapper deployTokenConverter;
+  private final AuditEventService auditEventService;
 
   public Page<DeployTokenInfoListItem> getDeployTokensByRepoInfo(
       final UUID repoId, final Pageable pageable) {
@@ -131,6 +138,15 @@ public class DeployTokenService {
 
     this.deployTokenRepository.save(repoDeployToken);
 
+    this.audit(
+        AuditActions.DEPLOY_TOKEN_CREATE,
+        repoDeployToken,
+        Map.of(
+            AuditDetailKeys.PERMISSION,
+            permissionOf(repoDeployToken),
+            AuditDetailKeys.EXPIRES_AT,
+            repoDeployToken.getExpirationDate().toString()));
+
     final var tokenInfo =
         TokenInfo.builder().token(generatedToken).username(repoDeployToken.getUsername()).build();
 
@@ -157,6 +173,8 @@ public class DeployTokenService {
     final var repoDeployToken = this.getRepoDeployTokenByRepoAndTokenId(repoId, tokenId);
 
     this.deployTokenRepository.delete(repoDeployToken);
+
+    this.audit(AuditActions.DEPLOY_TOKEN_REVOKE, repoDeployToken, Map.of());
   }
 
   @Transactional
@@ -175,7 +193,28 @@ public class DeployTokenService {
 
     this.deployTokenRepository.save(repoDeployToken);
 
+    this.audit(AuditActions.DEPLOY_TOKEN_ROTATE, repoDeployToken, Map.of());
+
     return newToken;
+  }
+
+  private static String permissionOf(final RepoDeployToken token) {
+    return token.isReadOnly() ? "read" : "write";
+  }
+
+  private void audit(
+      final String action, final RepoDeployToken token, final Map<String, ?> details) {
+
+    final var repo = token.getRepo();
+    final var name =
+        token.getName() == null || token.getName().isBlank()
+            ? token.getUsername()
+            : token.getName();
+
+    this.auditEventService.record(
+        action,
+        AuditTarget.inRepo(AuditTargetTypes.DEPLOY_TOKEN, name, repo.getId(), repo.getName()),
+        details);
   }
 
   @Transactional

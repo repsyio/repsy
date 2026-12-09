@@ -668,6 +668,11 @@ Deleting `1.0.0+a` when there is no such entry (the usual case) still deletes `1
 | `RETENTION_BATCH_SIZE` | The most retention policies one pass runs | `20` |
 | `RETENTION_MAX_DELETIONS_PER_RUN` | The most versions one run of a policy deletes, the oldest first; the next run goes on | `500` |
 | `RETENTION_HISTORY_RETENTION` | How long the history of the retention runs is kept (ISO-8601 duration) | `P90D` |
+| `AUDIT_RETENTION` | How long an audit log event is kept (ISO-8601 duration); `P0D` keeps every event. An hourly purge deletes the older ones in batches | `P365D` |
+| `AUDIT_MAX_FAILURES_PER_MINUTE` | How many failed or refused attempts (a wrong password, a refused token) one source IP may add to the audit log in a minute; the rest are only logged | `30` |
+| `AUDIT_PURGE_INTERVAL` | Time between two runs of the audit log purge (ISO-8601 duration) | `PT1H` |
+| `AUDIT_PURGE_BATCH_SIZE` | Audit events deleted per transaction by the purge | `1000` |
+| `AUDIT_PURGE_MAX_BATCHES_PER_RUN` | Batches one purge run deletes at most; the rest waits for the next run | `50` |
 | `ABANDONED_UPLOAD_CLEANUP_ENABLED` | Periodically delete Docker and Helm OCI blob uploads that were started and never finished (aborted pushes), and release the disk usage they were charged for | `true` |
 | `ABANDONED_UPLOAD_TTL` | How long an upload can go without receiving data before it counts as abandoned (ISO-8601 duration) | `PT24H` |
 | `ABANDONED_UPLOAD_CLEANUP_INTERVAL` | How often the cleanup runs (ISO-8601 duration) | `PT1H` |
