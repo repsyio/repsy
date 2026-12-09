@@ -1,0 +1,192 @@
+<div class="mb-4 flex flex-col items-start justify-between gap-3 lg:flex-row lg:items-center">
+  <div data-testid="audit-log-range" role="group" aria-label="Date range" class="flex flex-wrap items-center gap-2">
+    @for (preset of rangePresets; track preset) {
+      <button
+        type="button"
+        [attr.data-testid]="'audit-log-range-' + preset.replace(' ', '')"
+        [attr.aria-pressed]="rangePreset === preset"
+        [ngClass]="
+          rangePreset === preset ? 'border-secondary-500 text-secondary-500' : 'border-[#404141] text-[#9C9C9D]'
+        "
+        class="rounded-md border px-3 py-[6px] text-[12px] hover:text-white"
+        (click)="onRangePreset(preset)"
+      >
+        {{ preset }}
+      </button>
+    }
+    @if (rangePreset === customRange) {
+      <label class="flex items-center gap-1 text-[12px] text-[#9C9C9D]">
+        From
+        <input
+          data-testid="audit-log-from"
+          type="datetime-local"
+          [(ngModel)]="customFrom"
+          (change)="onCustomRangeChange()"
+          class="rounded-md border border-[#404141] bg-[#101112] px-2 py-[5px] text-[12px] text-white"
+        />
+      </label>
+      <label class="flex items-center gap-1 text-[12px] text-[#9C9C9D]">
+        To
+        <input
+          data-testid="audit-log-to"
+          type="datetime-local"
+          [(ngModel)]="customTo"
+          (change)="onCustomRangeChange()"
+          class="rounded-md border border-[#404141] bg-[#101112] px-2 py-[5px] text-[12px] text-white"
+        />
+      </label>
+    }
+  </div>
+
+  <div class="flex gap-2">
+    <button
+      type="button"
+      data-testid="audit-log-export-csv"
+      class="repsy-btn-secondary flex items-center gap-1"
+      [disabled]="exporting !== null"
+      (click)="onExport('csv')"
+    >
+      <i class="ri-download-2-line" aria-hidden="true"></i> Export CSV
+    </button>
+    <button
+      type="button"
+      data-testid="audit-log-export-json"
+      class="repsy-btn-secondary flex items-center gap-1"
+      [disabled]="exporting !== null"
+      (click)="onExport('json')"
+    >
+      <i class="ri-download-2-line" aria-hidden="true"></i> Export JSON
+    </button>
+  </div>
+</div>
+
+<div class="mb-5 flex w-full flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+  <app-selector
+    data-testid="audit-log-action-filter"
+    [selectedOption]="actionOption"
+    [options]="actionOptions"
+    (choose)="onActionChange($event)"
+    class="w-full sm:w-auto"
+  />
+  <app-selector
+    data-testid="audit-log-outcome-filter"
+    [selectedOption]="outcomeOption"
+    [options]="outcomeOptions"
+    (choose)="onOutcomeChange($event)"
+    class="w-full sm:w-auto"
+  />
+  <app-searchbox
+    data-testid="audit-log-actor"
+    placeholder="actor"
+    ariaLabel="Actor name"
+    [value]="actorName"
+    (filter)="onActorSearch($event)"
+    class="w-full sm:max-w-[160px]"
+  />
+  <app-searchbox
+    data-testid="audit-log-search"
+    placeholder="actor or target"
+    ariaLabel="Search actor or target"
+    [value]="query"
+    (filter)="onQuerySearch($event)"
+    class="w-full sm:max-w-[220px]"
+  />
+</div>
+
+@if (isLoading) {
+  <app-spinner />
+} @else if (hasError) {
+  <div data-testid="audit-log-error" class="rounded-lg bg-[#101112] p-[16px] text-[13px]">
+    <p class="mb-1 text-[#ed7688]">Couldn't load the audit log</p>
+    <p class="mb-3 text-[#9C9C9D]">Try again in a moment.</p>
+    <button type="button" data-testid="audit-log-retry" class="repsy-btn-secondary" (click)="onRetry()">
+      <i class="ri-refresh-line" aria-hidden="true"></i> Retry
+    </button>
+  </div>
+} @else if (events.length === 0) {
+  <div data-testid="audit-log-empty" class="rounded-lg bg-[#101112] p-[16px] text-[13px]">
+    <p class="mb-1 text-white">No events match these filters</p>
+    <p class="text-[#9C9C9D]">Widen the date range or clear a filter.</p>
+  </div>
+} @else {
+  <p data-testid="audit-log-count" class="mb-2 text-[12px] text-[#9C9C9D]">
+    {{ totalElements }} {{ totalElements === 1 ? 'event' : 'events' }}
+  </p>
+  <ul data-testid="audit-log-list" class="flex flex-col gap-1">
+    @for (event of events; track event.id) {
+      <li data-testid="audit-log-row" class="rounded-lg bg-[#101112] text-[13px]">
+        <button
+          type="button"
+          class="grid w-full grid-cols-1 items-center gap-x-3 gap-y-1 rounded-lg p-[12px] text-left hover:bg-[#1D1C1C] md:grid-cols-[130px_170px_minmax(0,1fr)_auto]"
+          [attr.aria-expanded]="isExpanded(event)"
+          (click)="onToggleRow(event)"
+        >
+          <span data-testid="row-time" class="text-[#9C9C9D]">{{ event.createdAt | date: 'MMM d, HH:mm:ss' }}</span>
+          <span data-testid="row-actor" class="flex min-w-0 items-center gap-1 text-white">
+            <i [ngClass]="actorIcon(event)" aria-hidden="true"></i>
+            <span class="truncate">{{ event.actorName }}</span>
+            @if (event.actorType !== 'USER') {
+              <span class="text-[11px] text-[#9C9C9D]">{{ actorTypeLabel(event) }}</span>
+            }
+          </span>
+          <span data-testid="row-action" class="min-w-0 break-all text-white">
+            {{ actionLabel(event) }} <span class="text-[#9C9C9D]">{{ event.targetName }}</span>
+            @if (showsRepoColumn && event.repoName) {
+              <span data-testid="row-repo" class="text-[12px] text-[#9C9C9D]"> &middot; {{ event.repoName }}</span>
+            }
+          </span>
+          <span class="flex items-center gap-3 justify-self-start md:justify-self-end">
+            <span
+              data-testid="row-outcome"
+              [ngClass]="{
+                'bg-[#12301f] text-[#6fdc9b]': event.outcome === 'SUCCESS',
+                'bg-[#3a1717] text-[#f39a9a]': event.outcome === 'DENIED',
+                'bg-[#3a2c10] text-[#f2c26b]': event.outcome === 'FAILED',
+              }"
+              class="rounded-full px-2 py-[1px] text-[11px] font-medium"
+              >{{ outcomeLabel(event) }}</span
+            >
+            <span data-testid="row-ip" class="w-[110px] truncate text-[12px] text-[#9C9C9D]">{{
+              event.sourceIp ?? '-'
+            }}</span>
+          </span>
+        </button>
+        @if (isExpanded(event)) {
+          <dl
+            data-testid="row-details"
+            class="grid grid-cols-[100px_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-[#1D1C1C] px-[12px] py-[10px] font-mono text-[12px] text-[#C9C9CA]"
+          >
+            <dt class="text-[#9C9C9D]">action</dt>
+            <dd class="break-all">{{ event.action }}</dd>
+            @if (hasDetails(event)) {
+              <dt class="text-[#9C9C9D]">details</dt>
+              <dd class="break-all">{{ detailsOf(event) }}</dd>
+            }
+            @if (event.credentialName) {
+              <dt class="text-[#9C9C9D]">credential</dt>
+              <dd class="break-all">{{ event.credentialName }}</dd>
+            }
+            <dt class="text-[#9C9C9D]">channel</dt>
+            <dd>{{ event.channel }}</dd>
+            @if (event.userAgent) {
+              <dt class="text-[#9C9C9D]">user agent</dt>
+              <dd class="break-all">{{ event.userAgent }}</dd>
+            }
+          </dl>
+        }
+      </li>
+    }
+  </ul>
+
+  <div class="mt-3 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+    <app-selector
+      data-testid="audit-log-page-size"
+      [selectedOption]="pageSizeOption"
+      [options]="pageSizeOptions"
+      (choose)="onPageSizeChange($event)"
+    />
+    @if (totalPages > 1) {
+      <app-pagination [pageNum]="pageNum" [totalPages]="totalPages" (pageNumChange)="onPageChange($event)" />
+    }
+  </div>
+}

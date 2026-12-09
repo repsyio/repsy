@@ -18,7 +18,7 @@ import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
 
 /**
  * Repository names that would collide with a fixed top-level route declared ahead of the
- * `:repoName` route in `app.routes.ts` (`login`, `profile`, `repositories`, `users`, `security`,
+ * `:repoName` route in `app.routes.ts` (`login`, `profile`, `repositories`, `users`, `security`, `audit-log`,
  * `not-found`), plus the paths the API port forwards to the SPA before anything more specific can
  * claim them (`api`, `assets`, `favicon.ico`), plus the literal segments the API keeps directly
  * under `/api/repos/` next to its `{repoName}` variable (`counts`, `security-summary`). Compared
@@ -33,6 +33,7 @@ export const RESERVED_REPO_NAMES: ReadonlySet<string> = new Set([
   'repositories',
   'users',
   'security',
+  'audit-log',
   'not-found',
   'api',
   'assets',

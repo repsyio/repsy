@@ -829,6 +829,7 @@ class RepoCollectionControllerIT extends AbstractIT {
           "assets",
           "counts",
           "security-summary",
+          "audit-log",
           "LOGIN",
           "Users",
           "Counts",

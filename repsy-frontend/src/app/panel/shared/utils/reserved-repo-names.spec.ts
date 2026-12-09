@@ -28,6 +28,7 @@ describe('reserved-repo-names', () => {
           'repositories',
           'users',
           'security',
+          'audit-log',
           'not-found',
           'api',
           'assets',

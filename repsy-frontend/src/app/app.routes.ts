@@ -21,6 +21,7 @@ import { adminGuard } from './auth/guards/admin.guard';
 import { AuthGuard } from './auth/guards/auth.guard';
 import { AuthRedirectGuard } from './auth/guards/auth-redirect.guard';
 import { LoginComponent } from './auth/pages/login/login.component';
+import { AuditLogPageComponent } from './panel/pages/audit-log/audit-log-page.component';
 import { CliAuthComponent } from './panel/pages/cli-auth/cli-auth.component';
 import { ConnectorAuthComponent } from './panel/pages/connector-auth/connector-auth.component';
 import { NotFoundComponent } from './panel/pages/not-found/not-found.component';
@@ -37,7 +38,7 @@ import { PanelLayoutComponent } from './panel/shared/layout/panel-layout.compone
 // RPS-1158: the fixed top-level routes below (plus 'api', 'assets' and 'favicon.ico', served by
 // the API port ahead of the SPA, and 'counts' and 'security-summary', the literal segments next to
 // {repoName} under /api/repos/) are reserved and cannot be used as a repository name. Keep
-// panel/shared/util/reserved-repo-names.ts and the backend's
+// panel/shared/utils/reserved-repo-names.ts and the backend's
 // io.repsy.os.shared.repo.utils.RepoUtils.RESERVED_REPO_NAMES in sync with this list.
 export const routes: Routes = [
   {
@@ -99,6 +100,14 @@ export const routes: Routes = [
         canActivate: [AuthGuard, adminGuard],
         title: 'repsy | Components',
         component: SecurityComponentsComponent,
+      },
+      // RPS-2849: the audit log of the instance.
+      {
+        path: 'audit-log',
+        pathMatch: 'full',
+        canActivate: [AuthGuard, adminGuard],
+        title: 'repsy | Audit Log',
+        component: AuditLogPageComponent,
       },
       // RPS-1905: two segments, ahead of ':repoName' (which would otherwise read it as the page `auth`
       // of a repository named `cli`).
