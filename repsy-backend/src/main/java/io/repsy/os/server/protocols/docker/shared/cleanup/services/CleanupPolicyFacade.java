@@ -25,6 +25,7 @@ import io.repsy.os.server.protocols.docker.shared.tag.services.UntaggedManifestC
 import io.repsy.os.server.protocols.shared.retention.dtos.RetentionVersion;
 import io.repsy.os.server.protocols.shared.retention.services.RetentionRunTxService;
 import io.repsy.os.shared.audit.constants.AuditActions;
+import io.repsy.os.shared.audit.utils.AuditCallerUtils;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.usage.dtos.UsageChangedInfo;
 import io.repsy.os.shared.usage.services.UsageUpdateService;
@@ -63,7 +64,7 @@ public class CleanupPolicyFacade {
     log.info("Processing {} due cleanup policies", plans.size());
 
     for (final var plan : plans) {
-      this.run(plan);
+      AuditCallerUtils.runAsSystem(() -> this.run(plan));
     }
   }
 

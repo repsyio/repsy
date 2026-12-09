@@ -32,10 +32,10 @@ import org.springframework.stereotype.Component;
  * and the Docker and Maven protocol deletes. It runs in the delete's own transaction, so a delete
  * that rolls back records nothing.
  *
- * <p>A version deleted outside a request is the work of a retention or cleanup run, which records
- * one event for the whole run ({@code retention-run.finish}, {@code cleanup-run.finish}), so it is
- * not recorded one by one. The protocol deletes that publish no such event (npm unpublish, Helm)
- * leave their event on the request's context instead.
+ * <p>A version a retention or cleanup run deletes ({@link AuditCallerUtils#runAsSystem}) is not
+ * recorded one by one: the run records one event for the whole run ({@code retention-run.finish},
+ * {@code cleanup-run.finish}), so it is not recorded one by one. The protocol deletes that publish
+ * no such event (npm unpublish, Helm) leave their event on the request's context instead.
  */
 @Component
 @RequiredArgsConstructor
@@ -46,7 +46,7 @@ public class AuditArtifactListener {
   @EventListener
   public void onArtifactVersionDeleted(final ArtifactVersionDeletedEvent event) {
 
-    if (!AuditCallerUtils.isInRequest()) {
+    if (AuditCallerUtils.isSystemRun()) {
       return;
     }
 

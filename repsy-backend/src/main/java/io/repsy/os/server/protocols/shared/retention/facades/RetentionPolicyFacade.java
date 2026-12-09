@@ -28,6 +28,7 @@ import io.repsy.os.server.protocols.shared.retention.services.RetentionRunTxServ
 import io.repsy.os.server.protocols.shared.retention.sources.RetentionVersionSource;
 import io.repsy.os.server.protocols.shared.retention.utils.RetentionRuleUtils;
 import io.repsy.os.shared.audit.constants.AuditActions;
+import io.repsy.os.shared.audit.utils.AuditCallerUtils;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.repo.mappers.RepoMapper;
 import io.repsy.os.shared.repo.services.RepoTxService;
@@ -139,7 +140,7 @@ public class RetentionPolicyFacade {
         final var manual = policy.isRunRequested();
 
         if (this.policyService.claim(policy, now)) {
-          this.runPolicy(policy, manual);
+          AuditCallerUtils.runAsSystem(() -> this.runPolicy(policy, manual));
         }
       }
 

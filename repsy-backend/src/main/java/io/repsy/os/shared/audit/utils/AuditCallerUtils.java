@@ -39,6 +39,8 @@ public final class AuditCallerUtils {
   public static final String ACTOR_ATTRIBUTE = AuditCallerUtils.class.getName() + ".actor";
   public static final String CHANNEL_ATTRIBUTE = AuditCallerUtils.class.getName() + ".channel";
 
+  private static final ThreadLocal<Boolean> SYSTEM_RUN = new ThreadLocal<>();
+
   private static final int MAX_SOURCE_IP = 64;
   private static final int MAX_USER_AGENT = 200;
 
@@ -69,9 +71,28 @@ public final class AuditCallerUtils {
     }
   }
 
-  /** Whether the code runs for a request; the instance's own scheduled work runs outside one. */
-  public static boolean isInRequest() {
-    return RequestContextHolder.getRequestAttributes() != null;
+  /**
+   * Runs the instance's own work (a retention or cleanup run, RPS-2847): every event it records is
+   * the system's, even on a thread that serves a request, and {@link #isSystemRun} tells the
+   * listeners that record one event per deleted version to leave them to the run's own event.
+   */
+  public static void runAsSystem(final Runnable work) {
+
+    final var outer = SYSTEM_RUN.get();
+    SYSTEM_RUN.set(Boolean.TRUE);
+
+    try {
+      work.run();
+    } finally {
+      if (outer == null) {
+        SYSTEM_RUN.remove();
+      }
+    }
+  }
+
+  /** Whether the current thread is in {@link #runAsSystem}. */
+  public static boolean isSystemRun() {
+    return Boolean.TRUE.equals(SYSTEM_RUN.get());
   }
 
   /** The actor of the current request, or the system outside one. */
@@ -79,7 +100,7 @@ public final class AuditCallerUtils {
 
     final var attributes = RequestContextHolder.getRequestAttributes();
 
-    if (attributes == null) {
+    if (attributes == null || isSystemRun()) {
       return AuditActor.system();
     }
 

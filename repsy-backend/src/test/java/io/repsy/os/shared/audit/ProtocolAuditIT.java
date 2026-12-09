@@ -31,6 +31,7 @@ import io.repsy.os.server.shared.token.utils.TokenUsernameGenerator;
 import io.repsy.os.shared.audit.services.ProtocolAuthFailureAuditService;
 import io.repsy.os.shared.auth.utils.AuthUtils;
 import io.repsy.os.shared.repo.entities.Repo;
+import io.repsy.os.shared.repo.services.RepoTxService;
 import io.repsy.os.shared.token.utils.TokenFactory;
 import io.repsy.os.shared.usage.services.UsageUpdateService;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
@@ -52,6 +53,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -90,6 +93,7 @@ class ProtocolAuditIT extends AbstractIT {
   @Autowired private RepoDeployTokenRepository deployTokenRepository;
   @Autowired private ProtocolAuthFailureAuditService protocolAuthFailureAuditService;
   @Autowired private PlatformTransactionManager transactionManager;
+  @Autowired private RepoTxService repoTxService;
 
   private final List<UUID> committedRepoIds = new ArrayList<>();
 
@@ -100,12 +104,17 @@ class ProtocolAuditIT extends AbstractIT {
     template.executeWithoutResult(
         _ ->
             this.committedRepoIds.forEach(
-                id -> this.jdbcTemplate.update("delete from audit_event where repo_id = ?", id)));
+                id -> {
+                  this.jdbcTemplate.update("delete from audit_event where repo_id = ?", id);
+                  this.jdbcTemplate.update("delete from repo where id = ?", id);
+                }));
   }
 
   /** The events of the repo, without the {@code repo.create} its seeding recorded. */
   private List<Map<String, Object>> eventsOf(final Repo repo) {
-    this.entityManager.flush();
+    if (this.entityManager.isJoinedToTransaction()) {
+      this.entityManager.flush();
+    }
     return this.jdbcTemplate.queryForList(SELECT_BY_REPO, repo.getId()).stream()
         .filter(event -> !"repo.create".equals(event.get("action")))
         .toList();
@@ -136,7 +145,9 @@ class ProtocolAuditIT extends AbstractIT {
     entity.setExpirationDate(Instant.now().plus(30, ChronoUnit.DAYS));
     entity.setTokenDurationDay(30);
     this.deployTokenRepository.save(entity);
-    this.entityManager.flush();
+    if (this.entityManager.isJoinedToTransaction()) {
+      this.entityManager.flush();
+    }
 
     return secret;
   }
@@ -182,11 +193,28 @@ class ProtocolAuditIT extends AbstractIT {
     assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(200);
   }
 
+  /**
+   * A Maven upload registers its rows in a transaction of its own, so the repo is committed (and
+   * deleted again by {@link #deleteCommittedEvents}).
+   */
+  private Repo committedMavenRepo(final String prefix) {
+    final var name = uniqueRepoName(prefix);
+    final var template = new TransactionTemplate(this.transactionManager);
+    template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    template.executeWithoutResult(
+        _ -> this.repoTxService.createRepo(name, RepoType.MAVEN, false, null));
+
+    final var repo = this.repoRepository.findByName(name).orElseThrow();
+    this.committedRepoIds.add(repo.getId());
+    return repo;
+  }
+
   @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   @DisplayName(
       "a Maven deploy of one version with a deploy token is one publish event, whatever its files")
   void mavenDeployIsOneEvent() throws Exception {
-    final var repo = this.seedRepo(RepoType.MAVEN, uniqueRepoName("audit-mvn"));
+    final var repo = this.committedMavenRepo("audit-mvn");
     final var credential = basicAuth("ci", this.seedDeployToken(repo, "ci-token"));
 
     for (final var file :
@@ -223,13 +251,15 @@ class ProtocolAuditIT extends AbstractIT {
   }
 
   @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   @DisplayName("a refused Maven upload records nothing")
   void refusedUploadRecordsNothing() throws Exception {
-    final var repo = this.seedRepo(RepoType.MAVEN, uniqueRepoName("audit-mvn-bad"));
+    final var repo = this.committedMavenRepo("audit-mvn-bad");
     final var otherGroup = POM.replace("com.example.audit", "org.other");
 
-    final var response =
-        this.putMaven(repo, "lib-1.0.pom", otherGroup, this.adminProtocolBearerToken());
+    final var credential = basicAuth("ci", this.seedDeployToken(repo, "ci-token-bad"));
+
+    final var response = this.putMaven(repo, "lib-1.0.pom", otherGroup, credential);
 
     assertThat(response.getStatus()).isEqualTo(400);
     assertThat(this.eventsOf(repo)).isEmpty();

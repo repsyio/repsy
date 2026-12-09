@@ -903,6 +903,8 @@ public class ProtocolAuthService {
       throw new UnAuthorizedException(ErrorConstants.SESSION_EXPIRED);
     }
 
+    AuditCallerUtils.remember(AuditActor.user(userInfo.getId(), userInfo.getUsername()));
+
     return userInfo;
   }
 

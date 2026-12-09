@@ -186,9 +186,9 @@ internals of the parent module.
   `ProtocolAuditActions`): npm dist-tags, deprecate and unpublish, Cargo yank, NuGet unlist,
   Ruby yank, Helm delete. A new protocol change of an existing artifact adds its event there.
 - **Deletes** are recorded once, by `AuditArtifactListener`, from the `ArtifactVersionDeletedEvent`
-  every panel delete and the Maven and Docker protocol deletes publish; it skips a delete outside
-  a request, because a retention or cleanup run records one `retention-run.finish` or
-  `cleanup-run.finish` event with its counts instead (`RetentionRunTxService.finishRun`).
+  every panel delete and the Maven and Docker protocol deletes publish. A retention or cleanup run
+  runs in `AuditCallerUtils.runAsSystem`, so its deletes are skipped there and the run records one
+  `retention-run.finish` or `cleanup-run.finish` event with its counts (`RetentionRunTxService.finishRun`).
 - **Refused protocol credentials** are counted by `ProtocolAuthFailureAuditService` per client
   address and repo and written as one `auth.protocol-login` event per 10-minute window
   (`details.count`), by `ProtocolAuthFailureFlushTask` and on shutdown. Downloads are not recorded.
