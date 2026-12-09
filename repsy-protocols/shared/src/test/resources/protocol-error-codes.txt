@@ -60,6 +60,7 @@ dockerPlatformTooLong
 dockerPullByTagDisabled
 dockerReferenceInvalid
 errorOccurred
+exportTooLarge
 fileAlreadyExists
 gemDependencyNameTooLong
 gemDependencyRequirementsTooLong
