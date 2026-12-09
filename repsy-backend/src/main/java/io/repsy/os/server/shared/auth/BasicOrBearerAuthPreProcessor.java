@@ -24,6 +24,8 @@ import io.repsy.libs.protocol.router.ProtocolContext;
 import io.repsy.libs.protocol.router.ProtocolProcessor;
 import io.repsy.libs.protocol.router.ProtocolProvider;
 import io.repsy.os.server.shared.utils.UrlPropertiesUtils;
+import io.repsy.os.shared.audit.services.ProtocolAuthFailureAuditService;
+import io.repsy.os.shared.audit.utils.AuditCallerUtils;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.protocols.shared.auth.AuthChallenges;
 import io.repsy.protocols.shared.auth.BasicAuthChallenge;
@@ -36,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -78,9 +81,20 @@ public abstract class BasicOrBearerAuthPreProcessor<A extends ProtocolAuthServic
 
   protected final A authenticator;
 
+  private @Nullable ProtocolAuthFailureAuditService authFailureAudit;
+
   protected BasicOrBearerAuthPreProcessor(final A authenticator, final ProtocolProvider provider) {
     this.authenticator = authenticator;
     provider.registerPreProcessor(this);
+  }
+
+  /**
+   * The audit of refused credentials (RPS-2847). Set by Spring; a format's unit test that builds
+   * the pre-processor by hand goes without it.
+   */
+  @Autowired(required = false)
+  void setAuthFailureAudit(final @Nullable ProtocolAuthFailureAuditService authFailureAudit) {
+    this.authFailureAudit = authFailureAudit;
   }
 
   @Override
@@ -100,6 +114,9 @@ public abstract class BasicOrBearerAuthPreProcessor<A extends ProtocolAuthServic
       final Map<String, Object> properties) {
 
     final var repoInfo = UrlPropertiesUtils.getRepoInfo(context);
+
+    // Every audit event of this request is reported on the protocol channel (RPS-2847).
+    AuditCallerUtils.rememberProtocolRequest();
 
     // RPS-2212: a route with no declared permission is refused, whatever else it says (a skip
     // flag, a public repo); a route that needs none declares Permission.NONE.
@@ -122,12 +139,31 @@ public abstract class BasicOrBearerAuthPreProcessor<A extends ProtocolAuthServic
 
       this.authenticate(this.withScheme(credential), repoInfo.getStorageKey(), permission);
     } catch (final UnAuthorizedException ex) {
+      this.auditRefusedCredential(ex, credential, repoInfo);
       return this.refused(ex, credential, context, request, properties);
     }
 
     this.afterAuthentication(context, request, repoInfo, permission, credential);
 
     return ProcessorResult.next();
+  }
+
+  /**
+   * Counts a credential that was presented and refused as {@code unAuthorized} for the audit log,
+   * which writes it aggregated per client and repo (RPS-2847). A request without a credential is
+   * the challenge every client starts with, and an expired session is a credential Repsy issued, so
+   * neither is counted.
+   */
+  private void auditRefusedCredential(
+      final UnAuthorizedException ex, final @Nullable String credential, final RepoInfo repoInfo) {
+
+    final var audit = this.authFailureAudit;
+
+    if (audit != null
+        && credential != null
+        && ProtocolErrorCodes.UN_AUTHORIZED.equals(ex.getMessage())) {
+      audit.count(repoInfo.getStorageKey(), repoInfo.getName());
+    }
   }
 
   /**

@@ -176,8 +176,22 @@ internals of the parent module.
   token, a hash, a key). Action codes are in `AuditActions` and are a contract of the audit API:
   never rename one.
 - `AuditCoverageTest` fails a POST, PUT, PATCH or DELETE handler that is in neither its `AUDITED`
-  nor its `NOT_AUDITED` list; `NOT_AUDITED` gives the reason and may only shrink. Package
-  deletes and the protocol events (publish, delete, refused protocol sign-ins) come with RPS-2847.
+  nor its `NOT_AUDITED` list; `NOT_AUDITED` gives the reason and may only shrink.
+- **Protocol events** (RPS-2847). `BasicOrBearerAuthPreProcessor` marks every protocol request,
+  so its events are on the `PROTOCOL` channel, and `ProtocolAuthService` remembers the deploy
+  token, access token or user it accepted. `AuditPostProcessor` records, after a handler that
+  succeeded, one `package.version.publish` per version (Maven: the POM only, one per release or
+  SNAPSHOT build; Docker: `docker.tag.push` per tag) and the events a protocol facade or handler
+  left on the context with `ProtocolAuditUtils.add` (repsy-protocols, codes in
+  `ProtocolAuditActions`): npm dist-tags, deprecate and unpublish, Cargo yank, NuGet unlist,
+  Ruby yank, Helm delete. A new protocol change of an existing artifact adds its event there.
+- **Deletes** are recorded once, by `AuditArtifactListener`, from the `ArtifactVersionDeletedEvent`
+  every panel delete and the Maven and Docker protocol deletes publish. A retention or cleanup run
+  runs in `AuditCallerUtils.runAsSystem`, so its deletes are skipped there and the run records one
+  `retention-run.finish` or `cleanup-run.finish` event with its counts (`RetentionRunTxService.finishRun`).
+- **Refused protocol credentials** are counted by `ProtocolAuthFailureAuditService` per client
+  address and repo and written as one `auth.protocol-login` event per 10-minute window
+  (`details.count`), by `ProtocolAuthFailureFlushTask` and on shutdown. Downloads are not recorded.
 - Events are kept `repsy.audit.retention` (env `AUDIT_RETENTION`, default `P365D`; `0` keeps them
   forever) and deleted hourly by `AuditPurgeTask` in `FOR UPDATE SKIP LOCKED` batches. The
   `audit_event` table is left out of `CommittedRowsGuard`; `AuditEventIT` deletes its own rows.

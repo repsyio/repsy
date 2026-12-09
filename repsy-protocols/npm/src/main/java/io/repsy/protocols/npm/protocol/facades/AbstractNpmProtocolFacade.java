@@ -32,9 +32,12 @@ import io.repsy.protocols.npm.shared.utils.NpmPackageUtils;
 import io.repsy.protocols.npm.shared.utils.NpmPayloadUtils;
 import io.repsy.protocols.npm.shared.utils.NpmPublishLimits;
 import io.repsy.protocols.npm.shared.utils.NpmRevPath;
+import io.repsy.protocols.shared.constants.ProtocolAuditActions;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
+import io.repsy.protocols.shared.dtos.ProtocolAuditEvent;
 import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.storage.RepoRef;
+import io.repsy.protocols.shared.utils.ProtocolAuditUtils;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import io.repsy.protocols.shared.utils.StoredUpload;
 import io.repsy.protocols.shared.utils.VersionPolicyUtils;
@@ -108,6 +111,13 @@ public abstract class AbstractNpmProtocolFacade<R, P> implements NpmProtocolFaca
     final var unpublishedVersion = NpmPayloadUtils.findUnpublishedVersion(metadata, payload);
 
     this.deletePackageVersion(context, scopeName, packageName, unpublishedVersion);
+
+    ProtocolAuditUtils.add(
+        context,
+        ProtocolAuditEvent.onVersion(
+            ProtocolAuditActions.PACKAGE_VERSION_DELETE,
+            this.buildArtifactName(scopeName, packageName),
+            unpublishedVersion));
 
     return unpublishedVersion;
   }
@@ -274,6 +284,13 @@ public abstract class AbstractNpmProtocolFacade<R, P> implements NpmProtocolFaca
                     }));
 
     context.addProperty(USAGES, usages);
+    ProtocolAuditUtils.add(
+        context,
+        ProtocolAuditEvent.onVersion(
+            ProtocolAuditActions.NPM_DIST_TAG_ADD,
+            this.buildArtifactName(scopeName, packageName),
+            version,
+            tagName));
   }
 
   @Override
@@ -308,6 +325,12 @@ public abstract class AbstractNpmProtocolFacade<R, P> implements NpmProtocolFaca
                             RepoRef.of(repoInfo), packageBasePath, tagName)));
 
     context.addProperty(USAGES, usages);
+    ProtocolAuditUtils.add(
+        context,
+        ProtocolAuditEvent.onPackageTag(
+            ProtocolAuditActions.NPM_DIST_TAG_REMOVE,
+            this.buildArtifactName(scopeName, packageName),
+            tagName));
   }
 
   /**
@@ -373,6 +396,10 @@ public abstract class AbstractNpmProtocolFacade<R, P> implements NpmProtocolFaca
             () -> this.removePackageFiles(repoInfo, packageBasePath));
 
     context.addProperty(USAGES, deletion.usages());
+    ProtocolAuditUtils.add(
+        context,
+        ProtocolAuditEvent.onPackage(
+            ProtocolAuditActions.PACKAGE_DELETE, this.buildArtifactName(scopeName, packageName)));
   }
 
   private BaseUsages removePackageFiles(
@@ -463,6 +490,16 @@ public abstract class AbstractNpmProtocolFacade<R, P> implements NpmProtocolFaca
                             RepoRef.of(repoInfo), packageBasePath, deprecations)));
 
     context.addProperty(USAGES, usages);
+
+    final var artifactName = this.buildArtifactName(scopeName, packageName);
+    deprecations.forEach(
+        entry ->
+            ProtocolAuditUtils.add(
+                context,
+                ProtocolAuditEvent.onVersion(
+                    ProtocolAuditActions.PACKAGE_VERSION_DEPRECATE,
+                    artifactName,
+                    entry.getFirst())));
   }
 
   public void publish(

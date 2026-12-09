@@ -148,6 +148,29 @@ public class AuditEventService {
     }
   }
 
+  /**
+   * Records a failure that was counted over a window and is written once, after the request that
+   * saw it ended (RPS-2847): the client's address and agent are given, not read from a request.
+   * Best effort, like {@link #recordFailure}, but not capped: the caller already aggregated.
+   */
+  public void recordAggregatedFailure(
+      final AuditActor actor,
+      final String action,
+      final AuditTarget target,
+      final @Nullable String sourceIp,
+      final @Nullable String userAgent,
+      final Map<String, ?> details) {
+
+    try {
+      final var event = this.build(actor, action, target, AuditOutcome.FAILED, details);
+      event.setSourceIp(sourceIp);
+      event.setUserAgent(userAgent);
+      this.auditEventTxService.saveInNewTransaction(event);
+    } catch (final RuntimeException e) {
+      log.warn("Could not store an aggregated audit failure: action={}", action, e);
+    }
+  }
+
   private AuditEvent build(
       final AuditActor actor,
       final String action,

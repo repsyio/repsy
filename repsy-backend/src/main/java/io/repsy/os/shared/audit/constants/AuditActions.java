@@ -15,6 +15,8 @@
  */
 package io.repsy.os.shared.audit.constants;
 
+import io.repsy.protocols.shared.constants.ProtocolAuditActions;
+
 /**
  * The codes of the recorded actions (RPS-2845). A code is a client contract, like an error code:
  * the panel, {@code rp} and exports read it, so it is never renamed or reused. A new action gets a
@@ -65,6 +67,33 @@ public final class AuditActions {
   public static final String CLEANUP_POLICY_RUN = "cleanup-policy.run";
 
   public static final String SCAN_TRIGGER = "scan.trigger";
+
+  /** The refused credentials of one client on one repo's protocol routes, in one window. */
+  public static final String AUTH_PROTOCOL_LOGIN = "auth.protocol-login";
+
+  /** A scheduled retention run ended; the deleted versions are in its run history. */
+  public static final String RETENTION_RUN_FINISH = "retention-run.finish";
+
+  /** A scheduled Docker cleanup run ended; the deleted tags are in its run history. */
+  public static final String CLEANUP_RUN_FINISH = "cleanup-run.finish";
+
+  /** The untagged manifests or orphan layers of a Docker repo were deleted from the panel. */
+  public static final String DOCKER_UNUSED_DELETE = "docker.unused-delete";
+
+  // The protocol modules emit these (see ProtocolAuditActions); named here so the list is whole.
+  public static final String PACKAGE_VERSION_PUBLISH = ProtocolAuditActions.PACKAGE_VERSION_PUBLISH;
+  public static final String PACKAGE_VERSION_DELETE = ProtocolAuditActions.PACKAGE_VERSION_DELETE;
+  public static final String PACKAGE_DELETE = ProtocolAuditActions.PACKAGE_DELETE;
+  public static final String PACKAGE_VERSION_YANK = ProtocolAuditActions.PACKAGE_VERSION_YANK;
+  public static final String PACKAGE_VERSION_UNYANK = ProtocolAuditActions.PACKAGE_VERSION_UNYANK;
+  public static final String PACKAGE_VERSION_UNLIST = ProtocolAuditActions.PACKAGE_VERSION_UNLIST;
+  public static final String PACKAGE_VERSION_RELIST = ProtocolAuditActions.PACKAGE_VERSION_RELIST;
+  public static final String PACKAGE_VERSION_DEPRECATE =
+      ProtocolAuditActions.PACKAGE_VERSION_DEPRECATE;
+  public static final String NPM_DIST_TAG_ADD = ProtocolAuditActions.NPM_DIST_TAG_ADD;
+  public static final String NPM_DIST_TAG_REMOVE = ProtocolAuditActions.NPM_DIST_TAG_REMOVE;
+  public static final String DOCKER_TAG_PUSH = ProtocolAuditActions.DOCKER_TAG_PUSH;
+  public static final String DOCKER_TAG_DELETE = ProtocolAuditActions.DOCKER_TAG_DELETE;
 
   private AuditActions() {}
 }

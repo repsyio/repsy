@@ -19,9 +19,12 @@ import io.repsy.libs.protocol.router.PathParser;
 import io.repsy.libs.protocol.router.ProtocolContext;
 import io.repsy.protocols.helm.protocol.HelmProtocolProvider;
 import io.repsy.protocols.helm.protocol.facades.HelmProtocolFacade;
+import io.repsy.protocols.shared.constants.ProtocolAuditActions;
+import io.repsy.protocols.shared.dtos.ProtocolAuditEvent;
 import io.repsy.protocols.shared.handlers.AbstractFacadeProtocolMethodHandler;
 import io.repsy.protocols.shared.handlers.HandlerRoute;
 import io.repsy.protocols.shared.repo.dtos.Permission;
+import io.repsy.protocols.shared.utils.ProtocolAuditUtils;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -72,6 +75,10 @@ public abstract class AbstractHelmChartDeleteProtocolMethodHandler<I>
     final var version = matcher.group(2);
 
     this.facade.deleteChart(context, name, version);
+
+    ProtocolAuditUtils.add(
+        context,
+        ProtocolAuditEvent.onVersion(ProtocolAuditActions.PACKAGE_VERSION_DELETE, name, version));
 
     return ResponseEntity.ok().build();
   }

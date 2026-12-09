@@ -19,8 +19,11 @@ import io.repsy.libs.protocol.router.PathParser;
 import io.repsy.libs.protocol.router.ProtocolContext;
 import io.repsy.protocols.ruby.protocol.RubyProtocolProvider;
 import io.repsy.protocols.ruby.protocol.facades.contracts.RubyProtocolFacade;
+import io.repsy.protocols.shared.constants.ProtocolAuditActions;
+import io.repsy.protocols.shared.dtos.ProtocolAuditEvent;
 import io.repsy.protocols.shared.handlers.AbstractFacadeProtocolMethodHandler;
 import io.repsy.protocols.shared.handlers.HandlerRoute;
+import io.repsy.protocols.shared.utils.ProtocolAuditUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.jspecify.annotations.Nullable;
@@ -69,6 +72,10 @@ public abstract class AbstractRubyGemYankProtocolMethodHandler
     }
 
     this.facade.yankGem(context, gemName, version, platform);
+
+    ProtocolAuditUtils.add(
+        context,
+        ProtocolAuditEvent.onVersion(ProtocolAuditActions.PACKAGE_VERSION_YANK, gemName, version));
 
     return ResponseEntity.ok()
         .contentType(MediaType.TEXT_PLAIN)
