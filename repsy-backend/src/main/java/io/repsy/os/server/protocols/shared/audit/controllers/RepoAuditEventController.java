@@ -15,13 +15,16 @@
  */
 package io.repsy.os.server.protocols.shared.audit.controllers;
 
+import io.repsy.libs.multiport.annotations.RestApiPort;
 import io.repsy.os.generated.model.AuditAction;
 import io.repsy.os.generated.model.AuditEventItem;
 import io.repsy.os.server.protocols.shared.aop.config.RepoOperation;
+import io.repsy.os.server.protocols.shared.audit.facades.AuditEventFacade;
 import io.repsy.os.shared.audit.dtos.AuditActorType;
 import io.repsy.os.shared.audit.dtos.AuditExportFormat;
 import io.repsy.os.shared.audit.dtos.AuditOutcome;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
+import io.repsy.os.shared.utils.MultiPortNames;
 import io.repsy.protocols.shared.repo.dtos.Permission;
 import java.time.Instant;
 import java.util.List;
@@ -43,6 +46,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
  * The audit log of one repository (RPS-2848), by its id, so the events recorded under an earlier
  * name are included. Needs MANAGE, which only an ADMIN has in Repsy OS.
  */
+@RestApiPort(MultiPortNames.PORT_API)
 @RestController
 @RequestMapping("/api/repos/{repoName}/audit-events")
 @RequiredArgsConstructor
@@ -51,7 +55,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 @SuppressWarnings({"java:S6856", "java:S107"})
 class RepoAuditEventController {
 
-  private final AuditEventResponses responses;
+  private final AuditEventFacade facade;
 
   @GetMapping
   @RepoOperation(permission = Permission.MANAGE)
@@ -69,8 +73,8 @@ class RepoAuditEventController {
       @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC)
           final Pageable pageable) {
 
-    return this.responses.list(
-        AuditEventResponses.filterOf(
+    return this.facade.list(
+        AuditEventFacade.filterOf(
             q, actions, actorName, actorType, outcome, repoInfo.getId(), null, from, to),
         pageable);
   }
@@ -90,8 +94,8 @@ class RepoAuditEventController {
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
           final @Nullable Instant to) {
 
-    return this.responses.export(
-        AuditEventResponses.filterOf(
+    return this.facade.export(
+        AuditEventFacade.filterOf(
             q, actions, actorName, actorType, outcome, repoInfo.getId(), null, from, to),
         format);
   }

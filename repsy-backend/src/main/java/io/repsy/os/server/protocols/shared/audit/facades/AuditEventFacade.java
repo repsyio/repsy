@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.os.server.protocols.shared.audit.controllers;
+package io.repsy.os.server.protocols.shared.audit.facades;
 
 import io.repsy.core.web.paging.SortValidator;
 import io.repsy.os.generated.model.AuditAction;
@@ -44,15 +44,16 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 /** The list and export answers the two audit log controllers share (RPS-2848). */
 @Component
 @RequiredArgsConstructor
-class AuditEventResponses {
+public class AuditEventFacade {
 
-  static final Set<String> SORT_PROPERTIES = Set.of("createdAt", "action", "actorName", "repoName");
+  private static final Set<String> SORT_PROPERTIES =
+      Set.of("createdAt", "action", "actorName", "repoName");
 
   private final AuditEventQueryService queryService;
   private final AuditEventExportService exportService;
   private final AuditEventMapper mapper;
 
-  static AuditEventFilter filterOf(
+  public static AuditEventFilter filterOf(
       final @Nullable String q,
       final @Nullable List<AuditAction> actions,
       final @Nullable String actorName,
@@ -70,14 +71,14 @@ class AuditEventResponses {
         q, codes, actorName, actorType, outcome, repoId, repoName, from, to);
   }
 
-  PagedModel<AuditEventItem> list(final AuditEventFilter filter, final Pageable pageable) {
+  public PagedModel<AuditEventItem> list(final AuditEventFilter filter, final Pageable pageable) {
     SortValidator.requireSortableBy(pageable, SORT_PROPERTIES);
 
     return new PagedModel<>(
         this.queryService.findEvents(filter, pageable).map(this.mapper::toItem));
   }
 
-  ResponseEntity<StreamingResponseBody> export(
+  public ResponseEntity<StreamingResponseBody> export(
       final AuditEventFilter filter, final @Nullable AuditExportFormat format) {
 
     final var chosen = format == null ? AuditExportFormat.CSV : format;

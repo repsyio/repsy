@@ -26,6 +26,7 @@ import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -138,7 +139,8 @@ public class AuditEventExportService {
   }
 
   private List<@Nullable String> csvCells(final AuditEventItem item) {
-    return List.of(
+    // Arrays.asList, not List.of: the optional fields are null.
+    return Arrays.asList(
         Objects.toString(item.getId()),
         Objects.toString(item.getCreatedAt()),
         item.getActorType().name(),

@@ -20,6 +20,7 @@ import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import io.repsy.libs.multiport.annotations.RestApiPort;
 import io.repsy.os.generated.model.AuditAction;
 import io.repsy.os.generated.model.AuditEventItem;
+import io.repsy.os.server.protocols.shared.audit.facades.AuditEventFacade;
 import io.repsy.os.shared.audit.dtos.AuditActorType;
 import io.repsy.os.shared.audit.dtos.AuditExportFormat;
 import io.repsy.os.shared.audit.dtos.AuditOutcome;
@@ -56,7 +57,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 class AuditEventController {
 
   private final PanelAuthHelper panelAuthHelper;
-  private final AuditEventResponses responses;
+  private final AuditEventFacade facade;
 
   @GetMapping
   public PagedModel<AuditEventItem> listAuditEvents(
@@ -76,8 +77,8 @@ class AuditEventController {
 
     this.requireAdmin(authHeader);
 
-    return this.responses.list(
-        AuditEventResponses.filterOf(
+    return this.facade.list(
+        AuditEventFacade.filterOf(
             q, actions, actorName, actorType, outcome, null, repoName, from, to),
         pageable);
   }
@@ -99,8 +100,8 @@ class AuditEventController {
 
     this.requireAdmin(authHeader);
 
-    return this.responses.export(
-        AuditEventResponses.filterOf(
+    return this.facade.export(
+        AuditEventFacade.filterOf(
             q, actions, actorName, actorType, outcome, null, repoName, from, to),
         format);
   }

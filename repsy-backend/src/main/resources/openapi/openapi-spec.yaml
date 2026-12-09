@@ -2650,7 +2650,6 @@ paths:
         - bearerAuth: []
         - personalAccessToken: []
       parameters:
-        - "$ref": "#/components/parameters/AuditQuery"
         - "$ref": "#/components/parameters/AuditActionFilter"
         - "$ref": "#/components/parameters/AuditActorName"
         - "$ref": "#/components/parameters/AuditActorTypeFilter"
@@ -2661,6 +2660,14 @@ paths:
           in: query
           required: false
           description: Only the events of the repository of this name (exact, as it was named then).
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Case-insensitive contains match on the actor name or the target name, with `%`, `_` and
+            `\` taken literally.
           schema:
             type: string
         - "$ref": "#/components/parameters/Page"
@@ -2699,7 +2706,6 @@ paths:
         - personalAccessToken: []
       parameters:
         - "$ref": "#/components/parameters/AuditExportFormat"
-        - "$ref": "#/components/parameters/AuditQuery"
         - "$ref": "#/components/parameters/AuditActionFilter"
         - "$ref": "#/components/parameters/AuditActorName"
         - "$ref": "#/components/parameters/AuditActorTypeFilter"
@@ -2710,6 +2716,14 @@ paths:
           in: query
           required: false
           description: Only the events of the repository of this name (exact, as it was named then).
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Case-insensitive contains match on the actor name or the target name, with `%`, `_` and
+            `\` taken literally.
           schema:
             type: string
       responses:
@@ -3447,13 +3461,20 @@ paths:
         - bearerAuth: []
         - personalAccessToken: []
       parameters:
-        - "$ref": "#/components/parameters/AuditQuery"
         - "$ref": "#/components/parameters/AuditActionFilter"
         - "$ref": "#/components/parameters/AuditActorName"
         - "$ref": "#/components/parameters/AuditActorTypeFilter"
         - "$ref": "#/components/parameters/AuditOutcomeFilter"
         - "$ref": "#/components/parameters/AuditFrom"
         - "$ref": "#/components/parameters/AuditTo"
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Case-insensitive contains match on the actor name or the target name, with `%`, `_` and
+            `\` taken literally.
+          schema:
+            type: string
         - "$ref": "#/components/parameters/Page"
         - "$ref": "#/components/parameters/Size"
         - "$ref": "#/components/parameters/Sort"
@@ -3497,13 +3518,20 @@ paths:
         - personalAccessToken: []
       parameters:
         - "$ref": "#/components/parameters/AuditExportFormat"
-        - "$ref": "#/components/parameters/AuditQuery"
         - "$ref": "#/components/parameters/AuditActionFilter"
         - "$ref": "#/components/parameters/AuditActorName"
         - "$ref": "#/components/parameters/AuditActorTypeFilter"
         - "$ref": "#/components/parameters/AuditOutcomeFilter"
         - "$ref": "#/components/parameters/AuditFrom"
         - "$ref": "#/components/parameters/AuditTo"
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Case-insensitive contains match on the actor name or the target name, with `%`, `_` and
+            `\` taken literally.
+          schema:
+            type: string
       responses:
         '200':
           description: >-
@@ -6920,15 +6948,6 @@ components:
         items:
           type: string
     # region: audit
-    AuditQuery:
-      name: q
-      in: query
-      required: false
-      description: >-
-        Case-insensitive contains match on the actor name or the target name, with `%`, `_` and
-        `\` taken literally.
-      schema:
-        type: string
     AuditActionFilter:
       name: action
       in: query

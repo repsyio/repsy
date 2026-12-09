@@ -151,6 +151,8 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
    *   <li>{@code RepoCollectionController}: {@code createRepository}.
    *   <li>{@code SecurityScanController}: {@code listSecurityScans}, {@code
    *       getSecurityScansSummary}.
+   *   <li>{@code AuditEventController}: {@code listAuditEvents}, {@code exportAuditEvents}
+   *       (RPS-2848).
    * </ul>
    *
    * The e2e role sweep ({@code e2e/tests/api/role-sweep.spec.ts}, {@code e2e/README.md} "USER-role
@@ -168,7 +170,9 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "resetPassword",
           "createRepository",
           "listSecurityScans",
-          "getSecurityScansSummary");
+          "getSecurityScansSummary",
+          "listAuditEvents",
+          "exportAuditEvents");
 
   /** The {@code x-forbidden-by} reason of a 403 that a signed-in USER gets for lacking a role. */
   private static final String ROLE = "role";

@@ -282,7 +282,8 @@ class AuditEventApiIT extends AbstractIT {
                     this.eventIds.getFirst()));
     final var path = "/api/repos/" + repo.getName() + "/audit-events";
 
-    final var response = this.call(get(path).header(AUTHORIZATION, this.adminBearerToken()));
+    final var response =
+        this.call(get(path).header(AUTHORIZATION, this.adminBearerToken()).param("q", this.prefix));
     final var forbidden = this.call(get(path).header(AUTHORIZATION, this.userBearerToken()));
 
     assertThat(this.actorsOf(response)).containsExactly("alice");
