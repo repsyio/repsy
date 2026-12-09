@@ -195,6 +195,14 @@ internals of the parent module.
 - Events are kept `repsy.audit.retention` (env `AUDIT_RETENTION`, default `P365D`; `0` keeps them
   forever) and deleted hourly by `AuditPurgeTask` in `FOR UPDATE SKIP LOCKED` batches. The
   `audit_event` table is left out of `CommittedRowsGuard`; `AuditEventIT` deletes its own rows.
+- The log is read through `GET /api/audit-events` and `GET /api/repos/{repoName}/audit-events`
+  (paged, filters `q`, `action`, `actorName`, `actorType`, `outcome`, `repoName`, `from`, `to`)
+  and their `/export` (`format=csv|json`, streamed, `Cache-Control: no-store`, at most
+  `AuditEventExportService.MAX_EVENTS` (100000) events or 400 `exportTooLarge`), ADMIN only
+  (RPS-2848). There is no route that creates, changes or deletes an event. The spec's
+  `AuditAction` enum lists every code; `AuditActionSpecTest` fails a code of `AuditActions` it
+  lacks, so a new action is added to the spec in the same change. A CSV cell that starts with
+  `=`, `+`, `-`, `@`, a tab or a carriage return is prefixed with `'`.
 
 ### Vulnerability scanning
 

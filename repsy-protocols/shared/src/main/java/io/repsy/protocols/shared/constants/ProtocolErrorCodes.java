@@ -91,6 +91,7 @@ public final class ProtocolErrorCodes {
   public static final String DOCKER_PULL_BY_TAG_DISABLED = "dockerPullByTagDisabled";
   public static final String DOCKER_REFERENCE_INVALID = "dockerReferenceInvalid";
   public static final String ERROR_OCCURRED = "errorOccurred";
+  public static final String EXPORT_TOO_LARGE = "exportTooLarge";
   public static final String FILE_ALREADY_EXISTS = "fileAlreadyExists";
   public static final String GEM_DEPENDENCY_NAME_TOO_LONG = "gemDependencyNameTooLong";
   public static final String GEM_DEPENDENCY_REQUIREMENTS_TOO_LONG =

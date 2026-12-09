@@ -2632,6 +2632,121 @@ paths:
         '403':
           "$ref": "#/components/responses/ForbiddenByTokenScope"
       summary: Search the components of the SBOMs of every repository by name or purl prefix
+  "/api/audit-events":
+    get:
+      tags:
+        - audit-events
+      operationId: listAuditEvents
+      description: >-
+        ADMIN only (RPS-2848): a login of an ADMIN, or a personal access token with `repo:manage`
+        whose owner is an ADMIN; anyone else is answered 403 `accessDenied`.
+
+
+        The recorded actions of every user, token and scheduled task (RPS-2845), newest first.
+        Sortable by `createdAt`, `action`, `actorName` and `repoName` (`property,direction`); the
+        default is `createdAt,desc`. Events are read only: no route creates, changes or deletes one.
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      parameters:
+        - "$ref": "#/components/parameters/AuditActionFilter"
+        - "$ref": "#/components/parameters/AuditActorName"
+        - "$ref": "#/components/parameters/AuditActorTypeFilter"
+        - "$ref": "#/components/parameters/AuditOutcomeFilter"
+        - "$ref": "#/components/parameters/AuditFrom"
+        - "$ref": "#/components/parameters/AuditTo"
+        - name: repoName
+          in: query
+          required: false
+          description: Only the events of the repository of this name (exact, as it was named then).
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Case-insensitive contains match on the actor name or the target name, with `%`, `_` and
+            `\` taken literally.
+          schema:
+            type: string
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/Size"
+        - "$ref": "#/components/parameters/Sort"
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PagedModelAuditEventItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+      summary: List the audit log of the instance
+  "/api/audit-events/export":
+    get:
+      tags:
+        - audit-events
+      operationId: exportAuditEvents
+      description: >-
+        ADMIN only (RPS-2848): a login of an ADMIN, or a personal access token with `repo:manage`
+        whose owner is an ADMIN; anyone else is answered 403 `accessDenied`.
+
+
+        The events the same filters list, newest first, as CSV (RFC 4180, a header row; a cell that
+        starts with `=`, `+`, `-` or `@` is prefixed with `'`) or as a JSON array. More than
+        100000 matching events are refused with 400 `exportTooLarge`: narrow the filters.
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      parameters:
+        - "$ref": "#/components/parameters/AuditExportFormat"
+        - "$ref": "#/components/parameters/AuditActionFilter"
+        - "$ref": "#/components/parameters/AuditActorName"
+        - "$ref": "#/components/parameters/AuditActorTypeFilter"
+        - "$ref": "#/components/parameters/AuditOutcomeFilter"
+        - "$ref": "#/components/parameters/AuditFrom"
+        - "$ref": "#/components/parameters/AuditTo"
+        - name: repoName
+          in: query
+          required: false
+          description: Only the events of the repository of this name (exact, as it was named then).
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Case-insensitive contains match on the actor name or the target name, with `%`, `_` and
+            `\` taken literally.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: >-
+            The matching events, newest first, as an attachment (`Content-Disposition`), with
+            `Cache-Control: no-store`.
+          content:
+            text/csv:
+              schema:
+                type: string
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/AuditEventItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+      summary: Export the audit log of the instance
   "/api/security/scans":
     get:
       tags:
@@ -3326,6 +3441,124 @@ paths:
         '503':
           "$ref": "#/components/responses/ServiceUnavailable"
       summary: Preview what the retention rules would delete
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/audit-events":
+    get:
+      tags:
+        - audit-events
+      operationId: listRepoAuditEvents
+      description: >-
+        The events of this repository (RPS-2848), the same as `GET /api/audit-events` narrowed to it
+        by its id, so the events recorded under an earlier name are included. Needs MANAGE on the
+        repository, which only an ADMIN has.
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      parameters:
+        - "$ref": "#/components/parameters/AuditActionFilter"
+        - "$ref": "#/components/parameters/AuditActorName"
+        - "$ref": "#/components/parameters/AuditActorTypeFilter"
+        - "$ref": "#/components/parameters/AuditOutcomeFilter"
+        - "$ref": "#/components/parameters/AuditFrom"
+        - "$ref": "#/components/parameters/AuditTo"
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Case-insensitive contains match on the actor name or the target name, with `%`, `_` and
+            `\` taken literally.
+          schema:
+            type: string
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/Size"
+        - "$ref": "#/components/parameters/Sort"
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PagedModelAuditEventItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+      summary: List the audit log of a repository
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/audit-events/export":
+    get:
+      tags:
+        - audit-events
+      operationId: exportRepoAuditEvents
+      description: >-
+        The events of this repository as CSV or JSON, like `GET /api/audit-events/export`. Needs
+        MANAGE on the repository, which only an ADMIN has.
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      parameters:
+        - "$ref": "#/components/parameters/AuditExportFormat"
+        - "$ref": "#/components/parameters/AuditActionFilter"
+        - "$ref": "#/components/parameters/AuditActorName"
+        - "$ref": "#/components/parameters/AuditActorTypeFilter"
+        - "$ref": "#/components/parameters/AuditOutcomeFilter"
+        - "$ref": "#/components/parameters/AuditFrom"
+        - "$ref": "#/components/parameters/AuditTo"
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Case-insensitive contains match on the actor name or the target name, with `%`, `_` and
+            `\` taken literally.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: >-
+            The matching events, newest first, as an attachment (`Content-Disposition`), with
+            `Cache-Control: no-store`.
+          content:
+            text/csv:
+              schema:
+                type: string
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/AuditEventItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+      summary: Export the audit log of a repository
     parameters:
       - name: repoName
         in: path
@@ -6714,6 +6947,65 @@ components:
         type: array
         items:
           type: string
+    # region: audit
+    AuditActionFilter:
+      name: action
+      in: query
+      required: false
+      description: Only these actions (exact codes); repeat the parameter for more than one.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          "$ref": "#/components/schemas/AuditAction"
+    AuditActorName:
+      name: actorName
+      in: query
+      required: false
+      description: Only the events of this actor (exact, case-insensitive).
+      schema:
+        type: string
+    AuditActorTypeFilter:
+      name: actorType
+      in: query
+      required: false
+      schema:
+        "$ref": "#/components/schemas/AuditActorType"
+    AuditOutcomeFilter:
+      name: outcome
+      in: query
+      required: false
+      schema:
+        "$ref": "#/components/schemas/AuditOutcome"
+    AuditFrom:
+      name: from
+      in: query
+      required: false
+      description: Only the events recorded at or after this instant (ISO-8601).
+      schema:
+        type: string
+        format: date-time
+    AuditTo:
+      name: to
+      in: query
+      required: false
+      description: Only the events recorded before this instant (ISO-8601).
+      schema:
+        type: string
+        format: date-time
+    AuditExportFormat:
+      name: format
+      in: query
+      required: false
+      description: '`csv` (the default) or `json`.'
+      schema:
+        type: string
+        enum:
+          - csv
+          - json
+        default: csv
+    # endregion: audit
     # region: docker
     DockerImage:
       name: image
@@ -6927,6 +7219,151 @@ components:
         - username
         - token
         - refreshToken
+    AuditAction:
+      type: string
+      description: >-
+        The code of a recorded action (RPS-2845). A code is a contract: it is never renamed or
+        reused, and a new action adds a new code.
+      enum:
+        - auth.login
+        - auth.logout
+        - auth.token-refresh
+        - auth.protocol-login
+        - user.create
+        - user.update
+        - user.delete
+        - user.password-reset
+        - user.password-change
+        - user.username-change
+        - access-token.create
+        - access-token.rotate
+        - access-token.revoke
+        - connector.authorize
+        - connector.revoke
+        - deploy-token.create
+        - deploy-token.rotate
+        - deploy-token.revoke
+        - repo.create
+        - repo.rename
+        - repo.update
+        - repo.settings-update
+        - repo.delete
+        - key-store.create
+        - key-store.delete
+        - key-store.public-key-add
+        - key-store.public-key-delete
+        - retention-policy.update
+        - retention-policy.enable
+        - retention-policy.disable
+        - retention-policy.run
+        - retention-run.finish
+        - cleanup-policy.update
+        - cleanup-policy.enable
+        - cleanup-policy.disable
+        - cleanup-policy.run
+        - cleanup-run.finish
+        - scan.trigger
+        - package.version.publish
+        - package.version.delete
+        - package.delete
+        - package.version.yank
+        - package.version.unyank
+        - package.version.unlist
+        - package.version.relist
+        - package.version.deprecate
+        - npm.dist-tag.add
+        - npm.dist-tag.remove
+        - docker.tag.push
+        - docker.tag.delete
+        - docker.unused-delete
+    AuditActorType:
+      type: string
+      enum:
+        - USER
+        - ACCESS_TOKEN
+        - DEPLOY_TOKEN
+        - SYSTEM
+        - ANONYMOUS
+    AuditChannel:
+      type: string
+      description: >-
+        How the action reached Repsy: the panel API, a package client on the repository port, an
+        MCP client or a scheduled task.
+      enum:
+        - PANEL
+        - PROTOCOL
+        - MCP
+        - SCHEDULER
+    AuditOutcome:
+      type: string
+      enum:
+        - SUCCESS
+        - DENIED
+        - FAILED
+    AuditEventItem:
+      type: object
+      description: One recorded action (RPS-2845). The names are as they were when it was recorded.
+      properties:
+        id:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        actorType:
+          "$ref": "#/components/schemas/AuditActorType"
+        actorName:
+          type: string
+          description: The username (for a token, its owner), the deploy token's name, `system` or `anonymous`.
+        credentialName:
+          type: string
+          description: The name of the token the actor used; absent for a login.
+        channel:
+          "$ref": "#/components/schemas/AuditChannel"
+        sourceIp:
+          type: string
+        userAgent:
+          type: string
+        action:
+          "$ref": "#/components/schemas/AuditAction"
+        targetType:
+          type: string
+          description: >-
+            What was acted on: `session`, `user`, `access-token`, `deploy-token`, `repo`,
+            `key-store`, `public-key`, `retention-policy`, `cleanup-policy`, `package` or
+            `package-version`.
+        targetName:
+          type: string
+        repoName:
+          type: string
+        outcome:
+          "$ref": "#/components/schemas/AuditOutcome"
+        details:
+          type: object
+          additionalProperties: true
+          description: What changed (`from`/`to`, counts, ...). Never a secret.
+      required:
+        - id
+        - createdAt
+        - actorType
+        - actorName
+        - channel
+        - action
+        - targetType
+        - targetName
+        - outcome
+    PagedModelAuditEventItem:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            "$ref": "#/components/schemas/AuditEventItem"
+        page:
+          "$ref": "#/components/schemas/PageMetadata"
+      required:
+        - content
+        - page
     PageMetadata:
       type: object
       properties:
@@ -7058,6 +7495,7 @@ components:
             - dockerReferenceInvalid
             - downloadTokenExpired
             - errorOccurred
+            - exportTooLarge
             - fileAlreadyExists
             - gemDependencyNameTooLong
             - gemDependencyRequirementsTooLong
