@@ -97,7 +97,14 @@ describe('AuditLogComponent', () => {
     expect(text('row-actor')).toContain('admin');
     expect(text('row-outcome')).toBe('Success');
     expect(text('row-repo')).toContain('libs');
-    expect(text('row-ip')).toBe('10.0.0.1');
+    expect(el('row-ip')).toBeNull();
+  });
+
+  it('heads the columns and links the audit log page of the docs', () => {
+    create();
+
+    expect(text('audit-log-header')).toContain('Outcome');
+    expect(el('audit-log-docs')?.getAttribute('href')).toMatch(/\/getting-started\/audit-log\/$/);
   });
 
   it('leaves the repository out of a repository log', () => {
@@ -123,6 +130,7 @@ describe('AuditLogComponent', () => {
     fixture.detectChanges();
     expect(text('row-details')).toContain('{"type":"MAVEN"}');
     expect(text('row-details')).toContain('PANEL');
+    expect(text('row-ip')).toBe('10.0.0.1');
 
     row.click();
     fixture.detectChanges();
