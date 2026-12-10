@@ -1651,7 +1651,7 @@ paths:
       operationId: downloadSbom
       description: >-
         The SBOM document, as an attachment named `<artifact>-<version>.cdx.json` (or
-        `.spdx.json`). 404
+        `.spdx.json`). It is served as `application/vnd.cyclonedx+json` (or `application/spdx+json`), or as `application/json` when `Accept` asks for that and not for the SBOM media type (the panel does, RPS-2857). 404
         `sbomNotFound` when the version has no SBOM of the format (and source).
       parameters:
         - name: artifactName
@@ -1699,6 +1699,10 @@ paths:
                 type: string
                 format: binary
             application/spdx+json:
+              schema:
+                type: string
+                format: binary
+            application/json:
               schema:
                 type: string
                 format: binary
@@ -1862,7 +1866,7 @@ paths:
       operationId: downloadScopedSbom
       description: >-
         The SBOM document, as an attachment named `<artifact>-<version>.cdx.json` (or
-        `.spdx.json`). 404
+        `.spdx.json`). It is served as `application/vnd.cyclonedx+json` (or `application/spdx+json`), or as `application/json` when `Accept` asks for that and not for the SBOM media type (the panel does, RPS-2857). 404
         `sbomNotFound` when the version has no SBOM of the format (and source).
       parameters:
         - name: scope
@@ -1916,6 +1920,10 @@ paths:
                 type: string
                 format: binary
             application/spdx+json:
+              schema:
+                type: string
+                format: binary
+            application/json:
               schema:
                 type: string
                 format: binary

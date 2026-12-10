@@ -42,6 +42,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** The SBOM routes of a version (RPS-2815): list, download and components. */
@@ -160,6 +161,24 @@ class SbomControllerIT extends AbstractIT {
             .getResponse();
 
     assertThat(response.getContentType()).isEqualTo("application/vnd.cyclonedx+json");
+    assertThat(response.getHeader(HttpHeaders.CONTENT_DISPOSITION))
+        .isEqualTo("attachment; filename=\"lib-1.0.0.cdx.json\"");
+    assertThat(response.getContentAsString()).isEqualTo(DOCUMENT);
+  }
+
+  @Test
+  @DisplayName("the panel's download asks for application/json and gets the same document as that")
+  void downloadsTheDocumentAsJson() throws Exception {
+    final var repo = this.publicRepo();
+    this.scannedWithSbom(repo, "lib");
+
+    final var response =
+        this.perform(get(sboms(repo, "lib") + "/" + FORMAT).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse();
+
+    assertThat(response.getContentType()).isEqualTo(MediaType.APPLICATION_JSON_VALUE);
     assertThat(response.getHeader(HttpHeaders.CONTENT_DISPOSITION))
         .isEqualTo("attachment; filename=\"lib-1.0.0.cdx.json\"");
     assertThat(response.getContentAsString()).isEqualTo(DOCUMENT);
