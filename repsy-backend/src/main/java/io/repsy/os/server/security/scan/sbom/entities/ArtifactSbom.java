@@ -28,7 +28,6 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.CreationTimestamp;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -40,7 +39,8 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(name = "artifact_sbom")
 @NoArgsConstructor
-// The id is assigned on persist and createdAt by Hibernate; every reader sees a saved row.
+// The id is assigned on persist and createdAt by ArtifactSbomTxService on every save (RPS-2878);
+// every reader sees a saved row.
 @SuppressWarnings("NullAway.Init")
 public class ArtifactSbom {
 
@@ -91,7 +91,6 @@ public class ArtifactSbom {
   @Column(name = "storage_key", nullable = false, length = 1024)
   private String storageKey;
 
-  @CreationTimestamp
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;
 }

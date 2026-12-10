@@ -242,9 +242,9 @@ public class ArtifactSbomTxService {
     sbom.setSha256(info.sha256());
     sbom.setStorageKey(storageKey);
 
-    if (existing.isPresent()) {
-      sbom.setCreatedAt(Instant.now());
-    }
+    // On every save, so a replaced SBOM takes the time of the new one. createdAt is a plain
+    // column: with @CreationTimestamp Hibernate dropped the update with HHH000502 (RPS-2878).
+    sbom.setCreatedAt(Instant.now());
 
     this.saveWithComponents(sbom, components);
 
@@ -296,9 +296,9 @@ public class ArtifactSbomTxService {
     sbom.setSha256(sha256);
     sbom.setStorageKey(storageKey);
 
-    if (existing.isPresent()) {
-      sbom.setCreatedAt(Instant.now());
-    }
+    // On every save, so a replaced SBOM takes the time of the new one. createdAt is a plain
+    // column: with @CreationTimestamp Hibernate dropped the update with HHH000502 (RPS-2878).
+    sbom.setCreatedAt(Instant.now());
 
     this.saveWithComponents(sbom, components);
 
