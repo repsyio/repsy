@@ -36,6 +36,7 @@ import io.repsy.os.server.security.scan.sbom.repositories.ArtifactSbomComponentR
 import io.repsy.os.server.security.scan.sbom.repositories.ArtifactSbomRepository;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -141,14 +142,16 @@ class ArtifactSbomTxServiceTest {
     assertThat(saved.getValue().getStorageKey()).isEqualTo("new");
     assertThat(saved.getValue().getComponentCount()).isEqualTo(4);
     assertThat(saved.getValue().getScanId()).isEqualTo(SCAN_ID);
+    assertThat(saved.getValue().getCreatedAt()).isNotNull();
   }
 
   @Test
-  @DisplayName("replaces the SBOM of the version and answers the old file")
+  @DisplayName("replaces the SBOM of the version, with the new time, and answers the old file")
   void replacesTheSbom() {
     this.scanIsLocked();
     final var old = new ArtifactSbom();
     old.setStorageKey("old");
+    old.setCreatedAt(Instant.EPOCH);
     when(this.existing()).thenReturn(Optional.of(old));
 
     final var replacement = this.service.replaceGenerated(SCAN_ID, TARGET, INFO, "new", List.of());
@@ -156,6 +159,7 @@ class ArtifactSbomTxServiceTest {
     verify(this.sbomRepository).saveAndFlush(old);
     assertThat(replacement.replacedStorageKey()).isEqualTo("old");
     assertThat(old.getStorageKey()).isEqualTo("new");
+    assertThat(old.getCreatedAt()).isAfter(Instant.EPOCH);
   }
 
   private static SbomComponent component(final String name, final @Nullable String purl) {
