@@ -368,13 +368,15 @@ describe('SbomSectionComponent', () => {
 
       component.download(new Event('click'));
 
-      expect(sbomsApi.downloadSbom.calls.mostRecent().args.slice(0, 6) as unknown[]).toEqual([
+      expect(sbomsApi.downloadSbom.calls.mostRecent().args as unknown[]).toEqual([
         ARTIFACT,
         VERSION,
         'cyclonedx',
         REPO,
         SbomSource.Generated,
         'response',
+        false,
+        { httpHeaderAccept: 'application/json' },
       ]);
       expect((click.calls.mostRecent().object as HTMLAnchorElement).download).toBe('acme-artifact-1.0.0.cdx.json');
       expect(component.downloading).toBeFalse();

@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 
 @DisplayName("SbomController")
 class SbomControllerTest {
@@ -29,5 +30,38 @@ class SbomControllerTest {
     assertThat(SbomController.fileName("org.a:b", "1.0+build/1", "cyclonedx"))
         .isEqualTo("org.a_b-1.0_build_1.cdx.json");
     assertThat(SbomController.fileName("lib", "2.0", "spdx")).isEqualTo("lib-2.0.spdx.json");
+  }
+
+  @Test
+  @DisplayName("a download is application/json when Accept asks for it and not for the SBOM type")
+  void responseTypeIsJsonWhenAsked() {
+    assertThat(SbomController.responseType("cyclonedx", "application/json"))
+        .isEqualTo(MediaType.APPLICATION_JSON);
+    assertThat(SbomController.responseType("spdx", "application/json, text/plain;q=0.5"))
+        .isEqualTo(MediaType.APPLICATION_JSON);
+  }
+
+  @Test
+  @DisplayName(
+      "a download keeps the SBOM type without Accept, for a wildcard or when it is asked for")
+  void responseTypeKeepsTheSbomType() {
+    final var cycloneDx = MediaType.parseMediaType("application/vnd.cyclonedx+json");
+
+    assertThat(SbomController.responseType("cyclonedx", null)).isEqualTo(cycloneDx);
+    assertThat(SbomController.responseType("cyclonedx", " ")).isEqualTo(cycloneDx);
+    assertThat(SbomController.responseType("cyclonedx", "*/*")).isEqualTo(cycloneDx);
+    assertThat(
+            SbomController.responseType(
+                "cyclonedx", "application/vnd.cyclonedx+json, application/json"))
+        .isEqualTo(cycloneDx);
+    assertThat(SbomController.responseType("spdx", "application/spdx+json"))
+        .isEqualTo(MediaType.parseMediaType("application/spdx+json"));
+  }
+
+  @Test
+  @DisplayName("a malformed Accept keeps the SBOM type")
+  void responseTypeIgnoresAMalformedAccept() {
+    assertThat(SbomController.responseType("cyclonedx", "not a media type"))
+        .isEqualTo(MediaType.parseMediaType("application/vnd.cyclonedx+json"));
   }
 }

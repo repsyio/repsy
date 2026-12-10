@@ -35,10 +35,12 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -97,9 +99,10 @@ public class SbomController {
       @PathVariable final String artifactName,
       @PathVariable final String version,
       @PathVariable final String format,
-      @RequestParam(required = false) final @Nullable SbomSource source) {
+      @RequestParam(required = false) final @Nullable SbomSource source,
+      @RequestHeader(name = HttpHeaders.ACCEPT, required = false) final @Nullable String accept) {
 
-    return this.download(repoInfo, artifactName, artifactName, version, format, source);
+    return this.download(repoInfo, artifactName, artifactName, version, format, source, accept);
   }
 
   @GetMapping(SCOPED_VERSION_PATH + "/sboms/{format}")
@@ -110,7 +113,8 @@ public class SbomController {
       @PathVariable final String artifactName,
       @PathVariable final String version,
       @PathVariable final String format,
-      @RequestParam(required = false) final @Nullable SbomSource source) {
+      @RequestParam(required = false) final @Nullable SbomSource source,
+      @RequestHeader(name = HttpHeaders.ACCEPT, required = false) final @Nullable String accept) {
 
     return this.download(
         repoInfo,
@@ -118,7 +122,8 @@ public class SbomController {
         scope + "-" + artifactName,
         version,
         format,
-        source);
+        source,
+        accept);
   }
 
   @GetMapping(VERSION_PATH + "/sboms/{format}/components")
@@ -160,7 +165,8 @@ public class SbomController {
       final String fileStem,
       final String version,
       final String format,
-      final @Nullable SbomSource source) {
+      final @Nullable SbomSource source,
+      final @Nullable String accept) {
 
     final var repoId = repoInfo.getStorageKey();
     final var sbom = this.sbomTxService.getSbom(repoId, artifactName, version, format, source);
@@ -172,7 +178,7 @@ public class SbomController {
             .build();
 
     return ResponseEntity.ok()
-        .contentType(MediaType.parseMediaType(SbomDocumentUtils.mediaType(sbom.format())))
+        .contentType(responseType(sbom.format(), accept))
         .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
         .body(new InputStreamResource(document));
   }
@@ -197,6 +203,34 @@ public class SbomController {
             repoInfo.getType().name(), repoId, sbom, q, license, pageable);
 
     return ResponseEntity.ok(new PagedModel<>(page));
+  }
+
+  /**
+   * The media type of a download: {@code application/json} when the caller asks for it and not for
+   * the SBOM media type, else the SBOM media type. The panel asks for {@code application/json},
+   * because download-manager browser extensions take over a response of the SBOM media type and the
+   * panel's request then never ends (RPS-2857).
+   */
+  static MediaType responseType(final String format, final @Nullable String accept) {
+    final var own = MediaType.parseMediaType(SbomDocumentUtils.mediaType(format));
+
+    if (accept == null || accept.isBlank()) {
+      return own;
+    }
+
+    final List<MediaType> accepted;
+
+    try {
+      accepted = MediaType.parseMediaTypes(accept);
+    } catch (final InvalidMediaTypeException exception) {
+      return own;
+    }
+
+    final var asksJson =
+        accepted.stream().anyMatch(type -> type.equalsTypeAndSubtype(MediaType.APPLICATION_JSON));
+    final var asksOwn = accepted.stream().anyMatch(type -> type.equalsTypeAndSubtype(own));
+
+    return asksJson && !asksOwn ? MediaType.APPLICATION_JSON : own;
   }
 
   /**

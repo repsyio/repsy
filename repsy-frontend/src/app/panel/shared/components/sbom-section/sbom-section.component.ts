@@ -62,6 +62,13 @@ const FILE_NAME_PATTERN = /filename="?([^";]+)"?/;
 export type SbomState = 'loading' | 'ready' | 'notMade' | 'running' | 'failed' | 'missing' | 'hidden';
 
 /**
+ * The download asks for the document as application/json. Download-manager browser extensions take
+ * over a response of the SBOM media type, and the request then never ends, which leaves the button
+ * on "Downloading..." (RPS-2857).
+ */
+const DOWNLOAD_OPTIONS = { httpHeaderAccept: 'application/json' } as const;
+
+/**
  * The SBOM of a version (RPS-2817): a collapsible card below the Security section with the format,
  * the component count, a download, and the paged components with a name or purl filter and a
  * licence filter. A component with findings links to the Security section.
@@ -378,6 +385,8 @@ export class SbomSectionComponent implements OnInit, OnChanges, OnDestroy {
           this.repoName,
           sbom.source,
           'response',
+          false,
+          DOWNLOAD_OPTIONS,
         )
       : this.sbomsApi.downloadSbom(
           this.artifactName,
@@ -386,6 +395,8 @@ export class SbomSectionComponent implements OnInit, OnChanges, OnDestroy {
           this.repoName,
           sbom.source,
           'response',
+          false,
+          DOWNLOAD_OPTIONS,
         );
   }
 
