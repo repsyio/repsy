@@ -75,6 +75,9 @@
       }
       <div><app-deploy-token [repoType]="repoType" [activeRepository]="activeRepository"></app-deploy-token></div>
       <div><app-repo-storage [repoType]="repoType" [repoName]="activeRepository?.repoName" /></div>
+      @if (activeRepository?.canManage) {
+        <div><app-repo-audit-log [repoName]="activeRepository.repoName" /></div>
+      }
       <div><app-repo-info [repoType]="repoType" [activeRepository]="activeRepository" /></div>
       @if (repoType === 'docker') {
         <div>
@@ -92,9 +95,6 @@
       }
       @if (repoType !== 'docker' && activeRepository) {
         <div><app-retention-policy [activeRepository]="activeRepository" [repoType]="repoType" /></div>
-      }
-      @if (activeRepository?.canManage) {
-        <div><app-repo-audit-log [repoName]="activeRepository.repoName" /></div>
       }
       <div><app-delete-repo [repoType]="repoType" [activeRepository]="activeRepository" /></div>
     </div>
