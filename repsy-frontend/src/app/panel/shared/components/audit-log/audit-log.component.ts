@@ -19,6 +19,7 @@ import { Component, Input, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 
+import { environment } from '../../../../../environments/environment';
 import { AuditEventItem, AuditOutcome } from '../../../../../generated/api';
 import { SpinnerComponent } from '../../../../shared/components/spinner/spinner.component';
 import {
@@ -65,6 +66,8 @@ export class AuditLogComponent implements OnInit {
   @Input() repoName?: string;
 
   readonly rangePresets = AUDIT_RANGE_PRESETS;
+  /** The audit log page of the docs, which the Learn more link opens. */
+  readonly docsUrl = `${environment.docsBase}/getting-started/audit-log/`;
   readonly customRange = AUDIT_CUSTOM_RANGE;
   readonly actionOptions = [AUDIT_ALL_ACTIONS, ...AUDIT_ACTION_GROUPS.map((group) => group.label)];
   readonly outcomeOptions = [AUDIT_ALL_OUTCOMES, ...Object.values(AUDIT_OUTCOME_LABELS)];

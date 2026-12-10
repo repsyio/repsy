@@ -57,6 +57,30 @@
     >
       <i class="ri-download-2-line" aria-hidden="true"></i> Export JSON
     </button>
+    <a
+      data-testid="audit-log-docs"
+      [href]="docsUrl"
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Learn more about the audit log"
+      aria-label="Learn more about the audit log"
+      class="flex h-9 w-9 items-center justify-center rounded-full text-[#9FA0A0] transition-colors hover:text-[#FDFDFD]"
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        class="h-5 w-5"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        stroke-width="2"
+      >
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z"
+        />
+      </svg>
+    </a>
   </div>
 </div>
 
@@ -112,6 +136,16 @@
   <p data-testid="audit-log-count" class="mb-2 text-[12px] text-[#9C9C9D]">
     {{ totalElements }} {{ totalElements === 1 ? 'event' : 'events' }}
   </p>
+  <div
+    data-testid="audit-log-header"
+    aria-hidden="true"
+    class="hidden gap-x-3 px-[12px] pb-1 text-[11px] font-medium tracking-wide text-[#9C9C9D] uppercase md:grid md:grid-cols-[130px_170px_minmax(0,1fr)_auto]"
+  >
+    <span>Time</span>
+    <span>Actor</span>
+    <span>Action</span>
+    <span class="justify-self-end">Outcome</span>
+  </div>
   <ul data-testid="audit-log-list" class="flex flex-col gap-1">
     @for (event of events; track event.id) {
       <li data-testid="audit-log-row" class="rounded-lg bg-[#101112] text-[13px]">
@@ -135,7 +169,7 @@
               <span data-testid="row-repo" class="text-[12px] text-[#9C9C9D]"> &middot; {{ event.repoName }}</span>
             }
           </span>
-          <span class="flex items-center gap-3 justify-self-start md:justify-self-end">
+          <span class="flex items-center justify-self-start md:justify-self-end">
             <span
               data-testid="row-outcome"
               [ngClass]="{
@@ -146,9 +180,6 @@
               class="rounded-full px-2 py-[1px] text-[11px] font-medium"
               >{{ outcomeLabel(event) }}</span
             >
-            <span data-testid="row-ip" class="w-[110px] truncate text-[12px] text-[#9C9C9D]">{{
-              event.sourceIp ?? '-'
-            }}</span>
           </span>
         </button>
         @if (isExpanded(event)) {
@@ -168,6 +199,8 @@
             }
             <dt class="text-[#9C9C9D]">channel</dt>
             <dd>{{ event.channel }}</dd>
+            <dt class="text-[#9C9C9D]">ip</dt>
+            <dd data-testid="row-ip" class="break-all">{{ event.sourceIp ?? '-' }}</dd>
             @if (event.userAgent) {
               <dt class="text-[#9C9C9D]">user agent</dt>
               <dd class="break-all">{{ event.userAgent }}</dd>
