@@ -182,8 +182,8 @@ public class TrivyScanService {
   // replaces a database of an older schema after a Trivy upgrade).
   public void warmUpDatabases() {
     try (var ignored = this.databaseAccess.enterRefresh()) {
-      this.runTrivy(this.buildDownloadOnlyCommand(DOWNLOAD_DB_ONLY_FLAG, this.cacheDir()));
-      this.runTrivy(this.buildDownloadOnlyCommand(DOWNLOAD_JAVA_DB_ONLY_FLAG, this.cacheDir()));
+      this.download(DOWNLOAD_DB_ONLY_FLAG, this.cacheDir());
+      this.download(DOWNLOAD_JAVA_DB_ONLY_FLAG, this.cacheDir());
     }
   }
 
@@ -197,8 +197,8 @@ public class TrivyScanService {
     try {
       TrivyDatabaseSwapper.recreate(staging);
 
-      this.runTrivy(this.buildDownloadOnlyCommand(DOWNLOAD_DB_ONLY_FLAG, staging.toString()));
-      this.runTrivy(this.buildDownloadOnlyCommand(DOWNLOAD_JAVA_DB_ONLY_FLAG, staging.toString()));
+      this.download(DOWNLOAD_DB_ONLY_FLAG, staging.toString());
+      this.download(DOWNLOAD_JAVA_DB_ONLY_FLAG, staging.toString());
 
       try (var ignored = this.databaseAccess.enterRefresh()) {
         TrivyDatabaseSwapper.swap(staging, Path.of(this.cacheDir()));
@@ -207,6 +207,22 @@ public class TrivyScanService {
       throw new TrivyScanException("Failed to replace the Trivy databases", exception);
     } finally {
       TrivyDatabaseSwapper.deleteRecursivelyQuietly(staging);
+    }
+  }
+
+  // A download writes nothing of interest to its standard output.
+  private void download(final String downloadOnlyFlag, final String cacheDir) {
+    Path output = null;
+
+    try {
+      output = Files.createTempFile("trivy-download-", ".log");
+      this.runTrivy(this.buildDownloadOnlyCommand(downloadOnlyFlag, cacheDir), output);
+    } catch (final IOException exception) {
+      throw new TrivyScanException("Failed to create a file for the trivy output", exception);
+    } finally {
+      if (output != null) {
+        this.deleteQuietly(output);
+      }
     }
   }
 
@@ -270,20 +286,31 @@ public class TrivyScanService {
   }
 
   // The SBOM is made from the same report after the database is released: trivy convert reads no
-  // database, so a slow conversion does not hold up the next scan or a refresh.
+  // database, so a slow conversion does not hold up the next scan or a refresh. The report stays in
+  // its file: parsing streams it and keeps only what TrivyReport maps (RPS-2889).
   private void scanAndComplete(final String scanId, final List<String> command) {
-    final String stdout;
+    Path reportFile = null;
 
-    try (var ignored = this.databaseAccess.enterScan()) {
-      stdout = this.runTrivy(command);
+    try {
+      reportFile = Files.createTempFile("trivy-report-", ".json");
+
+      try (var ignored = this.databaseAccess.enterScan()) {
+        this.runTrivy(command, reportFile);
+      }
+
+      final var report = this.parseReport(reportFile);
+      final var findings = TrivyFindingMapper.toFindings(report.results());
+      final var outcome = new ScanOutcome(findings, this.resolveScannerVersion(report));
+      final var sbom = this.sbomService.generate(reportFile);
+
+      this.updateStatus(scanId, job -> job.toCompleted(outcome, sbom));
+    } catch (final IOException exception) {
+      throw new TrivyScanException("Failed to create a file for the trivy report", exception);
+    } finally {
+      if (reportFile != null) {
+        this.deleteQuietly(reportFile);
+      }
     }
-
-    final var report = this.parseReport(stdout);
-    final var findings = TrivyFindingMapper.toFindings(report.results());
-    final var outcome = new ScanOutcome(findings, this.resolveScannerVersion(report));
-    final var sbom = this.sbomService.generate(stdout);
-
-    this.updateStatus(scanId, job -> job.toCompleted(outcome, sbom));
   }
 
   // Trivy 0.66's JSON report has no "Trivy" key, so the version comes from the binary itself; a
@@ -303,17 +330,23 @@ public class TrivyScanService {
       return known;
     }
 
+    Path output = null;
+
     try {
-      final var parsed =
-          this.objectMapper.readValue(
-              this.runTrivy(this.buildVersionCommand()), TrivyVersion.class);
+      output = Files.createTempFile("trivy-version-", ".json");
+      this.runTrivy(this.buildVersionCommand(), output);
+      final var parsed = this.objectMapper.readValue(output, TrivyVersion.class);
 
       if (StringUtils.isNotBlank(parsed.version())) {
         this.trivyVersion = parsed.version();
         log.info("Trivy version {}", parsed.version());
       }
-    } catch (final JacksonException | TrivyScanException exception) {
+    } catch (final IOException | JacksonException | TrivyScanException exception) {
       log.warn("Could not read the Trivy version; scans report none", exception);
+    } finally {
+      if (output != null) {
+        this.deleteQuietly(output);
+      }
     }
 
     return this.trivyVersion;
@@ -470,11 +503,14 @@ public class TrivyScanService {
         : repositories.get((attempt - 1) % repositories.size());
   }
 
-  private String runTrivy(final List<String> command) {
+  private void runTrivy(final List<String> command, final Path output) {
     for (var attempt = 1; ; attempt++) {
       try {
-        return this.runner.run(
-            withDbRepositoriesOfAttempt(command, attempt), this.properties.timeoutSeconds());
+        this.runner.run(
+            withDbRepositoriesOfAttempt(command, attempt),
+            this.properties.timeoutSeconds(),
+            output);
+        return;
       } catch (final TrivyScanException exception) {
         if (attempt >= MAX_DB_DOWNLOAD_ATTEMPTS || !isDbDownloadFailure(exception.getMessage())) {
           throw exception;
@@ -514,9 +550,9 @@ public class TrivyScanService {
     }
   }
 
-  private TrivyReport parseReport(final String json) {
+  private TrivyReport parseReport(final Path reportFile) {
     try {
-      return this.objectMapper.readValue(json, TrivyReport.class);
+      return this.objectMapper.readValue(reportFile, TrivyReport.class);
     } catch (final JacksonException exception) {
       throw new TrivyScanException("Failed to parse trivy JSON output", exception);
     }

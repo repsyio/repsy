@@ -18,12 +18,10 @@ package io.repsy.scanner.trivy.services;
 import io.repsy.scanner.trivy.errors.TrivyScanException;
 import io.repsy.scanner.trivy.errors.TrivyTimeoutException;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -35,51 +33,56 @@ public class ProcessTrivyCommandRunner implements TrivyCommandRunner {
 
   private static final int MAX_ERROR_MESSAGE_LENGTH = 1900;
   private static final String TRUNCATION_SUFFIX = "... [truncated]";
+  // Only the start of stderr is read: more than an error message holds, and enough for the log.
+  private static final int MAX_STDERR_BYTES = 64 * 1024;
 
-  // The readers block until trivy closes its streams, so each gets a thread of its own. On the
-  // common ForkJoin pool (CPU count - 1 threads, shared by every scan worker) a reader could wait
-  // for a thread while trivy blocks on its full pipe, until the scan timed out (RPS-2836).
-  private static final Executor OUTPUT_READERS =
-      Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("trivy-output-", 0).factory());
-
+  // Both streams go to files: trivy never blocks on a full pipe, whatever the threads of this JVM
+  // do
+  // (RPS-2836), and the size of its output does not count against the heap (RPS-2889).
   @Override
-  public String run(final List<String> command, final long timeoutSeconds) {
-    final Process process;
+  public void run(final List<String> command, final long timeoutSeconds, final Path stdout) {
+    final var stderr = createStderrFile();
 
     try {
-      process = new ProcessBuilder(command).start();
+      final var process = start(command, stdout, stderr);
+
+      if (!waitForProcess(process, timeoutSeconds)) {
+        process.descendants().forEach(ProcessHandle::destroyForcibly);
+        process.destroyForcibly();
+        logStderr(readStart(stderr));
+
+        throw new TrivyTimeoutException("Trivy scan timed out after " + timeoutSeconds + "s");
+      }
+
+      final var errors = readStart(stderr);
+      logStderr(errors);
+
+      if (process.exitValue() != 0) {
+        throw new TrivyScanException(
+            truncate("trivy exited with code " + process.exitValue() + ": " + errors));
+      }
+    } finally {
+      deleteQuietly(stderr);
+    }
+  }
+
+  private static Process start(final List<String> command, final Path stdout, final Path stderr) {
+    try {
+      return new ProcessBuilder(command)
+          .redirectOutput(stdout.toFile())
+          .redirectError(stderr.toFile())
+          .start();
     } catch (final IOException exception) {
       throw new TrivyScanException("Failed to start trivy process", exception);
     }
+  }
 
-    final var stdoutFuture =
-        CompletableFuture.supplyAsync(() -> readFully(process.getInputStream()), OUTPUT_READERS);
-    final var stderrFuture =
-        CompletableFuture.supplyAsync(() -> readFully(process.getErrorStream()), OUTPUT_READERS);
-
-    final var finished = waitForProcess(process, timeoutSeconds);
-
-    if (!finished) {
-      // Kill before joining the readers: they only end when the process closes its streams. The
-      // kill closes them, so a reader may fail; the timeout is what is reported.
-      process.descendants().forEach(ProcessHandle::destroyForcibly);
-      process.destroyForcibly();
-      stdoutFuture.exceptionally(exception -> "").join();
-      logStderr(stderrFuture.exceptionally(exception -> "").join());
-
-      throw new TrivyTimeoutException("Trivy scan timed out after " + timeoutSeconds + "s");
+  private static Path createStderrFile() {
+    try {
+      return Files.createTempFile("trivy-stderr-", ".log");
+    } catch (final IOException exception) {
+      throw new TrivyScanException("Failed to create a file for the trivy output", exception);
     }
-
-    final var stdout = stdoutFuture.join();
-    final var stderr = stderrFuture.join();
-    logStderr(stderr);
-
-    if (process.exitValue() != 0) {
-      throw new TrivyScanException(
-          truncate("trivy exited with code " + process.exitValue() + ": " + stderr));
-    }
-
-    return stdout;
   }
 
   private static void logStderr(final String stderr) {
@@ -98,11 +101,19 @@ public class ProcessTrivyCommandRunner implements TrivyCommandRunner {
     }
   }
 
-  private static String readFully(final InputStream inputStream) {
-    try {
-      return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+  private static String readStart(final Path file) {
+    try (var input = Files.newInputStream(file)) {
+      return new String(input.readNBytes(MAX_STDERR_BYTES), StandardCharsets.UTF_8);
     } catch (final IOException exception) {
       throw new TrivyScanException("Failed to read trivy process output", exception);
+    }
+  }
+
+  private static void deleteQuietly(final Path path) {
+    try {
+      Files.deleteIfExists(path);
+    } catch (final IOException exception) {
+      log.warn("Failed to delete temporary file {}", path, exception);
     }
   }
 

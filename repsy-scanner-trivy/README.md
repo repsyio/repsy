@@ -83,6 +83,14 @@ The container listens on port `8090` by default (`SERVER_PORT` env var to overri
 | `TRIVY_JAVA_DB_REPOSITORY` | no | `ghcr.io/aquasecurity/trivy-java-db:1,mirror.gcr.io/aquasec/trivy-java-db:1` | Same, for the Java (Maven) database |
 | `SHUTDOWN_TIMEOUT_SECONDS` | no | `300` | How long a graceful shutdown waits for running scans |
 
+### Memory and temporary files
+
+The output of every trivy run (the JSON report of a scan, the SBOM) goes to a file in the temporary directory
+(`/tmp`) and is read from there as a stream, so the heap holds the findings and not the report. The image sets no heap
+size: the JVM default (a quarter of the container's memory limit) applies, and the rest is left to the `trivy`
+processes, which share that limit. Set `JAVA_TOOL_OPTIONS` (for example `-XX:MaxRAMPercentage=40`) to change it. `/tmp`
+needs room for the reports and SBOMs of the running and retained scans; do not put it on a memory-backed volume.
+
 ### The API key
 
 `SCANNER_API_KEY` is required. When it is missing, blank or still an unresolved placeholder such as `${SCANNER_API_KEY}`,

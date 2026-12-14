@@ -44,26 +44,31 @@ class ProcessTrivyCommandRunnerTest {
     return file.toString();
   }
 
+  private String run(final List<String> command, final long timeoutSeconds) throws IOException {
+    final var stdout = this.tempDir.resolve("stdout");
+    this.runner.run(command, timeoutSeconds, stdout);
+    return Files.readString(stdout);
+  }
+
   @Test
   void returnsTheStandardOutputOfASuccessfulRun() throws IOException {
     final var trivy = this.script("echo \"out $1\"");
 
-    assertThat(this.runner.run(List.of(trivy, "arg"), 30)).isEqualTo("out arg\n");
+    assertThat(this.run(List.of(trivy, "arg"), 30)).isEqualTo("out arg\n");
   }
 
   @Test
   void failsWithTheStandardErrorOfARunThatExitsNonZero() throws IOException {
     final var trivy = this.script("echo 'DB error: boom' >&2\nexit 3");
 
-    assertThatThrownBy(() -> this.runner.run(List.of(trivy), 30))
+    assertThatThrownBy(() -> this.run(List.of(trivy), 30))
         .isExactlyInstanceOf(TrivyScanException.class)
         .hasMessage("trivy exited with code 3: DB error: boom\n");
   }
 
   @Test
   void failsWhenTheBinaryCannotBeStarted() {
-    assertThatThrownBy(
-            () -> this.runner.run(List.of(this.tempDir.resolve("missing").toString()), 30))
+    assertThatThrownBy(() -> this.run(List.of(this.tempDir.resolve("missing").toString()), 30))
         .isExactlyInstanceOf(TrivyScanException.class)
         .hasMessage("Failed to start trivy process");
   }
@@ -74,7 +79,7 @@ class ProcessTrivyCommandRunnerTest {
     final var trivy = this.script("sleep 60\necho done");
     final var started = System.nanoTime();
 
-    assertThatThrownBy(() -> this.runner.run(List.of(trivy), 1))
+    assertThatThrownBy(() -> this.run(List.of(trivy), 1))
         .isExactlyInstanceOf(TrivyTimeoutException.class)
         .hasMessage("Trivy scan timed out after 1s");
 
@@ -95,7 +100,7 @@ class ProcessTrivyCommandRunnerTest {
     }
 
     try {
-      assertThat(this.runner.run(List.of(trivy), 10)).isEqualTo("ok\n");
+      assertThat(this.run(List.of(trivy), 10)).isEqualTo("ok\n");
     } finally {
       release.countDown();
     }
@@ -114,7 +119,7 @@ class ProcessTrivyCommandRunnerTest {
   void truncatesALongErrorMessage() throws IOException {
     final var trivy = this.script("head -c 5000 /dev/zero | tr '\\0' x >&2\nexit 1");
 
-    assertThatThrownBy(() -> this.runner.run(List.of(trivy), 30))
+    assertThatThrownBy(() -> this.run(List.of(trivy), 30))
         .hasMessageEndingWith("... [truncated]")
         .satisfies(exception -> assertThat(exception.getMessage().length()).isLessThan(2000));
   }

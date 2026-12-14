@@ -83,23 +83,24 @@ class AdvisoryLookupServiceTest {
             "trivy-bin", 300, "db", "java-db", this.tempDir.toString(), Duration.ofHours(12));
     final var mapper = JsonMapper.builder().build();
     final TrivyCommandRunner runner =
-        (command, timeoutSeconds) -> {
-          if (command.get(1).equals("version")) {
-            return "{\"Version\":\"0.66.0\"}";
-          }
+        TrivyTestFiles.runner(
+            (command, timeoutSeconds) -> {
+              if (command.get(1).equals("version")) {
+                return "{\"Version\":\"0.66.0\"}";
+              }
 
-          this.commands.add(command);
-          final var file = Path.of(command.get(command.size() - 1));
-          this.sbomFiles.add(file);
+              this.commands.add(command);
+              final var file = Path.of(command.get(command.size() - 1));
+              this.sbomFiles.add(file);
 
-          try {
-            this.sboms.add(Files.readString(file));
-          } catch (final IOException exception) {
-            throw new IllegalStateException(exception);
-          }
+              try {
+                this.sboms.add(Files.readString(file));
+              } catch (final IOException exception) {
+                throw new IllegalStateException(exception);
+              }
 
-          return this.onSbom.apply(command, timeoutSeconds);
-        };
+              return this.onSbom.apply(command, timeoutSeconds);
+            });
     final var scanService =
         new TrivyScanService(
             trivyProperties,

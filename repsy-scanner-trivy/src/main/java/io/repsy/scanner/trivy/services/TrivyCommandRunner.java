@@ -15,16 +15,23 @@
  */
 package io.repsy.scanner.trivy.services;
 
+import java.nio.file.Path;
 import java.util.List;
 
-/** Runs one trivy command line and returns its standard output. Tests replace it by a fake. */
+/**
+ * Runs one trivy command line. Tests replace it by a fake.
+ *
+ * <p>The standard output goes to a file, never to the heap: the report of a large image is bigger
+ * than the heap of the scanner (RPS-2889). Read it as a stream.
+ */
 public interface TrivyCommandRunner {
 
   /**
+   * @param stdout the file that receives the standard output; it is overwritten
    * @throws io.repsy.scanner.trivy.errors.TrivyTimeoutException when the command runs longer than
    *     {@code timeoutSeconds}
    * @throws io.repsy.scanner.trivy.errors.TrivyScanException when the command cannot be started or
    *     exits with a non-zero code
    */
-  String run(List<String> command, long timeoutSeconds);
+  void run(List<String> command, long timeoutSeconds, Path stdout);
 }
