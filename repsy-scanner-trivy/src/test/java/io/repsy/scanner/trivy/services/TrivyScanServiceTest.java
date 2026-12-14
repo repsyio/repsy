@@ -166,22 +166,23 @@ class TrivyScanServiceTest {
   void downloadsTheDatabaseFromTheNextRepositoryWhenTheFirstOneFails() {
     final var commands = new ArrayList<List<String>>();
     final TrivyCommandRunner runner =
-        (command, timeoutSeconds) -> {
-          if (command.contains("image")) {
-            commands.add(command);
-          }
+        TrivyTestFiles.runner(
+            (command, timeoutSeconds) -> {
+              if (command.contains("image")) {
+                commands.add(command);
+              }
 
-          if (command.contains("ghcr.io/db:2")) {
-            throw new TrivyScanException(
-                "trivy exited with code 1: failed to download vulnerability DB: DENIED: invalid token");
-          }
+              if (command.contains("ghcr.io/db:2")) {
+                throw new TrivyScanException(
+                    "trivy exited with code 1: failed to download vulnerability DB: DENIED: invalid token");
+              }
 
-          if (command.contains("version")) {
-            throw new TrivyScanException("no version");
-          }
+              if (command.contains("version")) {
+                throw new TrivyScanException("no version");
+              }
 
-          return "{\"Results\":[]}";
-        };
+              return "{\"Results\":[]}";
+            });
     final var properties =
         new TrivyScannerProperties(
             "trivy",
@@ -216,13 +217,14 @@ class TrivyScanServiceTest {
   private TrivyScanService serviceWith(
       final InMemoryJobStore jobStore, final String convertOutput) {
     final TrivyCommandRunner runner =
-        (command, timeoutSeconds) -> {
-          if (command.contains("version")) {
-            throw new TrivyScanException("no version");
-          }
+        TrivyTestFiles.runner(
+            (command, timeoutSeconds) -> {
+              if (command.contains("version")) {
+                throw new TrivyScanException("no version");
+              }
 
-          return command.contains("convert") ? convertOutput : "{\"Results\":[]}";
-        };
+              return command.contains("convert") ? convertOutput : "{\"Results\":[]}";
+            });
     final var properties = this.properties("trivy");
 
     return new TrivyScanService(

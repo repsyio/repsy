@@ -15,19 +15,22 @@
  */
 package io.repsy.scanner.trivy.services;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.repsy.libs.scanner.dtos.SbomInfo;
 import io.repsy.libs.scanner.trivy.ScanJobStatusResponse;
 import io.repsy.scanner.trivy.config.SbomProperties;
 import io.repsy.scanner.trivy.config.TrivyScannerProperties;
 import io.repsy.scanner.trivy.dtos.SbomOutcome;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -52,56 +55,57 @@ public class TrivySbomService {
   private final ObjectMapper objectMapper;
   private final TrivyCommandRunner runner;
 
-  public SbomOutcome generate(final String reportJson) {
-    Path report = null;
+  // The document is a file from start to end, it is never held on the heap as a whole (RPS-2889).
+  public SbomOutcome generate(final Path report) {
+    Path document = null;
 
     try {
-      report = Files.createTempFile("trivy-report-", ".json");
-      Files.writeString(report, reportJson);
+      document = Files.createTempFile("sbom-", ".cdx.json");
+      this.runner.run(this.convertCommand(report), this.trivyProperties.timeoutSeconds(), document);
 
-      final var document =
-          this.runner
-              .run(this.convertCommand(report), this.trivyProperties.timeoutSeconds())
-              .getBytes(StandardCharsets.UTF_8);
+      final var outcome = this.inspect(document);
 
-      return this.store(document);
+      if (outcome.path() != null) {
+        // the outcome owns the file now; its job deletes it
+        document = null;
+      }
+
+      return outcome;
     } catch (final IOException | RuntimeException exception) {
       log.warn("Failed to make the SBOM of a scan", exception);
       return SbomOutcome.failed(ScanJobStatusResponse.SBOM_FAILED);
     } finally {
-      deleteQuietly(report);
+      deleteQuietly(document);
     }
   }
 
-  private SbomOutcome store(final byte[] document) throws IOException {
-    if (document.length > this.sbomProperties.maxBytes()) {
+  private SbomOutcome inspect(final Path document) throws IOException {
+    final var size = Files.size(document);
+
+    if (size > this.sbomProperties.maxBytes()) {
       log.warn(
           "Dropping an SBOM of {} bytes, more than the {} bytes allowed",
-          document.length,
+          size,
           this.sbomProperties.maxBytes());
       return SbomOutcome.failed(ScanJobStatusResponse.SBOM_TOO_LARGE);
     }
 
-    final var info = this.describe(document);
-    final var file = Files.createTempFile("sbom-", ".cdx.json");
-    Files.write(file, document);
-
-    return SbomOutcome.of(file, info);
+    return SbomOutcome.of(document, this.describe(document, size));
   }
 
-  private SbomInfo describe(final byte[] document) throws IOException {
+  private SbomInfo describe(final Path document, final long size) throws IOException {
     try {
-      final var tree = this.objectMapper.readTree(document);
+      final var bom = this.objectMapper.readValue(document, BomSummary.class);
 
-      if (!CYCLONEDX_BOM_FORMAT.equals(tree.path("bomFormat").asString())) {
+      if (!CYCLONEDX_BOM_FORMAT.equals(bom.bomFormat())) {
         throw new IOException("trivy convert did not write a CycloneDX document");
       }
 
       return new SbomInfo(
           SbomInfo.CYCLONEDX,
-          tree.path("specVersion").asString(),
-          tree.path("components").size(),
-          document.length,
+          Objects.requireNonNullElse(bom.specVersion(), ""),
+          bom.components() == null ? 0 : bom.components().size(),
+          size,
           sha256(document));
     } catch (final JacksonException exception) {
       throw new IOException("trivy convert wrote no JSON", exception);
@@ -118,9 +122,11 @@ public class TrivySbomService {
         report.toString());
   }
 
-  static String sha256(final byte[] document) {
-    try {
-      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(document));
+  static String sha256(final Path document) throws IOException {
+    try (var input = Files.newInputStream(document)) {
+      final var digest = MessageDigest.getInstance("SHA-256");
+      input.transferTo(new DigestOutputStream(OutputStream.nullOutputStream(), digest));
+      return HexFormat.of().formatHex(digest.digest());
     } catch (final NoSuchAlgorithmException exception) {
       throw new IllegalStateException("SHA-256 is not available", exception);
     }
@@ -137,4 +143,14 @@ public class TrivySbomService {
       log.warn("Failed to delete temporary file {}", path, exception);
     }
   }
+
+  // What of a CycloneDX document the scan reports; the components are only counted.
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  private record BomSummary(
+      @Nullable String bomFormat,
+      @Nullable String specVersion,
+      @Nullable List<BomComponent> components) {}
+
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  private record BomComponent() {}
 }

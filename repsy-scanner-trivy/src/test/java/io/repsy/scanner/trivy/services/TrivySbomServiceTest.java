@@ -30,12 +30,15 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
 
 class TrivySbomServiceTest {
 
   private static final String BOM =
       "{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.6\",\"components\":[{\"name\":\"a\"},{\"name\":\"b\"}]}";
+
+  @TempDir Path tempDir;
 
   private final List<List<String>> commands = new ArrayList<>();
 
@@ -46,12 +49,16 @@ class TrivySbomServiceTest {
 
   private TrivySbomService service(final long maxBytes, final TrivyCommandRunner runner) {
     final TrivyCommandRunner recording =
-        (command, timeoutSeconds) -> {
+        (command, timeoutSeconds, stdout) -> {
           this.commands.add(command);
-          return runner.run(command, timeoutSeconds);
+          runner.run(command, timeoutSeconds, stdout);
         };
     return new TrivySbomService(
         properties(), new SbomProperties(maxBytes), JsonMapper.builder().build(), recording);
+  }
+
+  private Path report(final String content) throws IOException {
+    return Files.writeString(this.tempDir.resolve("report.json"), content);
   }
 
   private Path reportFile() {
@@ -60,31 +67,40 @@ class TrivySbomServiceTest {
 
   @Test
   void convertsTheReportToACycloneDxDocumentAndDescribesIt() throws IOException {
-    final var outcome = this.service(TrivyTestFiles.SBOM_MAX_BYTES, (c, t) -> BOM).generate("{}");
+    final var outcome =
+        this.service(TrivyTestFiles.SBOM_MAX_BYTES, TrivyTestFiles.runner((c, t) -> BOM))
+            .generate(this.report("{}"));
 
     final var bytes = BOM.getBytes(StandardCharsets.UTF_8);
     assertThat(outcome.error()).isNull();
     assertThat(outcome.info())
         .isEqualTo(
             new SbomInfo(
-                SbomInfo.CYCLONEDX, "1.6", 2, bytes.length, TrivySbomService.sha256(bytes)));
+                SbomInfo.CYCLONEDX,
+                "1.6",
+                2,
+                bytes.length,
+                TrivySbomService.sha256(outcome.path())));
     assertThat(outcome.path()).isNotNull();
     assertThat(Files.readString(outcome.path())).isEqualTo(BOM);
     Files.delete(outcome.path());
   }
 
   @Test
-  void runsTrivyConvertOnTheReportAndDeletesTheReportAfterwards() {
-    this.service(TrivyTestFiles.SBOM_MAX_BYTES, (c, t) -> BOM).generate("{\"Results\":[]}");
+  void runsTrivyConvertOnTheReport() throws IOException {
+    this.service(TrivyTestFiles.SBOM_MAX_BYTES, TrivyTestFiles.runner((c, t) -> BOM))
+        .generate(this.report("{\"Results\":[]}"));
 
     assertThat(this.commands.getFirst())
         .containsSubsequence("trivy", "convert", "--format", "cyclonedx", "--quiet");
-    assertThat(this.reportFile()).doesNotExist();
+    // the report belongs to the caller, the service leaves it alone
+    assertThat(this.reportFile()).exists();
   }
 
   @Test
-  void dropsADocumentLargerThanTheLimit() {
-    final var outcome = this.service(10, (c, t) -> BOM).generate("{}");
+  void dropsADocumentLargerThanTheLimit() throws IOException {
+    final var outcome =
+        this.service(10, TrivyTestFiles.runner((c, t) -> BOM)).generate(this.report("{}"));
 
     assertThat(outcome.error()).isEqualTo(ScanJobStatusResponse.SBOM_TOO_LARGE);
     assertThat(outcome.path()).isNull();
@@ -92,31 +108,33 @@ class TrivySbomServiceTest {
   }
 
   @Test
-  void failsWhenTheOutputIsNotCycloneDx() {
-    final var outcome = this.service(TrivyTestFiles.SBOM_MAX_BYTES, (c, t) -> "{}").generate("{}");
-
-    assertThat(outcome.error()).isEqualTo(ScanJobStatusResponse.SBOM_FAILED);
-  }
-
-  @Test
-  void failsWhenTheOutputIsNotJson() {
+  void failsWhenTheOutputIsNotCycloneDx() throws IOException {
     final var outcome =
-        this.service(TrivyTestFiles.SBOM_MAX_BYTES, (c, t) -> "not json").generate("{}");
+        this.service(TrivyTestFiles.SBOM_MAX_BYTES, TrivyTestFiles.runner((c, t) -> "{}"))
+            .generate(this.report("{}"));
 
     assertThat(outcome.error()).isEqualTo(ScanJobStatusResponse.SBOM_FAILED);
   }
 
   @Test
-  void failsAndDeletesTheReportWhenTrivyFails() {
+  void failsWhenTheOutputIsNotJson() throws IOException {
+    final var outcome =
+        this.service(TrivyTestFiles.SBOM_MAX_BYTES, TrivyTestFiles.runner((c, t) -> "not json"))
+            .generate(this.report("{}"));
+
+    assertThat(outcome.error()).isEqualTo(ScanJobStatusResponse.SBOM_FAILED);
+  }
+
+  @Test
+  void failsWhenTrivyFails() throws IOException {
     final var outcome =
         this.service(
                 TrivyTestFiles.SBOM_MAX_BYTES,
-                (c, t) -> {
+                (c, t, o) -> {
                   throw new TrivyScanException("trivy exited with code 1");
                 })
-            .generate("{}");
+            .generate(this.report("{}"));
 
     assertThat(outcome.error()).isEqualTo(ScanJobStatusResponse.SBOM_FAILED);
-    assertThat(this.reportFile()).doesNotExist();
   }
 }

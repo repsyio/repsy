@@ -18,9 +18,12 @@ package io.repsy.scanner.trivy.services;
 import io.repsy.scanner.trivy.config.SbomProperties;
 import io.repsy.scanner.trivy.config.TrivyScannerProperties;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
+import java.util.function.BiFunction;
 import tools.jackson.databind.ObjectMapper;
 
 /** Fake Trivy cache directories for the tests: the files Trivy leaves, with no real database. */
@@ -32,6 +35,17 @@ final class TrivyTestFiles {
   static final long SBOM_MAX_BYTES = 52_428_800;
 
   private TrivyTestFiles() {}
+
+  /** A runner whose standard output is what the function answers. */
+  static TrivyCommandRunner runner(final BiFunction<List<String>, Long, String> output) {
+    return (command, timeoutSeconds, stdout) -> {
+      try {
+        Files.writeString(stdout, output.apply(command, timeoutSeconds));
+      } catch (final IOException exception) {
+        throw new UncheckedIOException(exception);
+      }
+    };
+  }
 
   static TrivySbomService sbomService(
       final TrivyScannerProperties properties,

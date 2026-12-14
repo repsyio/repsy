@@ -70,12 +70,14 @@ class TrivyDatabaseRefreshTest {
             properties,
             mapper,
             this.jobStore,
-            (command, timeoutSeconds) -> {
-              this.commands.add(command);
-              return this.behaviour.apply(command);
-            },
+            TrivyTestFiles.runner(
+                (command, timeoutSeconds) -> {
+                  this.commands.add(command);
+                  return this.behaviour.apply(command);
+                }),
             this.access,
-            TrivyTestFiles.sbomService(properties, mapper, (command, timeoutSeconds) -> "{}"),
+            TrivyTestFiles.sbomService(
+                properties, mapper, TrivyTestFiles.runner((command, timeoutSeconds) -> "{}")),
             Runnable::run);
     this.metadata = new TrivyDatabaseMetadata(properties, mapper);
     this.task = new TrivyDatabaseRefreshTask(this.service, this.metadata);

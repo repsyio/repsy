@@ -144,14 +144,16 @@ public class AdvisoryLookupService {
 
   private TrivyReport runLookup(final List<AdvisoryPackage> packages) {
     Path sbom = null;
+    Path report = null;
 
     try {
       sbom = Files.createTempFile("advisories-", ".cdx.json");
       this.sbomWriter.writeNpm(sbom, packages);
 
-      final var stdout = this.runner.run(this.buildCommand(sbom), this.properties.timeoutSeconds());
+      report = Files.createTempFile("advisories-report-", ".json");
+      this.runner.run(this.buildCommand(sbom), this.properties.timeoutSeconds(), report);
 
-      return this.objectMapper.readValue(stdout, TrivyReport.class);
+      return this.objectMapper.readValue(report, TrivyReport.class);
     } catch (final TrivyTimeoutException exception) {
       log.warn("Advisory lookup of {} packages timed out", packages.size());
       throw new AdvisoryTimeoutException(
@@ -169,6 +171,7 @@ public class AdvisoryLookupService {
       log.error("Advisory lookup of {} packages failed", packages.size(), exception);
       throw new TrivyScanException("Advisory lookup failed");
     } finally {
+      deleteQuietly(report);
       deleteQuietly(sbom);
     }
   }
@@ -263,7 +266,7 @@ public class AdvisoryLookupService {
     try {
       Files.deleteIfExists(path);
     } catch (final IOException exception) {
-      log.warn("Failed to delete temporary SBOM {}", path, exception);
+      log.warn("Failed to delete temporary file {}", path, exception);
     }
   }
 }
