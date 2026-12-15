@@ -16,6 +16,7 @@
 package io.repsy.os.shared.team.repositories;
 
 import io.repsy.os.shared.team.dtos.TeamGrant;
+import io.repsy.os.shared.team.dtos.TeamRepoListItem;
 import io.repsy.os.shared.team.entities.TeamRepo;
 import java.util.Collection;
 import java.util.List;
@@ -35,11 +36,14 @@ public interface TeamRepoRepository extends JpaRepository<TeamRepo, UUID> {
 
   long countByTeamId(UUID teamId);
 
-  /** The repositories a team is granted, with the repository. */
+  /** The repositories a team is granted, with their names. */
   @Query(
-      value = "select g from TeamRepo g join fetch g.repo where g.teamId = :teamId",
+      value =
+          "select new io.repsy.os.shared.team.dtos.TeamRepoListItem("
+              + "r.name, g.canWrite, g.canManage, g.createdAt) "
+              + "from TeamRepo g join Repo r on r.id = g.repoId where g.teamId = :teamId",
       countQuery = "select count(g) from TeamRepo g where g.teamId = :teamId")
-  Page<TeamRepo> findByTeamId(@Param("teamId") UUID teamId, Pageable pageable);
+  Page<TeamRepoListItem> findByTeamId(@Param("teamId") UUID teamId, Pageable pageable);
 
   /**
    * The grants the teams of {@code userIds} give on one repository, the highest first and, of the

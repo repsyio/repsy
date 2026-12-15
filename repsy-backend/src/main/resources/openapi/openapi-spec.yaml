@@ -341,11 +341,7 @@ paths:
         '403':
           "$ref": "#/components/responses/Forbidden"
         '409':
-          description: 'The instance has a team with this slug (`teamExists`).'
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/ProblemDetail"
+          "$ref": "#/components/responses/Conflict"
     get:
       tags:
         - teams
@@ -404,11 +400,7 @@ paths:
         '403':
           "$ref": "#/components/responses/ForbiddenByTokenScope"
         '404':
-          description: 'No such team (`teamNotFound`).'
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/ProblemDetail"
+          "$ref": "#/components/responses/NotFound"
     patch:
       tags:
         - teams
@@ -438,17 +430,9 @@ paths:
         '403':
           "$ref": "#/components/responses/Forbidden"
         '404':
-          description: 'No such team (`teamNotFound`).'
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/ProblemDetail"
+          "$ref": "#/components/responses/NotFound"
         '409':
-          description: 'The instance has a team with the new slug (`teamExists`).'
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/ProblemDetail"
+          "$ref": "#/components/responses/Conflict"
     delete:
       tags:
         - teams
@@ -464,11 +448,7 @@ paths:
         '403':
           "$ref": "#/components/responses/Forbidden"
         '404':
-          description: 'No such team (`teamNotFound`).'
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/ProblemDetail"
+          "$ref": "#/components/responses/NotFound"
   "/api/teams/{teamSlug}/members":
     get:
       tags:
@@ -505,11 +485,7 @@ paths:
         '403':
           "$ref": "#/components/responses/ForbiddenByTokenScope"
         '404':
-          description: 'No such team (`teamNotFound`).'
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/ProblemDetail"
+          "$ref": "#/components/responses/NotFound"
   "/api/teams/{teamSlug}/members/{username}":
     parameters:
       - name: teamSlug
@@ -542,11 +518,7 @@ paths:
         '403':
           "$ref": "#/components/responses/Forbidden"
         '404':
-          description: 'No such team (`teamNotFound`) or no such user (`userNotFound`).'
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/ProblemDetail"
+          "$ref": "#/components/responses/NotFound"
     delete:
       tags:
         - teams
@@ -562,11 +534,7 @@ paths:
         '403':
           "$ref": "#/components/responses/Forbidden"
         '404':
-          description: 'No such team (`teamNotFound`), or the user is not in the team (`teamMemberNotFound`).'
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/ProblemDetail"
+          "$ref": "#/components/responses/NotFound"
   "/api/teams/{teamSlug}/repos":
     get:
       tags:
@@ -603,11 +571,7 @@ paths:
         '403':
           "$ref": "#/components/responses/ForbiddenByTokenScope"
         '404':
-          description: 'No such team (`teamNotFound`).'
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/ProblemDetail"
+          "$ref": "#/components/responses/NotFound"
   "/api/teams/{teamSlug}/repos/{repoName}":
     parameters:
       - name: teamSlug
@@ -651,11 +615,7 @@ paths:
         '403':
           "$ref": "#/components/responses/Forbidden"
         '404':
-          description: 'No such team (`teamNotFound`) or no such repository (`repoNotFound`).'
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/ProblemDetail"
+          "$ref": "#/components/responses/NotFound"
     delete:
       tags:
         - teams
@@ -673,11 +633,7 @@ paths:
         '403':
           "$ref": "#/components/responses/Forbidden"
         '404':
-          description: 'No such team (`teamNotFound`), no such repository (`repoNotFound`), or the team has no permission on it (`teamGrantNotFound`).'
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/ProblemDetail"
+          "$ref": "#/components/responses/NotFound"
   # region: profile
   "/api/profile/username":
     patch:
@@ -7529,7 +7485,9 @@ components:
     NotFound:
       description: >-
         The thing the request names does not exist: a repository (`repoNotFound`), a repository
-        type, a user, a token or an item in the repository (`itemNotFound`). A caller who may not
+        type, a user, a token, a team (`teamNotFound`), a member of a team
+        (`teamMemberNotFound`), a team's grant (`teamGrantNotFound`) or an item in the repository
+        (`itemNotFound`). A caller who may not
         use the repository is answered 401 or 403 instead, so this does not reveal that it exists.
       content:
         application/problem+json:
@@ -7539,7 +7497,7 @@ components:
       description: >-
         The request collides with something that exists (`itemAlreadyExists`, `repoExists`,
         `keyStoreAlreadyExists`, `pgpPublicKeyAlreadyExists`, `scanAlreadyRunning`,
-        `accessTokenNameInUse`), or with another
+        `accessTokenNameInUse`, `teamExists`), or with another
         request that changed the same item at the same moment (`concurrentModification`): read the
         item again and repeat the request.
       content:

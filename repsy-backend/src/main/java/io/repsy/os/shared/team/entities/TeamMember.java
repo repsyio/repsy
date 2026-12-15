@@ -16,13 +16,9 @@
 package io.repsy.os.shared.team.entities;
 
 import io.repsy.core.uuidv7.UuidV7;
-import io.repsy.os.shared.user.entities.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
@@ -49,11 +45,6 @@ public class TeamMember {
 
   @Column(name = "user_id", columnDefinition = "uuid", nullable = false, updatable = false)
   private UUID userId;
-
-  /** The member, read only: {@link #userId} writes the column. */
-  @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "user_id", nullable = false, insertable = false, updatable = false)
-  private User user;
 
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)

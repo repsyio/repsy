@@ -15,6 +15,7 @@
  */
 package io.repsy.os.shared.team.repositories;
 
+import io.repsy.os.shared.team.dtos.TeamMemberListItem;
 import io.repsy.os.shared.team.entities.TeamMember;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,9 +33,11 @@ public interface TeamMemberRepository extends JpaRepository<TeamMember, UUID> {
 
   long countByTeamId(UUID teamId);
 
-  /** The members of a team, with their user. */
+  /** The members of a team, with their usernames. */
   @Query(
-      value = "select m from TeamMember m join fetch m.user where m.teamId = :teamId",
+      value =
+          "select new io.repsy.os.shared.team.dtos.TeamMemberListItem(u.username, m.createdAt) "
+              + "from TeamMember m join User u on u.id = m.userId where m.teamId = :teamId",
       countQuery = "select count(m) from TeamMember m where m.teamId = :teamId")
-  Page<TeamMember> findByTeamId(@Param("teamId") UUID teamId, Pageable pageable);
+  Page<TeamMemberListItem> findByTeamId(@Param("teamId") UUID teamId, Pageable pageable);
 }

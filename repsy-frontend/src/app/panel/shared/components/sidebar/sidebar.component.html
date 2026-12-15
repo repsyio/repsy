@@ -30,12 +30,24 @@
         <span class="text-[14px] font-medium text-[#FDFDFD]">Repositories</span>
       </a>
 
+      <!-- Teams Link (RPS-2877: every user reads the teams) -->
+      <a
+        data-testid="sidebar-link-teams"
+        routerLink="/users/teams"
+        class="flex h-[44px] items-center gap-2 rounded-lg px-4 hover:bg-[#404141]"
+        routerLinkActive="bg-[#333333]"
+      >
+        <i class="ri-team-line text-[20px] leading-none text-[#FDFDFD]" aria-hidden="true"></i>
+        <span class="text-[14px] font-medium text-[#FDFDFD]">Teams</span>
+      </a>
+
       <!-- Users Link (Admin Only) -->
       @if (isAdmin()) {
         <a
           data-testid="sidebar-link-users"
           routerLink="/users"
           class="flex h-[44px] items-center gap-2 rounded-lg px-4 hover:bg-[#404141]"
+          [routerLinkActiveOptions]="{ exact: true }"
           routerLinkActive="bg-[#333333]"
         >
           <svg
@@ -216,6 +228,18 @@
           <span class="text-[14px] font-medium text-[#FDFDFD]">Repositories</span>
         </a>
 
+        <!-- Teams Link (RPS-2877: every user reads the teams) -->
+        <a
+          data-testid="mobile-sidebar-link-teams"
+          (click)="closeMobileMenu()"
+          routerLink="/users/teams"
+          class="flex h-[44px] items-center gap-2 rounded-lg px-4 hover:bg-[#404141]"
+          routerLinkActive="bg-[#333333]"
+        >
+          <i class="ri-team-line text-[20px] leading-none text-[#FDFDFD]" aria-hidden="true"></i>
+          <span class="text-[14px] font-medium text-[#FDFDFD]">Teams</span>
+        </a>
+
         <!-- Users Link (Admin Only) -->
         @if (isAdmin()) {
           <a
@@ -223,6 +247,7 @@
             (click)="closeMobileMenu()"
             routerLink="/users"
             class="flex h-[44px] items-center gap-2 rounded-lg px-4 hover:bg-[#404141]"
+            [routerLinkActiveOptions]="{ exact: true }"
             routerLinkActive="bg-[#333333]"
           >
             <svg

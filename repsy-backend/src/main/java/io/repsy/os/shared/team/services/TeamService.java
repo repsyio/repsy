@@ -30,8 +30,9 @@ import io.repsy.os.shared.audit.constants.AuditTargetTypes;
 import io.repsy.os.shared.audit.dtos.AuditTarget;
 import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.constants.ErrorConstants;
-import io.repsy.os.shared.repo.entities.Repo;
-import io.repsy.os.shared.repo.repositories.RepoRepository;
+import io.repsy.os.shared.repo.dtos.RepoInfo;
+import io.repsy.os.shared.repo.services.RepoTxService;
+import io.repsy.os.shared.team.dtos.TeamRepoListItem;
 import io.repsy.os.shared.team.entities.Team;
 import io.repsy.os.shared.team.entities.TeamMember;
 import io.repsy.os.shared.team.entities.TeamRepo;
@@ -41,6 +42,7 @@ import io.repsy.os.shared.team.repositories.TeamRepository;
 import io.repsy.os.shared.user.entities.User;
 import io.repsy.os.shared.user.repositories.UserRepository;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -68,7 +70,7 @@ public class TeamService {
   private final TeamMemberRepository teamMemberRepository;
   private final TeamRepoRepository teamRepoRepository;
   private final UserRepository userRepository;
-  private final RepoRepository repoRepository;
+  private final RepoTxService repoTxService;
   private final AuditEventService auditEventService;
 
   /** The slug of a team name: lower case, every run of other characters one {@code -}. */
@@ -182,7 +184,7 @@ public class TeamService {
 
     return this.teamMemberRepository
         .findByTeamId(team.getId(), pageable)
-        .map(m -> memberItem(m.getUser().getUsername(), m));
+        .map(m -> memberItem(m.username(), m.createdAt()));
   }
 
   /** Adds a user to the team; adding one who is in it changes nothing. */
@@ -195,7 +197,7 @@ public class TeamService {
         this.teamMemberRepository.findByTeamIdAndUserId(team.getId(), user.getId());
 
     if (existing.isPresent()) {
-      return memberItem(user.getUsername(), existing.get());
+      return memberItem(user.getUsername(), existing.get().getCreatedAt());
     }
 
     final var member = new TeamMember();
@@ -208,7 +210,7 @@ public class TeamService {
         teamTarget(team.getSlug()),
         Map.of(AuditDetailKeys.MEMBER, user.getUsername()));
 
-    return memberItem(user.getUsername(), member);
+    return memberItem(user.getUsername(), member.getCreatedAt());
   }
 
   @Transactional
@@ -237,9 +239,7 @@ public class TeamService {
 
     final var team = this.requireTeam(teamSlug);
 
-    return this.teamRepoRepository
-        .findByTeamId(team.getId(), pageable)
-        .map(g -> repoItem(g.getRepo().getName(), g));
+    return this.teamRepoRepository.findByTeamId(team.getId(), pageable).map(TeamService::repoItem);
   }
 
   /** Grants the team a permission on a repository, or changes it. */
@@ -274,7 +274,9 @@ public class TeamService {
     this.auditEventService.record(
         AuditActions.TEAM_REPO_GRANT, teamTargetInRepo(team.getSlug(), repo), details);
 
-    return repoItem(repo.getName(), grant);
+    return repoItem(
+        new TeamRepoListItem(
+            repo.getName(), grant.isCanWrite(), grant.isCanManage(), grant.getCreatedAt()));
   }
 
   @Transactional
@@ -302,19 +304,19 @@ public class TeamService {
     return AuditTarget.of(AuditTargetTypes.TEAM, slug);
   }
 
-  private static AuditTarget teamTargetInRepo(final String slug, final Repo repo) {
+  private static AuditTarget teamTargetInRepo(final String slug, final RepoInfo repo) {
     return AuditTarget.inRepo(AuditTargetTypes.TEAM, slug, repo.getId(), repo.getName());
   }
 
-  private static TeamMemberItem memberItem(final String username, final TeamMember member) {
-    return TeamMemberItem.builder().username(username).addedAt(member.getCreatedAt()).build();
+  private static TeamMemberItem memberItem(final String username, final Instant addedAt) {
+    return TeamMemberItem.builder().username(username).addedAt(addedAt).build();
   }
 
-  private static TeamRepoItem repoItem(final String repoName, final TeamRepo grant) {
+  private static TeamRepoItem repoItem(final TeamRepoListItem grant) {
     return TeamRepoItem.builder()
-        .repoName(repoName)
-        .permission(grant.getPermission())
-        .grantedAt(grant.getCreatedAt())
+        .repoName(grant.repoName())
+        .permission(TeamRepo.permissionOf(grant.canWrite(), grant.canManage()))
+        .grantedAt(grant.createdAt())
         .build();
   }
 
@@ -343,10 +345,10 @@ public class TeamService {
         .orElseThrow(() -> new ItemNotFoundException(ErrorConstants.USER_NOT_FOUND));
   }
 
-  private Repo requireRepo(final String repoName) {
+  private RepoInfo requireRepo(final String repoName) {
 
-    return this.repoRepository
-        .findByName(repoName)
+    return this.repoTxService
+        .findRepoByName(repoName)
         .orElseThrow(() -> new ItemNotFoundException(ProtocolErrorCodes.REPO_NOT_FOUND));
   }
 

@@ -17,13 +17,9 @@ package io.repsy.os.shared.team.entities;
 
 import io.repsy.core.uuidv7.UuidV7;
 import io.repsy.os.generated.model.TeamPermission;
-import io.repsy.os.shared.repo.entities.Repo;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
@@ -54,11 +50,6 @@ public class TeamRepo {
   @Column(name = "repo_id", columnDefinition = "uuid", nullable = false, updatable = false)
   private UUID repoId;
 
-  /** The repository, read only: {@link #repoId} writes the column. */
-  @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "repo_id", nullable = false, insertable = false, updatable = false)
-  private Repo repo;
-
   @Column(name = "can_read", nullable = false)
   private boolean canRead;
 
@@ -81,10 +72,15 @@ public class TeamRepo {
 
   /** The level the flags stand for. */
   public TeamPermission getPermission() {
-    if (this.canManage) {
+    return permissionOf(this.canWrite, this.canManage);
+  }
+
+  /** The level two flags stand for: managing carries writing, and every grant reads. */
+  public static TeamPermission permissionOf(final boolean canWrite, final boolean canManage) {
+    if (canManage) {
       return TeamPermission.MANAGE;
     }
 
-    return this.canWrite ? TeamPermission.WRITE : TeamPermission.READ;
+    return canWrite ? TeamPermission.WRITE : TeamPermission.READ;
   }
 }

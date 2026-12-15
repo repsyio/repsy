@@ -1,0 +1,55 @@
+<section data-testid="settings-users" id="users" class="scroll-mt-[100px]">
+  <button
+    type="button"
+    data-testid="settings-users-toggle"
+    [attr.aria-expanded]="isOpen"
+    aria-controls="settings-users-body"
+    [class.rounded-b-[12px]]="!isOpen"
+    class="flex w-full items-center justify-between rounded-t-[12px] border border-[#404141] bg-[#101112] p-[24px] text-left"
+    (click)="onToggle()"
+  >
+    <span>
+      <span class="block font-medium text-[#FDFDFD]">Users</span>
+      <span class="mt-1 block text-[14px] text-[#9FA0A0]"
+        >Who can use this repository, and whether it comes from their role or a team.</span
+      >
+    </span>
+    <i
+      [class]="isOpen ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'"
+      class="text-[20px] text-[#9FA0A0]"
+      aria-hidden="true"
+    ></i>
+  </button>
+  @if (isOpen) {
+    <div
+      id="settings-users-body"
+      class="flex flex-col gap-2 rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-[24px]"
+    >
+      @for (user of users; track user.username) {
+        <div
+          data-testid="repo-user-row"
+          class="flex flex-col gap-2 rounded-lg border border-[#404141] p-[20px] sm:flex-row sm:items-center sm:justify-between"
+        >
+          <span class="truncate text-[14px] text-[#FDFDFD]">{{ user.username }}</span>
+          <div class="flex items-center gap-3 text-[12px] text-[#9FA0A0]">
+            <span data-testid="repo-user-level">{{ levelOf(user) }}</span>
+            @if (user.permissionSource === 'TEAM' && user.team) {
+              <a
+                data-testid="repo-user-source"
+                [routerLink]="['/users/teams', user.team]"
+                class="rounded-full border border-[#404141] px-2 py-0.5 hover:text-[#FDFDFD]"
+                >Team: {{ user.team }}</a
+              >
+            } @else {
+              <span data-testid="repo-user-source" class="rounded-full border border-[#404141] px-2 py-0.5"
+                >Direct ({{ user.role === 'ADMIN' ? 'admin' : 'user' }})</span
+              >
+            }
+          </div>
+        </div>
+      } @empty {
+        <p class="text-[14px] text-[#9FA0A0]">No user.</p>
+      }
+    </div>
+  }
+</section>

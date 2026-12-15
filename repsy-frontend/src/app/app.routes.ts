@@ -32,6 +32,8 @@ import { RepositoryComponent } from './panel/pages/repository/repository.compone
 import { SecurityComponent } from './panel/pages/security/security.component';
 import { SecurityComponentsComponent } from './panel/pages/security-components/security-components.component';
 import { SettingsComponent } from './panel/pages/settings/settings.component';
+import { TeamComponent } from './panel/pages/team/team/team.component';
+import { TeamsComponent } from './panel/pages/team/teams/teams.component';
 import { UserManagementComponent } from './panel/pages/user/user-management/user-management.component';
 import { PanelLayoutComponent } from './panel/shared/layout/panel-layout.component';
 
@@ -85,6 +87,22 @@ export const routes: Routes = [
         canActivate: [AuthGuard, adminGuard],
         title: 'repsy | User Management',
         component: UserManagementComponent,
+      },
+      // RPS-2877: the teams of the instance, nested under the reserved `users` so no new reserved repository name
+      // is needed. Every user reads them; an ADMIN changes them.
+      {
+        path: 'users/teams',
+        pathMatch: 'full',
+        canActivate: [AuthGuard],
+        title: 'repsy | Teams',
+        component: TeamsComponent,
+      },
+      {
+        path: 'users/teams/:teamSlug',
+        pathMatch: 'full',
+        canActivate: [AuthGuard],
+        title: 'repsy | Team',
+        component: TeamComponent,
       },
       {
         path: 'security',
