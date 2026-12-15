@@ -15,22 +15,39 @@
 ///
 
 import { NgOptimizedImage } from '@angular/common';
+import { HttpContext } from '@angular/common/http';
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
-import { TeamInfo, TeamMemberItem, TeamPermission, TeamRepoItem, TeamsApi } from '../../../../../generated/api';
+import {
+  ReposApi,
+  TeamInfo,
+  TeamMemberItem,
+  TeamPermission,
+  TeamRepoItem,
+  TeamsApi,
+  UsersApi,
+} from '../../../../../generated/api';
+import { SILENT_ERROR } from '../../../../shared/interceptors/error-handler.interceptor';
 import { DangerModalService } from '../../../shared/components/modals/danger-modal/danger-modal.service';
 import { SelectorComponent } from '../../../shared/components/selector/selector.component';
+import { SuggestInputComponent, SuggestOption } from '../../../shared/components/suggest-input/suggest-input.component';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { ProfileService } from '../../profile/services/profile.service';
 import { IGNORE_FAILURE, TEAM_PAGE_SIZE } from '../teams/teams.component';
 
+/** How many suggestions a field lists (RPS-2911). */
+const SUGGESTION_COUNT = 10;
+
+/** A failed lookup of suggestions only empties the list: no error toast while the admin types. */
+const silent = (): HttpContext => new HttpContext().set(SILENT_ERROR, true);
+
 /** One team of the instance (RPS-2877): its members and its repository grants; an ADMIN changes both. */
 @Component({
   selector: 'app-team',
-  imports: [FormsModule, RouterLink, NgOptimizedImage, SelectorComponent],
+  imports: [FormsModule, RouterLink, NgOptimizedImage, SelectorComponent, SuggestInputComponent],
   templateUrl: './team.component.html',
 })
 export class TeamComponent implements OnInit {
@@ -44,15 +61,39 @@ export class TeamComponent implements OnInit {
   newRepo = '';
   newPermission: TeamPermission = 'MANAGE';
 
+  /** Users of the instance whose username contains what is typed (RPS-2911). */
+  readonly searchUsers = (q: string): Promise<SuggestOption[]> =>
+    firstValueFrom(
+      this.usersApi.listUsers(q || undefined, 0, SUGGESTION_COUNT, undefined, 'body', false, { context: silent() }),
+    ).then((page) => (page.content ?? []).map((user) => ({ value: user.username, hint: user.role.toLowerCase() })));
+
+  /** Repositories of the instance whose name contains what is typed (RPS-2911). */
+  readonly searchRepos = (q: string): Promise<SuggestOption[]> =>
+    firstValueFrom(
+      this.reposApi.listRepos(undefined, q || undefined, 0, SUGGESTION_COUNT, undefined, 'body', false, {
+        context: silent(),
+      }),
+    ).then((page) => (page.content ?? []).map((repo) => ({ value: repo.name, hint: repo.type?.toLowerCase() })));
+
   constructor(
     route: ActivatedRoute,
     private readonly teamsApi: TeamsApi,
+    private readonly usersApi: UsersApi,
+    private readonly reposApi: ReposApi,
     private readonly profileService: ProfileService,
     private readonly toastService: ToastService,
     private readonly dangerModalService: DangerModalService,
     private readonly router: Router,
   ) {
     this.teamSlug = route.snapshot.paramMap.get('teamSlug') ?? '';
+  }
+
+  get memberNames(): string[] {
+    return this.members.map((member) => member.username);
+  }
+
+  get repoNames(): string[] {
+    return this.repos.map((repo) => repo.repoName);
   }
 
   ngOnInit(): void {
