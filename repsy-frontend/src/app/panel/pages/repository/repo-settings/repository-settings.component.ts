@@ -37,6 +37,7 @@ import { PackageOverrideComponent } from './package-override/package-override.co
 import { RepoAuditLogComponent } from './repo-audit-log/repo-audit-log.component';
 import { RepoInfoComponent } from './repo-info/repo-info.component';
 import { RepoStorageComponent } from './repo-storage/repo-storage.component';
+import { RepoUsersComponent } from './repo-users/repo-users.component';
 import { RetentionPolicyComponent } from './retention-policy/retention-policy.component';
 import { SbomSettingComponent } from './sbom-setting/sbom-setting.component';
 import { SignatureComponent } from './signature/signature.component';
@@ -59,6 +60,7 @@ import { VulnerabilityScanningComponent } from './vulnerability-scanning/vulnera
     CleanupPolicyComponent,
     RetentionPolicyComponent,
     RepoAuditLogComponent,
+    RepoUsersComponent,
     DeleteUntaggedManifestsComponent,
     DeleteOrphanLayersComponent,
     MavenVersionAllowanceComponent,

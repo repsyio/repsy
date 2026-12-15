@@ -172,7 +172,14 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "listSecurityScans",
           "getSecurityScansSummary",
           "listAuditEvents",
-          "exportAuditEvents");
+          "exportAuditEvents",
+          "createTeam",
+          "updateTeam",
+          "deleteTeam",
+          "addTeamMember",
+          "removeTeamMember",
+          "grantTeamRepo",
+          "revokeTeamRepo");
 
   /** The {@code x-forbidden-by} reason of a 403 that a signed-in USER gets for lacking a role. */
   private static final String ROLE = "role";
@@ -251,7 +258,10 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "runId",
           "scanId",
           // The SBOM format of a version (RPS-2815), such as cyclonedx.
-          "format");
+          "format",
+          // A team and a member of it (RPS-2877), the names Cloud's org teams use.
+          "teamSlug",
+          "username");
 
   /** What a panel JSON property or a query or path parameter is called: camelCase. */
   private static final Pattern CAMEL_CASE = Pattern.compile("[a-z][a-zA-Z0-9]*");

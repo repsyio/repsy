@@ -72,6 +72,13 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<AuditAction, string>> = {
   'docker.tag.push': 'Pushed tag',
   'docker.tag.delete': 'Deleted tag',
   'docker.unused-delete': 'Deleted unused manifests and layers',
+  'team.create': 'Created team',
+  'team.update': 'Updated team',
+  'team.delete': 'Deleted team',
+  'team.member-add': 'Added team member',
+  'team.member-remove': 'Removed team member',
+  'team.repo-grant': 'Granted team repository access',
+  'team.repo-revoke': 'Revoked team repository access',
 };
 
 /** A filter choice of the audit log: a group of actions by what they act on. */
@@ -85,6 +92,7 @@ export interface AuditActionGroup {
 export const AUDIT_ACTION_GROUPS: readonly AuditActionGroup[] = [
   { label: 'Sign-ins', prefixes: ['auth.'] },
   { label: 'Users', prefixes: ['user.'] },
+  { label: 'Teams', prefixes: ['team.'] },
   { label: 'Tokens and applications', prefixes: ['access-token.', 'deploy-token.', 'connector.'] },
   { label: 'Repositories', prefixes: ['repo.', 'key-store.'] },
   { label: 'Policies and runs', prefixes: ['retention-', 'cleanup-'] },

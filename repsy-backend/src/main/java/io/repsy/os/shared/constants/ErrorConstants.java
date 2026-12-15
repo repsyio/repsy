@@ -49,6 +49,10 @@ public final class ErrorConstants {
   public static final String REPO_EXISTS = "repoExists";
   public static final String REPO_NAME_RESERVED = "repoNameReserved";
   public static final String SESSION_EXPIRED = "sessionExpired";
+  public static final String TEAM_EXISTS = "teamExists";
+  public static final String TEAM_GRANT_NOT_FOUND = "teamGrantNotFound";
+  public static final String TEAM_MEMBER_NOT_FOUND = "teamMemberNotFound";
+  public static final String TEAM_NOT_FOUND = "teamNotFound";
   public static final String USERNAME_IN_USE = "usernameInUse";
   public static final String USER_NOT_FOUND = "userNotFound";
   public static final String VERSION_POLICY_EXEMPT_TAGS_INVALID = "versionPolicyExemptTagsInvalid";

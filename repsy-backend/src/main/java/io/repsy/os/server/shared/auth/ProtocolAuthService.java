@@ -38,6 +38,7 @@ import io.repsy.os.shared.auth.utils.JwtUtils;
 import io.repsy.os.shared.auth.utils.TokenRealm;
 import io.repsy.os.shared.constants.ErrorConstants;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
+import io.repsy.os.shared.team.services.TeamGrantService;
 import io.repsy.os.shared.token.dtos.PersonalAccessTokenInfo;
 import io.repsy.os.shared.token.dtos.TokenScope;
 import io.repsy.os.shared.token.dtos.TokenType;
@@ -78,6 +79,7 @@ public class ProtocolAuthService {
 
   private @Nullable RevokedProtocolTokenService revokedTokens;
   private @Nullable PersonalAccessTokenService personalAccessTokens;
+  private @Nullable TeamGrantService teamGrants;
 
   /**
    * Setter-injected so that the protocol auth components, which all pass the five arguments above
@@ -98,6 +100,15 @@ public class ProtocolAuthService {
   public void setPersonalAccessTokens(
       final @Nullable PersonalAccessTokenService personalAccessTokens) {
     this.personalAccessTokens = personalAccessTokens;
+  }
+
+  /**
+   * Setter-injected for the same reason as {@link #setRevokedTokens}. Without it (a unit test that
+   * builds a component by hand) no team grant is known, so only an ADMIN manages (RPS-2877).
+   */
+  @Autowired(required = false)
+  public void setTeamGrants(final @Nullable TeamGrantService teamGrants) {
+    this.teamGrants = teamGrants;
   }
 
   /**
@@ -135,7 +146,7 @@ public class ProtocolAuthService {
 
     final var bearerToken = authHeader.substring(AUTH_BEARER.length());
 
-    if (this.tryAuthorizeWithPatBearer(bearerToken, permission)) {
+    if (this.tryAuthorizeWithPatBearer(bearerToken, permission, repoId)) {
       return;
     }
 
@@ -166,7 +177,8 @@ public class ProtocolAuthService {
               permission);
 
       // The JWT of a personal access token exchange (Docker): the token row is read again.
-      case PERSONAL_ACCESS_TOKEN -> this.authorizePersonalAccessTokenJwt(authHeader, permission);
+      case PERSONAL_ACCESS_TOKEN ->
+          this.authorizePersonalAccessTokenJwt(authHeader, permission, repoId);
 
       // A scanner token is repo-scoped and has no user; only Docker knows how to authorize one, so
       // every other protocol keeps refusing it through the hook's default.
@@ -176,7 +188,7 @@ public class ProtocolAuthService {
       // (RPS-986).
       case ANONYMOUS -> throw new UnAuthorizedException(ProtocolErrorCodes.UN_AUTHORIZED);
 
-      case null, default -> this.authorizeJWTRequest(authHeader, permission);
+      case null, default -> this.authorizeJWTRequest(authHeader, permission, repoId);
     }
   }
 
@@ -281,7 +293,7 @@ public class ProtocolAuthService {
       throw new UnAuthorizedException(ProtocolErrorCodes.UN_AUTHORIZED);
     }
 
-    if (this.tryAuthorizeWithPat(credentials.getPassword(), permission)) {
+    if (this.tryAuthorizeWithPat(credentials.getPassword(), permission, repoId)) {
       return;
     }
 
@@ -289,7 +301,7 @@ public class ProtocolAuthService {
       return;
     }
 
-    this.handleUsernamePasswordAuthentication(credentials, permission);
+    this.handleUsernamePasswordAuthentication(credentials, permission, repoId);
   }
 
   /**
@@ -300,15 +312,26 @@ public class ProtocolAuthService {
   public PermissionInfo authorizeUser(
       final @Nullable UserInfo userInfo, final Permission permission) {
 
+    return this.authorizeUser(userInfo, permission, null);
+  }
+
+  /**
+   * Like {@link #authorizeUser(UserInfo, Permission)} on one repo: a user who is no ADMIN manages
+   * it when one of their teams does (RPS-2877). The effective permission is the highest of the
+   * user's own (every user reads and writes, an ADMIN manages) and their teams' grants.
+   */
+  public PermissionInfo authorizeUser(
+      final @Nullable UserInfo userInfo, final Permission permission, final @Nullable UUID repoId) {
+
     if (userInfo == null) {
       throw new UnAuthorizedException(ProtocolErrorCodes.UN_AUTHORIZED);
     }
 
-    this.checkPermission(userInfo, permission);
+    final var canManage = this.canManage(userInfo, repoId);
 
-    final var isAdmin = userInfo.getRole() == UserRole.ADMIN;
+    checkPermission(permission, canManage);
 
-    return PermissionInfo.builder().canRead(true).canWrite(true).canManage(isAdmin).build();
+    return PermissionInfo.builder().canRead(true).canWrite(true).canManage(canManage).build();
   }
 
   /**
@@ -322,13 +345,33 @@ public class ProtocolAuthService {
   public PermissionInfo authorizePanelUser(
       final @Nullable UserInfo userInfo, final Permission permission) {
 
-    if (userInfo != null
-        && permission == Permission.MANAGE
-        && userInfo.getRole() != UserRole.ADMIN) {
+    return this.authorizePanelUser(userInfo, permission, null);
+  }
+
+  /** Like {@link #authorizePanelUser(UserInfo, Permission)} on one repo, with its team grants. */
+  public PermissionInfo authorizePanelUser(
+      final @Nullable UserInfo userInfo, final Permission permission, final @Nullable UUID repoId) {
+
+    if (userInfo != null && permission == Permission.MANAGE && !this.canManage(userInfo, repoId)) {
       throw new AccessNotAllowedException(ProtocolErrorCodes.ACCESS_DENIED);
     }
 
-    return this.authorizeUser(userInfo, permission);
+    return this.authorizeUser(userInfo, permission, repoId);
+  }
+
+  /**
+   * Whether the user manages the repo: an ADMIN manages every repo, a USER the repos a team of
+   * theirs manages (RPS-2877). Without a repo only the role counts.
+   */
+  protected boolean canManage(final UserInfo userInfo, final @Nullable UUID repoId) {
+
+    if (userInfo.getRole() == UserRole.ADMIN) {
+      return true;
+    }
+
+    final var grants = this.teamGrants;
+
+    return repoId != null && grants != null && grants.managesViaTeam(userInfo.getId(), repoId);
   }
 
   /** Authorizes a web UI API request to one repo, see {@link #authorizePanelUser}. */
@@ -387,7 +430,7 @@ public class ProtocolAuthService {
     final var secret = AuthUtils.personalAccessTokenSecretOf(authHeader);
 
     if (secret != null) {
-      this.authorizePanelPersonalAccessToken(secret, permission, scanRead);
+      this.authorizePanelPersonalAccessToken(secret, permission, scanRead, null);
       return;
     }
 
@@ -406,15 +449,18 @@ public class ProtocolAuthService {
    * manages.
    */
   private PermissionInfo authorizePanelPersonalAccessToken(
-      final String secret, final Permission permission, final boolean scanRead) {
+      final String secret,
+      final Permission permission,
+      final boolean scanRead,
+      final @Nullable UUID repoId) {
 
     final var token = this.authenticateWithPat(secret);
 
     AuditCallerUtils.remember(
         AuditActor.accessToken(token.id(), token.username(), token.name(), token.isConnector()));
 
-    final var isAdmin =
-        this.userTxService.getAuthenticatedUserById(token.userId()).getRole() == UserRole.ADMIN;
+    final var managesRepo =
+        this.canManage(this.userTxService.getAuthenticatedUserById(token.userId()), repoId);
 
     final var permissionInfo =
         PermissionInfo.builder()
@@ -423,7 +469,7 @@ public class ProtocolAuthService {
                     ? TokenScope.permitsScanRead(token.scopes())
                     : TokenScope.permits(token.scopes(), Permission.READ))
             .canWrite(TokenScope.permits(token.scopes(), Permission.WRITE))
-            .canManage(TokenScope.permits(token.scopes(), Permission.MANAGE) && isAdmin)
+            .canManage(TokenScope.permits(token.scopes(), Permission.MANAGE) && managesRepo)
             .build();
 
     if (!grants(permissionInfo, permission)) {
@@ -482,16 +528,24 @@ public class ProtocolAuthService {
    */
   protected boolean tryAuthorizeWithPat(final String secret, final Permission permission) {
 
+    return this.tryAuthorizeWithPat(secret, permission, null);
+  }
+
+  /** Like {@link #tryAuthorizeWithPat(String, Permission)} on one repo, with its team grants. */
+  protected boolean tryAuthorizeWithPat(
+      final String secret, final Permission permission, final @Nullable UUID repoId) {
+
     if (!TokenType.isUserToken(secret)) {
       return false;
     }
 
-    this.authorizePersonalAccessToken(this.authenticateWithPat(secret), permission);
+    this.authorizePersonalAccessToken(this.authenticateWithPat(secret), permission, repoId);
 
     return true;
   }
 
-  private boolean tryAuthorizeWithPatBearer(final String bearerToken, final Permission permission) {
+  private boolean tryAuthorizeWithPatBearer(
+      final String bearerToken, final Permission permission, final UUID repoId) {
 
     if (!TokenType.isUserToken(bearerToken)) {
       return false;
@@ -503,7 +557,7 @@ public class ProtocolAuthService {
       throw this.countedUnAuthorized();
     }
 
-    return this.tryAuthorizeWithPat(bearerToken, permission);
+    return this.tryAuthorizeWithPat(bearerToken, permission, repoId);
   }
 
   /**
@@ -530,7 +584,9 @@ public class ProtocolAuthService {
    * {@code repo:manage} on a user without the role is refused.
    */
   protected void authorizePersonalAccessToken(
-      final PersonalAccessTokenInfo token, final Permission permission) {
+      final PersonalAccessTokenInfo token,
+      final Permission permission,
+      final @Nullable UUID repoId) {
 
     // The prefix keeps a connector token away from the protocol routes; this keeps it away should
     // a row of that kind ever be reached another way (RPS-2660).
@@ -539,7 +595,7 @@ public class ProtocolAuthService {
     }
 
     if (permission == Permission.MANAGE) {
-      this.checkManage(this.userTxService.getAuthenticatedUserById(token.userId()));
+      this.checkManage(this.userTxService.getAuthenticatedUserById(token.userId()), repoId);
     }
 
     this.touchPersonalAccessToken(token);
@@ -581,14 +637,15 @@ public class ProtocolAuthService {
    * answered {@code unAuthorized} and is not counted: the JWT is one Repsy signed, not a guess.
    */
   private void authorizePersonalAccessTokenJwt(
-      final String authHeader, final Permission permission) {
+      final String authHeader, final Permission permission, final UUID repoId) {
 
     final var tokenId = this.jwtUtils.extractUserId(authHeader, TokenRealm.PROTOCOL);
 
     this.authorizePersonalAccessToken(
         this.findLivePersonalAccessToken(tokenId)
             .orElseThrow(() -> new UnAuthorizedException(ProtocolErrorCodes.UN_AUTHORIZED)),
-        permission);
+        permission,
+        repoId);
   }
 
   /** The token with this id if it exists and has not expired, for a JWT minted from it. */
@@ -704,9 +761,10 @@ public class ProtocolAuthService {
     }
   }
 
-  private void authorizeJWTRequest(final String authHeader, final Permission permission) {
+  private void authorizeJWTRequest(
+      final String authHeader, final Permission permission, final UUID repoId) {
 
-    this.authorizeUser(this.authenticateJwtUser(authHeader), permission);
+    this.authorizeUser(this.authenticateJwtUser(authHeader), permission, repoId);
   }
 
   /**
@@ -739,12 +797,13 @@ public class ProtocolAuthService {
     return userInfo;
   }
 
+  /** Authorizes a username and password on one repo, with the user's team grants (RPS-2877). */
   protected void handleUsernamePasswordAuthentication(
-      final Credentials credentials, final Permission permission) {
+      final Credentials credentials, final Permission permission, final @Nullable UUID repoId) {
 
     final var userInfo = this.authenticateWithPassword(credentials);
 
-    this.authorizeUser(userInfo, permission);
+    this.authorizeUser(userInfo, permission, repoId);
 
     AuditCallerUtils.remember(AuditActor.user(userInfo.getId(), userInfo.getUsername()));
   }
@@ -851,8 +910,9 @@ public class ProtocolAuthService {
     final var secret = AuthUtils.personalAccessTokenSecretOf(authHeader);
     final var permissionInfo =
         secret != null
-            ? this.authorizePanelPersonalAccessToken(secret, permission, scanRead)
-            : this.authorizePanelUser(this.authenticateUser(authHeader), permission);
+            ? this.authorizePanelPersonalAccessToken(secret, permission, scanRead, repoInfo.getId())
+            : this.authorizePanelUser(
+                this.authenticateUser(authHeader), permission, repoInfo.getId());
 
     return RepoPermissionInfo.builder()
         .repoName(repoInfo.getName())
@@ -914,21 +974,24 @@ public class ProtocolAuthService {
    * ADMIN role. The README documents this model (RPS-939), and {@code ProtocolAuthServiceTest} pins
    * it.
    */
-  private void checkPermission(final UserInfo userInfo, final Permission permission) {
+  private static void checkPermission(final Permission permission, final boolean canManage) {
 
-    switch (permission) {
-      case READ, WRITE -> {
-        /* All authenticated users have read/write permission */
-      }
-      case MANAGE -> this.checkManage(userInfo);
-      default -> throw new UnAuthorizedException(ProtocolErrorCodes.UN_AUTHORIZED);
+    final var allowed =
+        switch (permission) {
+          // All authenticated users read and write
+          case READ, WRITE -> true;
+          // An admin, or a user whose team manages the repository
+          case MANAGE -> canManage;
+          default -> false;
+        };
+
+    if (!allowed) {
+      throw new UnAuthorizedException(ProtocolErrorCodes.UN_AUTHORIZED);
     }
   }
 
-  private void checkManage(final UserInfo userInfo) {
+  private void checkManage(final UserInfo userInfo, final @Nullable UUID repoId) {
 
-    if (userInfo.getRole() != UserRole.ADMIN) {
-      throw new UnAuthorizedException(ProtocolErrorCodes.UN_AUTHORIZED);
-    }
+    checkPermission(Permission.MANAGE, this.canManage(userInfo, repoId));
   }
 }

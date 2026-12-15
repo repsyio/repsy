@@ -71,6 +71,8 @@ describe('app routes', () => {
         'profile/settings',
         'repositories',
         'users',
+        'users/teams',
+        'users/teams/:teamSlug',
         'security',
         'security/components',
         'audit-log',

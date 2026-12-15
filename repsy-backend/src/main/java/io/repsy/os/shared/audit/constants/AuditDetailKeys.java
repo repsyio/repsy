@@ -66,6 +66,12 @@ public final class AuditDetailKeys {
   public static final String ORPHAN_LAYERS = "orphanLayers";
   public static final String IMAGE = "image";
 
+  /** The username of a team member (RPS-2877). */
+  public static final String MEMBER = "member";
+
+  /** The permission a team had on a repo before a grant changed or revoked it (RPS-2877). */
+  public static final String PREVIOUS_PERMISSION = "previousPermission";
+
   /** Every allowed key. */
   public static final Set<String> ALL =
       Set.of(
@@ -96,7 +102,9 @@ public final class AuditDetailKeys {
           FREED_BYTES,
           DELETED_MANIFESTS,
           ORPHAN_LAYERS,
-          IMAGE);
+          IMAGE,
+          MEMBER,
+          PREVIOUS_PERMISSION);
 
   private AuditDetailKeys() {}
 }

@@ -76,6 +76,7 @@
       <div><app-deploy-token [repoType]="repoType" [activeRepository]="activeRepository"></app-deploy-token></div>
       <div><app-repo-storage [repoType]="repoType" [repoName]="activeRepository?.repoName" /></div>
       @if (activeRepository?.canManage) {
+        <div><app-repo-users [repoName]="activeRepository.repoName" /></div>
         <div><app-repo-audit-log [repoName]="activeRepository.repoName" /></div>
       }
       <div><app-repo-info [repoType]="repoType" [activeRepository]="activeRepository" /></div>

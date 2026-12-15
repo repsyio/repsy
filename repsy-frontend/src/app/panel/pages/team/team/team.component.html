@@ -1,0 +1,143 @@
+<!-- RPS-2877: Repsy Cloud's team page (the card sections of the repository collaborators), for the instance. -->
+<div class="space-y-[24px]">
+  <div class="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+    <div class="min-w-0">
+      <nav aria-label="Breadcrumb" class="mb-2 flex items-center gap-2 text-[14px]">
+        <a routerLink="/users/teams" class="text-[#9FA0A0] hover:text-[#FDFDFD]">Teams</a>
+        <img ngSrc="/assets/icons/cursor/breadcrumb-split.svg" height="16" width="16" alt="" />
+        <span class="text-[#FDFDFD]">{{ teamSlug }}</span>
+      </nav>
+      <h2 data-testid="team-title" class="text-[16px] text-white">{{ team?.name ?? teamSlug }}</h2>
+      @if (team?.description) {
+        <p class="text-[14px] text-[#9FA0A0]">{{ team?.description }}</p>
+      }
+    </div>
+    @if (canManage()) {
+      <button data-testid="team-delete" class="repsy-btn-danger w-full sm:w-auto" (click)="onDeleteTeam()">
+        Delete team
+      </button>
+    }
+  </div>
+
+  <section data-testid="team-members-section">
+    <div class="flex w-full justify-between rounded-t-[12px] border border-[#404141] bg-[#101112] p-4 sm:p-6">
+      <h3 class="font-medium text-[#FDFDFD]">Members</h3>
+      <span class="text-[#9FA0A0]">{{ members.length }}</span>
+    </div>
+    <div class="w-full rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-4 sm:p-6">
+      @if (canManage()) {
+        <form class="mb-6 flex flex-col gap-2 sm:flex-row" (ngSubmit)="onAddMember()">
+          <input
+            data-testid="team-member-input"
+            name="newMember"
+            aria-label="Username"
+            class="input-text-secondary input-inline w-full"
+            placeholder="Username"
+            [(ngModel)]="newMember"
+          />
+          <button
+            data-testid="team-member-add"
+            type="submit"
+            class="repsy-btn-confirm w-full shrink-0 sm:w-auto"
+            [disabled]="!newMember.trim()"
+          >
+            Add
+          </button>
+        </form>
+      }
+      <div class="flex flex-col gap-2">
+        @for (member of members; track member.username) {
+          <div
+            data-testid="team-member-row"
+            class="flex items-center justify-between gap-3 rounded-lg border border-[#404141] p-[20px]"
+          >
+            <div class="flex min-w-0 items-center gap-3">
+              <div
+                class="flex h-[35px] w-[35px] shrink-0 items-center justify-center rounded-full bg-linear-to-br from-[#FFF0F8] to-[#5CDBFF]"
+                aria-hidden="true"
+              >
+                <span class="text-[20px] text-[#07080A]">{{ member.username[0].toUpperCase() }}</span>
+              </div>
+              <span class="truncate text-[14px] text-[#FDFDFD]">{{ member.username }}</span>
+            </div>
+            @if (canManage()) {
+              <button data-testid="team-member-remove" class="repsy-btn-secondary" (click)="onRemoveMember(member)">
+                Remove
+              </button>
+            }
+          </div>
+        } @empty {
+          <p class="text-[14px] text-[#9FA0A0]">No member in this team.</p>
+        }
+      </div>
+    </div>
+  </section>
+
+  <section data-testid="team-repos-section">
+    <div class="flex w-full justify-between rounded-t-[12px] border border-[#404141] bg-[#101112] p-4 sm:p-6">
+      <h3 class="font-medium text-[#FDFDFD]">Repositories</h3>
+      <span class="text-[#9FA0A0]">{{ repos.length }}</span>
+    </div>
+    <div class="w-full rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-4 sm:p-6">
+      <p class="mb-6 text-[14px] text-[#9FA0A0]">
+        Every user reads and writes every repository; a MANAGE grant lets the members manage it too.
+      </p>
+      @if (canManage()) {
+        <form class="mb-6 flex flex-col gap-2 sm:flex-row" (ngSubmit)="onGrant(newRepo.trim(), newPermission)">
+          <input
+            data-testid="team-repo-input"
+            name="newRepo"
+            aria-label="Repository name"
+            class="input-text-secondary input-inline w-full"
+            placeholder="Repository name"
+            [(ngModel)]="newRepo"
+          />
+          <app-selector
+            data-testid="team-repo-permission"
+            class="shrink-0"
+            [options]="permissions"
+            [selectedOption]="newPermission"
+            (choose)="newPermission = $any($event)"
+          />
+          <button
+            data-testid="team-repo-grant"
+            type="submit"
+            class="repsy-btn-confirm w-full shrink-0 sm:w-auto"
+            [disabled]="!newRepo.trim()"
+          >
+            Grant
+          </button>
+        </form>
+      }
+      <div class="flex flex-col gap-2">
+        @for (repo of repos; track repo.repoName) {
+          <div
+            data-testid="team-repo-row"
+            class="flex flex-col gap-3 rounded-lg border border-[#404141] p-[20px] sm:flex-row sm:items-center sm:justify-between"
+          >
+            <a [routerLink]="['/', repo.repoName]" class="truncate text-[14px] text-[#FDFDFD] hover:underline">
+              {{ repo.repoName }}
+            </a>
+            <div class="flex items-center gap-2">
+              @if (canManage()) {
+                <app-selector
+                  data-testid="team-repo-row-permission"
+                  [options]="permissions"
+                  [selectedOption]="repo.permission"
+                  (choose)="onGrant(repo.repoName, $any($event))"
+                />
+                <button data-testid="team-repo-revoke" class="repsy-btn-secondary" (click)="onRevoke(repo)">
+                  Revoke
+                </button>
+              } @else {
+                <span class="text-[12px] text-[#9FA0A0] capitalize">{{ repo.permission.toLowerCase() }}</span>
+              }
+            </div>
+          </div>
+        } @empty {
+          <p class="text-[14px] text-[#9FA0A0]">No repository granted to this team.</p>
+        }
+      </div>
+    </div>
+  </section>
+</div>

@@ -438,7 +438,18 @@ class PagedListsIT extends AbstractIT {
               RepoType.NPM,
               "/api/repos/{repo}/retention-policy/runs/" + SCAN_ID + "/versions",
               false,
-              "deletedAt"));
+              "deletedAt"),
+          list("listTeams", null, "/api/teams", false, "id", "createdAt", "name", "slug"),
+          // No such team, so these two are a 404; paging and sort are checked before the lookup.
+          list("listTeamMembers", null, "/api/teams/paged-none/members", false, "id", "createdAt"),
+          list("listTeamRepos", null, "/api/teams/paged-none/repos", false, "id", "createdAt"),
+          list(
+              "listRepoUsers",
+              RepoType.NPM,
+              "/api/repos/{repo}/users",
+              true,
+              "createdAt",
+              "username"));
 
   static Stream<Endpoint> endpoints() {
     return ENDPOINTS.stream();

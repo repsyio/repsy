@@ -161,9 +161,9 @@ public class DockerAuthenticator extends ProtocolAuthService implements DockerAu
     }
 
     final var token = this.authenticateWithPat(credentials.getPassword());
-    final var admin =
-        this.userTxService.getAuthenticatedUserById(token.userId()).getRole() == UserRole.ADMIN;
-    final var narrowed = PatDockerGrants.narrow(grants, token.scopes(), admin);
+    final var owner = this.userTxService.getAuthenticatedUserById(token.userId());
+    final var narrowed =
+        PatDockerGrants.narrow(grants, token.scopes(), name -> this.managesImage(owner, name));
 
     this.touchPersonalAccessToken(token);
 
@@ -185,8 +185,8 @@ public class DockerAuthenticator extends ProtocolAuthService implements DockerAu
 
     final var userInfo = this.authenticateWithPassword(credentials);
 
-    // Every user may read and write every repo (OS has no per-repo roles); only an ADMIN manages.
-    final var rights = new PatDockerGrants.Rights(true, true, userInfo.getRole() == UserRole.ADMIN);
+    // Every user may read and write every repo; an ADMIN manages every repo and a USER the repos a
+    // team of theirs manages (RPS-2877).
 
     final var token =
         this.jwtUtils.createProtocolToken(
@@ -194,7 +194,9 @@ public class DockerAuthenticator extends ProtocolAuthService implements DockerAu
             userInfo.getUsername(),
             TIMEOUT_ACCESS_TOKEN,
             userInfo.getTokenVersion(),
-            PatDockerGrants.narrow(grants, _ -> rights));
+            PatDockerGrants.narrow(
+                grants,
+                name -> new PatDockerGrants.Rights(true, true, this.managesImage(userInfo, name))));
 
     return Optional.of(token);
   }
@@ -230,6 +232,22 @@ public class DockerAuthenticator extends ProtocolAuthService implements DockerAu
             PatDockerGrants.narrow(grants, name -> this.deployTokenRights(deployToken, name)));
 
     return Optional.of(token);
+  }
+
+  /** Whether the user manages the repo of {@code name}, a {@code <repo>/<image>}. */
+  private boolean managesImage(final UserInfo userInfo, final String name) {
+
+    if (userInfo.getRole() == UserRole.ADMIN) {
+      return true;
+    }
+
+    final var separator = name.indexOf('/');
+
+    return separator > 0
+        && this.repoTxService
+            .findRepoByNameAndType(name.substring(0, separator), RepoType.DOCKER)
+            .map(repo -> this.canManage(userInfo, repo.getStorageKey()))
+            .orElse(false);
   }
 
   private PatDockerGrants.Rights deployTokenRights(
