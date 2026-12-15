@@ -302,6 +302,382 @@ paths:
         '404':
           "$ref": "#/components/responses/NotFound"
       summary: Reset a user's password
+  # region: teams
+  "/api/teams":
+    post:
+      tags:
+        - teams
+      operationId: createTeam
+      summary: Create a team
+      description: >-
+        Creates a team of the instance (RPS-2877, the OS counterpart of Repsy Cloud's
+        `createOrgTeam`). ADMIN only. Its slug, the team's name in the API, is the name in lower case
+        with every run of other characters than letters and digits as one `-`; a slug the instance
+        has is 409 `teamExists`.
+      x-forbidden-by: [role]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/TeamForm"
+        required: true
+      responses:
+        '201':
+          description: Team created. The `Location` header is its route, `/api/teams/{teamSlug}`.
+          headers:
+            Location:
+              description: URI of the team
+              schema:
+                type: string
+                format: uri
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TeamInfo"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '409':
+          description: 'The instance has a team with this slug (`teamExists`).'
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/ProblemDetail"
+    get:
+      tags:
+        - teams
+      operationId: listTeams
+      summary: List the teams
+      description: >-
+        The teams of the instance, for every signed-in user (a personal access token needs
+        `repo:read`). Sortable by `id`, `createdAt`, `name`, `slug`; the default is `name,asc`.
+      parameters:
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/Size"
+        - "$ref": "#/components/parameters/Sort"
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      x-forbidden-by: [token-scope]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PagedModelTeamItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByTokenScope"
+  "/api/teams/{teamSlug}":
+    parameters:
+      - name: teamSlug
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - teams
+      operationId: getTeam
+      summary: Get a team
+      description: A team, with how many members and repositories it has, for every signed-in user.
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      x-forbidden-by: [token-scope]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TeamInfo"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByTokenScope"
+        '404':
+          description: 'No such team (`teamNotFound`).'
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/ProblemDetail"
+    patch:
+      tags:
+        - teams
+      operationId: updateTeam
+      summary: Change a team
+      description: >-
+        Changes the name or the description of a team; a field left out is kept, and a new name
+        gives a new slug (409 `teamExists` when the instance has it). ADMIN only.
+      x-forbidden-by: [role]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/TeamUpdateForm"
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TeamInfo"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          description: 'No such team (`teamNotFound`).'
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/ProblemDetail"
+        '409':
+          description: 'The instance has a team with the new slug (`teamExists`).'
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/ProblemDetail"
+    delete:
+      tags:
+        - teams
+      operationId: deleteTeam
+      summary: Delete a team
+      description: Deletes a team with its members and grants. ADMIN only.
+      x-forbidden-by: [role]
+      responses:
+        '204':
+          "$ref": "#/components/responses/NoContent"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          description: 'No such team (`teamNotFound`).'
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/ProblemDetail"
+  "/api/teams/{teamSlug}/members":
+    get:
+      tags:
+        - teams
+      operationId: listTeamMembers
+      summary: List the members of a team
+      description: >-
+        The members of a team, for every signed-in user. Sortable by `id`, `createdAt` (when the
+        member was added); the default is `createdAt,asc`.
+      parameters:
+        - name: teamSlug
+          in: path
+          required: true
+          schema:
+            type: string
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/Size"
+        - "$ref": "#/components/parameters/Sort"
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      x-forbidden-by: [token-scope]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PagedModelTeamMemberItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByTokenScope"
+        '404':
+          description: 'No such team (`teamNotFound`).'
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/ProblemDetail"
+  "/api/teams/{teamSlug}/members/{username}":
+    parameters:
+      - name: teamSlug
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags:
+        - teams
+      operationId: addTeamMember
+      summary: Add a user to a team
+      description: >-
+        Adds a user of the instance to a team; adding one who is in it changes nothing. ADMIN only.
+      x-forbidden-by: [role]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TeamMemberItem"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          description: 'No such team (`teamNotFound`) or no such user (`userNotFound`).'
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/ProblemDetail"
+    delete:
+      tags:
+        - teams
+      operationId: removeTeamMember
+      summary: Remove a user from a team
+      description: Removes a member from a team. ADMIN only.
+      x-forbidden-by: [role]
+      responses:
+        '204':
+          "$ref": "#/components/responses/NoContent"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          description: 'No such team (`teamNotFound`), or the user is not in the team (`teamMemberNotFound`).'
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/ProblemDetail"
+  "/api/teams/{teamSlug}/repos":
+    get:
+      tags:
+        - teams
+      operationId: listTeamRepos
+      summary: List the repositories of a team
+      description: >-
+        The repositories a team is granted, with the permission, for every signed-in user. Sortable
+        by `id`, `createdAt` (when the grant was made); the default is `createdAt,asc`.
+      parameters:
+        - name: teamSlug
+          in: path
+          required: true
+          schema:
+            type: string
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/Size"
+        - "$ref": "#/components/parameters/Sort"
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      x-forbidden-by: [token-scope]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PagedModelTeamRepoItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByTokenScope"
+        '404':
+          description: 'No such team (`teamNotFound`).'
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/ProblemDetail"
+  "/api/teams/{teamSlug}/repos/{repoName}":
+    parameters:
+      - name: teamSlug
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags:
+        - teams
+      operationId: grantTeamRepo
+      summary: Grant a team a permission on a repository
+      description: >-
+        Grants a team a permission on a repository, or changes it. A member of the team gets the
+        highest of their own permission and their teams' grants. In OS every user reads and writes
+        every repository and an ADMIN manages it, so a `MANAGE` grant is the one that lets a USER do
+        more: manage the repository (its settings, its deploy tokens, deletes). ADMIN only.
+      x-forbidden-by: [role]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/TeamRepoForm"
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TeamRepoItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          description: 'No such team (`teamNotFound`) or no such repository (`repoNotFound`).'
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/ProblemDetail"
+    delete:
+      tags:
+        - teams
+      operationId: revokeTeamRepo
+      summary: Take a team's permission on a repository away
+      description: >-
+        Takes a team's permission on a repository away; its members fall back to their next highest
+        source. ADMIN only.
+      x-forbidden-by: [role]
+      responses:
+        '204':
+          "$ref": "#/components/responses/NoContent"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          description: 'No such team (`teamNotFound`), no such repository (`repoNotFound`), or the team has no permission on it (`teamGrantNotFound`).'
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/ProblemDetail"
   # region: profile
   "/api/profile/username":
     patch:
@@ -1380,6 +1756,56 @@ paths:
         '429':
           "$ref": "#/components/responses/TooManyRequests"
       summary: Get permissions for a repository
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/users":
+    get:
+      tags:
+        - repo-users
+      operationId: listRepoUsers
+      summary: List the users of a repository and their permission on it
+      description: >-
+        Every user of the instance with their permission on the repository and where it comes from
+        (RPS-2877): `DIRECT` is the user's role (every USER reads and writes every repository, an
+        ADMIN manages it), `TEAM` a team grant that raises it (`team` names it). Of sources with the
+        same level `DIRECT` comes first. For those who manage the repository. Only users whose
+        username contains `q` (case-insensitive). Sortable by `createdAt`, `username`; the default is
+        `username,asc`.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Only users whose username contains this text, case-insensitive.
+          schema:
+            type: string
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/Size"
+        - "$ref": "#/components/parameters/Sort"
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PagedModelRepoUserListItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
     parameters:
       - name: repoName
         in: path
@@ -7284,6 +7710,13 @@ components:
         - docker.tag.push
         - docker.tag.delete
         - docker.unused-delete
+        - team.create
+        - team.update
+        - team.delete
+        - team.member-add
+        - team.member-remove
+        - team.repo-grant
+        - team.repo-revoke
     AuditActorType:
       type: string
       enum:
@@ -7641,6 +8074,10 @@ components:
             - sha256Mismatch
             - snapshotVersionsAreProhibited
             - tagNotFound
+            - teamExists
+            - teamGrantNotFound
+            - teamMemberNotFound
+            - teamNotFound
             - tokenNotFound
             - tooManyRequests
             - unAuthorized
@@ -7817,6 +8254,210 @@ components:
       required:
         - content
         - page
+    # region: teams
+    TeamForm:
+      type: object
+      description: >-
+        A new team (RPS-2877). Its slug is the name in lower case with every run of other characters
+        than letters and digits as one `-`.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^[A-Za-z0-9][A-Za-z0-9 ._-]*$'
+        description:
+          type:
+            - string
+            - 'null'
+          maxLength: 300
+      required:
+        - name
+    TeamUpdateForm:
+      type: object
+      description: A change of a team; a field left out is kept.
+      properties:
+        name:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 100
+          pattern: '^[A-Za-z0-9][A-Za-z0-9 ._-]*$'
+        description:
+          type:
+            - string
+            - 'null'
+          maxLength: 300
+    TeamInfo:
+      type: object
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+        memberCount:
+          type: integer
+          format: int64
+        repoCount:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - slug
+        - name
+        - memberCount
+        - repoCount
+        - createdAt
+    TeamItem:
+      type: object
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - slug
+        - name
+        - createdAt
+    PagedModelTeamItem:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            "$ref": "#/components/schemas/TeamItem"
+        page:
+          "$ref": "#/components/schemas/PageMetadata"
+      required:
+        - content
+        - page
+    TeamMemberItem:
+      type: object
+      properties:
+        username:
+          type: string
+        addedAt:
+          type: string
+          format: date-time
+      required:
+        - username
+        - addedAt
+    PagedModelTeamMemberItem:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            "$ref": "#/components/schemas/TeamMemberItem"
+        page:
+          "$ref": "#/components/schemas/PageMetadata"
+      required:
+        - content
+        - page
+    TeamPermission:
+      type: string
+      enum:
+        - READ
+        - WRITE
+        - MANAGE
+    TeamRepoForm:
+      type: object
+      properties:
+        permission:
+          "$ref": "#/components/schemas/TeamPermission"
+      required:
+        - permission
+    TeamRepoItem:
+      type: object
+      properties:
+        repoName:
+          type: string
+        permission:
+          "$ref": "#/components/schemas/TeamPermission"
+        grantedAt:
+          type: string
+          format: date-time
+      required:
+        - repoName
+        - permission
+        - grantedAt
+    PagedModelTeamRepoItem:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            "$ref": "#/components/schemas/TeamRepoItem"
+        page:
+          "$ref": "#/components/schemas/PageMetadata"
+      required:
+        - content
+        - page
+    RepoPermissionSource:
+      type: string
+      description: >-
+        Where a permission comes from (RPS-2877): `DIRECT` is the user's role, `TEAM` a team grant.
+      enum:
+        - DIRECT
+        - TEAM
+    RepoUserListItem:
+      type: object
+      properties:
+        username:
+          type: string
+        role:
+          "$ref": "#/components/schemas/UserRole"
+        canRead:
+          type: boolean
+        canWrite:
+          type: boolean
+        canManage:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        permissionSource:
+          "$ref": "#/components/schemas/RepoPermissionSource"
+        team:
+          type:
+            - string
+            - 'null'
+          description: The slug of the team, when the source is `TEAM`.
+      required:
+        - username
+        - role
+        - canRead
+        - canWrite
+        - canManage
+        - createdAt
+        - permissionSource
+    PagedModelRepoUserListItem:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            "$ref": "#/components/schemas/RepoUserListItem"
+        page:
+          "$ref": "#/components/schemas/PageMetadata"
+      required:
+        - content
+        - page
+    # endregion: teams
     # region: profile
     UpdateUsernameForm:
       type: object

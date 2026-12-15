@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import lombok.experimental.UtilityClass;
 import org.apache.commons.lang3.StringUtils;
 
@@ -56,13 +57,26 @@ final class PatDockerGrants {
   static List<String> narrow(
       final List<String> grants, final Collection<TokenScope> scopes, final boolean admin) {
 
-    final var rights =
-        new Rights(
-            TokenScope.permits(scopes, Permission.READ),
-            TokenScope.permits(scopes, Permission.WRITE),
-            admin && TokenScope.permits(scopes, Permission.MANAGE));
+    return narrow(grants, scopes, _ -> admin);
+  }
 
-    return narrow(grants, _ -> rights);
+  /**
+   * Like {@link #narrow(List, Collection, boolean)} where whether the owner manages depends on the
+   * image's repo: an ADMIN manages every repo, a USER the repos a team of theirs manages
+   * (RPS-2877).
+   *
+   * @param manages whether the owner of the token manages the repo of an image
+   */
+  static List<String> narrow(
+      final List<String> grants,
+      final Collection<TokenScope> scopes,
+      final Predicate<String> manages) {
+
+    final var read = TokenScope.permits(scopes, Permission.READ);
+    final var write = TokenScope.permits(scopes, Permission.WRITE);
+    final var manage = TokenScope.permits(scopes, Permission.MANAGE);
+
+    return narrow(grants, name -> new Rights(read, write, manage && manages.test(name)));
   }
 
   /**

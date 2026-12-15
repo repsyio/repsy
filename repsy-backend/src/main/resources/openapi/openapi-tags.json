@@ -47,6 +47,7 @@
     "stripe-webhooks",
     "subscriptions",
     "support",
+    "teams",
     "tenants",
     "tickets",
     "usage",

@@ -68,6 +68,18 @@ public final class AuditActions {
 
   public static final String SCAN_TRIGGER = "scan.trigger";
 
+  // RPS-2877: the teams of the instance (Repsy Cloud records them as org.team.*).
+  public static final String TEAM_CREATE = "team.create";
+  public static final String TEAM_UPDATE = "team.update";
+  public static final String TEAM_DELETE = "team.delete";
+  public static final String TEAM_MEMBER_ADD = "team.member-add";
+  public static final String TEAM_MEMBER_REMOVE = "team.member-remove";
+
+  /** A team was granted a permission on a repo, or its permission changed. */
+  public static final String TEAM_REPO_GRANT = "team.repo-grant";
+
+  public static final String TEAM_REPO_REVOKE = "team.repo-revoke";
+
   /** The refused credentials of one client on one repo's protocol routes, in one window. */
   public static final String AUTH_PROTOCOL_LOGIN = "auth.protocol-login";
 

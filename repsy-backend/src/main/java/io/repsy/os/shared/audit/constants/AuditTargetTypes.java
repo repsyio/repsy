@@ -29,6 +29,7 @@ public final class AuditTargetTypes {
   public static final String PUBLIC_KEY = "public-key";
   public static final String RETENTION_POLICY = "retention-policy";
   public static final String CLEANUP_POLICY = "cleanup-policy";
+  public static final String TEAM = "team";
   public static final String PACKAGE_VERSION = ProtocolAuditActions.TARGET_PACKAGE_VERSION;
   public static final String PACKAGE = ProtocolAuditActions.TARGET_PACKAGE;
 

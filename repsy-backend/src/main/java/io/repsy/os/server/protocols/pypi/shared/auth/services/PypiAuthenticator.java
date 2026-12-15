@@ -54,7 +54,7 @@ public class PypiAuthenticator extends ProtocolAuthService {
       throw new UnAuthorizedException(ProtocolErrorCodes.UN_AUTHORIZED);
     }
 
-    if (super.tryAuthorizeWithPat(credentials.getPassword(), permission)) {
+    if (super.tryAuthorizeWithPat(credentials.getPassword(), permission, repoId)) {
       return;
     }
 
@@ -62,6 +62,6 @@ public class PypiAuthenticator extends ProtocolAuthService {
       return;
     }
 
-    super.handleUsernamePasswordAuthentication(credentials, permission);
+    super.handleUsernamePasswordAuthentication(credentials, permission, repoId);
   }
 }

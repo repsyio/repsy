@@ -172,7 +172,14 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "listSecurityScans",
           "getSecurityScansSummary",
           "listAuditEvents",
-          "exportAuditEvents");
+          "exportAuditEvents",
+          "createTeam",
+          "updateTeam",
+          "deleteTeam",
+          "addTeamMember",
+          "removeTeamMember",
+          "grantTeamRepo",
+          "revokeTeamRepo");
 
   /** The {@code x-forbidden-by} reason of a 403 that a signed-in USER gets for lacking a role. */
   private static final String ROLE = "role";
