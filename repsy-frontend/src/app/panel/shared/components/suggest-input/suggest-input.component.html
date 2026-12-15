@@ -1,0 +1,47 @@
+<div class="relative w-full">
+  <input
+    [attr.data-testid]="inputTestId() || null"
+    type="text"
+    autocomplete="off"
+    role="combobox"
+    aria-autocomplete="list"
+    [attr.aria-label]="label() || null"
+    [attr.aria-expanded]="isOpen() && options().length > 0"
+    [attr.aria-controls]="listId"
+    [attr.aria-activedescendant]="activeIndex() >= 0 ? optionId(activeIndex()) : null"
+    class="input-text-secondary input-inline w-full"
+    [placeholder]="placeholder()"
+    [ngModel]="value()"
+    [ngModelOptions]="{ standalone: true }"
+    (ngModelChange)="onInput($event)"
+    (focus)="onFocus()"
+    (blur)="onBlur()"
+    (keydown)="onKeydown($event)"
+  />
+  @if (isOpen() && options().length > 0) {
+    <ul
+      [id]="listId"
+      data-testid="suggest-input-list"
+      role="listbox"
+      class="absolute z-10 mt-2 max-h-[175px] w-full overflow-y-auto rounded-lg border border-[#404141] bg-[#101112]"
+    >
+      @for (option of options(); track option.value; let i = $index) {
+        <!-- mousedown, not click: it lands before the field's blur closes the list. -->
+        <li
+          [id]="optionId(i)"
+          data-testid="suggest-input-option"
+          role="option"
+          [attr.aria-selected]="i === activeIndex()"
+          class="flex cursor-pointer items-center justify-between gap-3 px-4 py-2 text-[14px] text-white hover:bg-[#2a2b2b]"
+          [ngClass]="{ 'bg-[#2a2b2b]': i === activeIndex() }"
+          (mousedown)="$event.preventDefault(); pick(option)"
+        >
+          <span class="truncate">{{ option.value }}</span>
+          @if (option.hint) {
+            <span class="shrink-0 text-[12px] text-[#9FA0A0]">{{ option.hint }}</span>
+          }
+        </li>
+      }
+    </ul>
+  }
+</div>

@@ -27,13 +27,14 @@
     <div class="w-full rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-4 sm:p-6">
       @if (canManage()) {
         <form class="mb-6 flex flex-col gap-2 sm:flex-row" (ngSubmit)="onAddMember()">
-          <input
-            data-testid="team-member-input"
-            name="newMember"
-            aria-label="Username"
-            class="input-text-secondary input-inline w-full"
+          <app-suggest-input
+            class="w-full"
+            inputTestId="team-member-input"
+            label="Username"
             placeholder="Username"
-            [(ngModel)]="newMember"
+            [search]="searchUsers"
+            [exclude]="memberNames"
+            [(value)]="newMember"
           />
           <button
             data-testid="team-member-add"
@@ -84,13 +85,14 @@
       </p>
       @if (canManage()) {
         <form class="mb-6 flex flex-col gap-2 sm:flex-row" (ngSubmit)="onGrant(newRepo.trim(), newPermission)">
-          <input
-            data-testid="team-repo-input"
-            name="newRepo"
-            aria-label="Repository name"
-            class="input-text-secondary input-inline w-full"
+          <app-suggest-input
+            class="w-full"
+            inputTestId="team-repo-input"
+            label="Repository name"
             placeholder="Repository name"
-            [(ngModel)]="newRepo"
+            [search]="searchRepos"
+            [exclude]="repoNames"
+            [(value)]="newRepo"
           />
           <app-selector
             data-testid="team-repo-permission"

@@ -18,7 +18,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 
-import { TeamsApi } from '../../../../../generated/api';
+import { ReposApi, TeamsApi, UsersApi } from '../../../../../generated/api';
 import { DangerModalService } from '../../../shared/components/modals/danger-modal/danger-modal.service';
 import { ToastService } from '../../../shared/components/toast/toast.service';
 import { ProfileService } from '../../profile/services/profile.service';
@@ -30,6 +30,8 @@ describe('TeamComponent', () => {
   let teamsApi: jasmine.SpyObj<TeamsApi>;
   let profile: jasmine.SpyObj<ProfileService>;
   let danger: jasmine.SpyObj<DangerModalService>;
+  let usersApi: jasmine.SpyObj<UsersApi>;
+  let reposApi: jasmine.SpyObj<ReposApi>;
   let fixture: ComponentFixture<TeamComponent>;
 
   function query(testId: string): HTMLElement | null {
@@ -67,6 +69,10 @@ describe('TeamComponent', () => {
     teamsApi.grantTeamRepo.and.returnValue(of({ repoName: 'apps', permission: 'WRITE', grantedAt: '' }) as never);
     teamsApi.revokeTeamRepo.and.returnValue(of(undefined) as never);
     teamsApi.deleteTeam.and.returnValue(of(undefined) as never);
+    usersApi = jasmine.createSpyObj<UsersApi>('UsersApi', ['listUsers']);
+    usersApi.listUsers.and.returnValue(of({ content: [{ username: 'carol', role: 'ADMIN' }], page: PAGE }) as never);
+    reposApi = jasmine.createSpyObj<ReposApi>('ReposApi', ['listRepos']);
+    reposApi.listRepos.and.returnValue(of({ content: [{ name: 'apps', type: 'NPM' }], page: PAGE }) as never);
     profile = jasmine.createSpyObj<ProfileService>('ProfileService', ['get']);
     danger = jasmine.createSpyObj<DangerModalService>('DangerModalService', ['show']);
     danger.show.and.callFake((_title: string, _action: string, call: () => void) => call());
@@ -76,6 +82,8 @@ describe('TeamComponent', () => {
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ teamSlug: 'platform' }) } } },
         { provide: TeamsApi, useValue: teamsApi },
+        { provide: UsersApi, useValue: usersApi },
+        { provide: ReposApi, useValue: reposApi },
         { provide: ProfileService, useValue: profile },
         { provide: DangerModalService, useValue: danger },
         { provide: ToastService, useValue: jasmine.createSpyObj<ToastService>('ToastService', ['show']) },
@@ -130,5 +138,33 @@ describe('TeamComponent', () => {
 
     expect(teamsApi.deleteTeam).toHaveBeenCalledWith('platform');
     expect(navigate).toHaveBeenCalledWith(['/users/teams']);
+  });
+
+  it('suggests the users of the instance with their role (RPS-2911)', async () => {
+    await create('ADMIN');
+    const component = fixture.componentInstance;
+
+    const options = await component.searchUsers('ca');
+
+    expect(usersApi.listUsers.calls.mostRecent().args.slice(0, 3)).toEqual(['ca', 0, 10]);
+    expect(options).toEqual([{ value: 'carol', hint: 'admin' }]);
+  });
+
+  it('suggests the repositories of the instance with their type (RPS-2911)', async () => {
+    await create('ADMIN');
+    const component = fixture.componentInstance;
+
+    const options = await component.searchRepos('');
+
+    expect(reposApi.listRepos.calls.mostRecent().args.slice(0, 4)).toEqual([undefined, undefined, 0, 10]);
+    expect(options).toEqual([{ value: 'apps', hint: 'npm' }]);
+  });
+
+  it("leaves the team's own members and repositories out of the suggestions (RPS-2911)", async () => {
+    await create('ADMIN');
+    const component = fixture.componentInstance;
+
+    expect(component.memberNames).toEqual(['bob']);
+    expect(component.repoNames).toEqual(['libs']);
   });
 });
