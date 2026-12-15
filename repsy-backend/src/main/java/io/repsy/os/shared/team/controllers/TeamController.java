@@ -59,9 +59,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class TeamController {
 
-  private static final Set<String> TEAM_SORT_PROPERTIES = Set.of("id", "createdAt", "name", "slug");
-  private static final Set<String> MEMBER_SORT_PROPERTIES = Set.of("id", "createdAt");
-  private static final Set<String> REPO_SORT_PROPERTIES = Set.of("id", "createdAt");
+  private static final String CREATED_AT = "createdAt";
+  private static final Set<String> TEAM_SORT_PROPERTIES = Set.of("id", CREATED_AT, "name", "slug");
+  private static final Set<String> MEMBER_SORT_PROPERTIES = Set.of("id", CREATED_AT);
+  private static final Set<String> REPO_SORT_PROPERTIES = Set.of("id", CREATED_AT);
 
   private static final String TEAMS = "/api/teams";
   private static final String TEAM = TEAMS + "/{teamSlug}";
@@ -131,7 +132,7 @@ public class TeamController {
   public PagedModel<TeamMemberItem> listTeamMembers(
       @RequestHeader(AUTHORIZATION) final String authHeader,
       @PathVariable final String teamSlug,
-      @PageableDefault(sort = "createdAt") final Pageable pageable) {
+      @PageableDefault(sort = CREATED_AT) final Pageable pageable) {
 
     this.panelAuth.authenticateRepoReader(authHeader);
     SortValidator.requireSortableBy(pageable, MEMBER_SORT_PROPERTIES);
@@ -167,7 +168,7 @@ public class TeamController {
   public PagedModel<TeamRepoItem> listTeamRepos(
       @RequestHeader(AUTHORIZATION) final String authHeader,
       @PathVariable final String teamSlug,
-      @PageableDefault(sort = "createdAt") final Pageable pageable) {
+      @PageableDefault(sort = CREATED_AT) final Pageable pageable) {
 
     this.panelAuth.authenticateRepoReader(authHeader);
     SortValidator.requireSortableBy(pageable, REPO_SORT_PROPERTIES);

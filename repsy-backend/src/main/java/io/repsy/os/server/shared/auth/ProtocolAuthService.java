@@ -329,7 +329,7 @@ public class ProtocolAuthService {
 
     final var canManage = this.canManage(userInfo, repoId);
 
-    this.checkPermission(permission, canManage);
+    checkPermission(permission, canManage);
 
     return PermissionInfo.builder().canRead(true).canWrite(true).canManage(canManage).build();
   }
@@ -976,16 +976,17 @@ public class ProtocolAuthService {
    */
   private static void checkPermission(final Permission permission, final boolean canManage) {
 
-    switch (permission) {
-      case READ, WRITE -> {
-        /* All authenticated users have read/write permission */
-      }
-      case MANAGE -> {
-        if (!canManage) {
-          throw new UnAuthorizedException(ProtocolErrorCodes.UN_AUTHORIZED);
-        }
-      }
-      default -> throw new UnAuthorizedException(ProtocolErrorCodes.UN_AUTHORIZED);
+    final var allowed =
+        switch (permission) {
+          // All authenticated users read and write
+          case READ, WRITE -> true;
+          // An admin, or a user whose team manages the repository
+          case MANAGE -> canManage;
+          default -> false;
+        };
+
+    if (!allowed) {
+      throw new UnAuthorizedException(ProtocolErrorCodes.UN_AUTHORIZED);
     }
   }
 

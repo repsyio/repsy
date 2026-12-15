@@ -60,6 +60,7 @@
     animate.enter="fade-in-up"
     class="bg-opacity-50 fixed inset-0 z-3 backdrop-blur-sm"
     (click)="onCloseCreate()"
+    (keydown.escape)="onCloseCreate()"
     aria-hidden="true"
   ></div>
 
@@ -85,6 +86,7 @@
           viewBox="0 0 15 15"
           fill="none"
           stroke="currentColor"
+          aria-hidden="true"
           xmlns="http://www.w3.org/2000/svg"
         >
           <path d="M0.595215 14.4052L14.4047 0.595703" stroke-linecap="round" stroke-linejoin="round" />

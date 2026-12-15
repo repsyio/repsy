@@ -58,15 +58,13 @@ class TeamIT extends AbstractIT {
   }
 
   private String createTeam(final String name) throws Exception {
-    final var slug =
-        com.jayway.jsonpath.JsonPath.<String>read(
-            this.asAdmin(json(post("/api/teams"), "{\"name\":\"%s\"}".formatted(name)))
-                .andExpect(status().isCreated())
-                .andReturn()
-                .getResponse()
-                .getContentAsString(),
-            "$.slug");
-    return slug;
+    return com.jayway.jsonpath.JsonPath.<String>read(
+        this.asAdmin(json(post("/api/teams"), "{\"name\":\"%s\"}".formatted(name)))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString(),
+        "$.slug");
   }
 
   /** The actions recorded on a team, oldest first. */

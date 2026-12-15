@@ -71,7 +71,7 @@ describe('RepoUsersComponent', () => {
 
     expect(api.listRepoUsers.calls.mostRecent().args[0]).toBe('libs');
     const rows = fixture.nativeElement.querySelectorAll('[data-testid="repo-user-row"]') as NodeListOf<HTMLElement>;
-    expect(rows.length).toBe(2);
+    expect(rows).toHaveSize(2);
     expect(rows[0].textContent).toContain('Manage');
     expect(rows[0].querySelector('a')?.getAttribute('href')).toBe('/users/teams/platform');
     expect(rows[1].textContent).toContain('Write');

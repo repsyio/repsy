@@ -25,7 +25,6 @@ import io.repsy.os.shared.user.entities.User;
 import io.repsy.os.shared.user.repositories.UserRepository;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -47,18 +46,12 @@ public class TeamGrantService {
   private final TeamRepoRepository teamRepoRepository;
   private final UserRepository userRepository;
 
-  /** The highest grant the teams of {@code userId} give on {@code repoId}, if any. */
-  @Transactional(readOnly = true)
-  public Optional<TeamGrant> findHighestGrant(final UUID userId, final UUID repoId) {
-
-    return this.teamRepoRepository.findGrants(repoId, List.of(userId)).stream().findFirst();
-  }
-
   /** Whether a team of {@code userId} manages {@code repoId}. */
   @Transactional(readOnly = true)
   public boolean managesViaTeam(final UUID userId, final UUID repoId) {
 
-    return this.findHighestGrant(userId, repoId).map(TeamGrant::canManage).orElse(false);
+    return this.teamRepoRepository.findGrants(repoId, List.of(userId)).stream()
+        .anyMatch(TeamGrant::canManage);
   }
 
   /**
