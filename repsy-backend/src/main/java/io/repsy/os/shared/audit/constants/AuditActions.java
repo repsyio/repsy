@@ -80,6 +80,12 @@ public final class AuditActions {
 
   public static final String TEAM_REPO_REVOKE = "team.repo-revoke";
 
+  /** A team's permission on every repository set or changed (RPS-2916). */
+  public static final String TEAM_ALL_REPOS_GRANT = "team.all-repos-grant";
+
+  /** A team's permission on every repository taken away (RPS-2916). */
+  public static final String TEAM_ALL_REPOS_REVOKE = "team.all-repos-revoke";
+
   /** The refused credentials of one client on one repo's protocol routes, in one window. */
   public static final String AUTH_PROTOCOL_LOGIN = "auth.protocol-login";
 

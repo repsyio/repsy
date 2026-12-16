@@ -56,7 +56,11 @@ describe('TeamComponent', () => {
       'grantTeamRepo',
       'revokeTeamRepo',
       'deleteTeam',
+      'grantTeamAllRepos',
+      'revokeTeamAllRepos',
     ]);
+    teamsApi.grantTeamAllRepos.and.returnValue(of({ slug: 'platform', allReposPermission: 'MANAGE' }) as never);
+    teamsApi.revokeTeamAllRepos.and.returnValue(of(undefined) as never);
     teamsApi.getTeam.and.returnValue(
       of({ slug: 'platform', name: 'Platform', memberCount: 1, repoCount: 1, createdAt: '' }) as never,
     );
@@ -127,6 +131,23 @@ describe('TeamComponent', () => {
 
     expect(teamsApi.grantTeamRepo).toHaveBeenCalledOnceWith('platform', 'apps', { permission: 'WRITE' });
     expect(teamsApi.revokeTeamRepo).toHaveBeenCalledWith('platform', 'libs');
+  });
+
+  // RPS-2916: one permission on every repository, those created later included.
+  it('lets an admin set and take away a permission on every repository', async () => {
+    await create('ADMIN');
+    const component = fixture.componentInstance;
+
+    component.onSetAllRepos('MANAGE');
+    await fixture.whenStable();
+    expect(teamsApi.grantTeamAllRepos).toHaveBeenCalledOnceWith('platform', { permission: 'MANAGE' });
+
+    component.team = { ...component.team!, allReposPermission: 'MANAGE' };
+    component.onSetAllRepos('MANAGE');
+    component.onSetAllRepos('NONE');
+    await fixture.whenStable();
+    expect(teamsApi.grantTeamAllRepos).toHaveBeenCalledTimes(1);
+    expect(teamsApi.revokeTeamAllRepos).toHaveBeenCalledOnceWith('platform');
   });
 
   it('goes back to the teams after deleting the team', async () => {

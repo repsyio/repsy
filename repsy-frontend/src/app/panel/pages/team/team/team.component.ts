@@ -52,6 +52,8 @@ const silent = (): HttpContext => new HttpContext().set(SILENT_ERROR, true);
 })
 export class TeamComponent implements OnInit {
   readonly permissions: TeamPermission[] = ['READ', 'WRITE', 'MANAGE'];
+  /** The choices of the All repositories row: NONE takes the team's permission on every repository away. */
+  readonly allReposOptions: (TeamPermission | 'NONE')[] = ['NONE', 'READ', 'WRITE', 'MANAGE'];
   readonly canManage = signal(false);
   readonly teamSlug: string;
   team: TeamInfo | null = null;
@@ -149,6 +151,26 @@ export class TeamComponent implements OnInit {
       .then(() => {
         this.toastService.show(`${repoName}: ${permission}`, 'success');
         this.newRepo = '';
+        this.loadTeam();
+      })
+      .catch(IGNORE_FAILURE);
+  }
+
+  /**
+   * Sets the team's permission on every repository, those created later included (RPS-2916), or takes it away
+   * with NONE.
+   */
+  onSetAllRepos(choice: TeamPermission | 'NONE'): void {
+    if (choice === (this.team?.allReposPermission ?? 'NONE')) {
+      return;
+    }
+    const request =
+      choice === 'NONE'
+        ? firstValueFrom(this.teamsApi.revokeTeamAllRepos(this.teamSlug))
+        : firstValueFrom(this.teamsApi.grantTeamAllRepos(this.teamSlug, { permission: choice }));
+    request
+      .then(() => {
+        this.toastService.show(`All repositories: ${choice}`, 'success');
         this.loadTeam();
       })
       .catch(IGNORE_FAILURE);

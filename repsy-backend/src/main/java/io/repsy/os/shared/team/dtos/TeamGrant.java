@@ -15,6 +15,7 @@
  */
 package io.repsy.os.shared.team.dtos;
 
+import io.repsy.os.generated.model.TeamPermission;
 import java.util.UUID;
 
 /**
@@ -26,4 +27,10 @@ import java.util.UUID;
  * @param canWrite whether it writes
  * @param canManage whether it manages
  */
-public record TeamGrant(UUID userId, String teamSlug, boolean canWrite, boolean canManage) {}
+public record TeamGrant(UUID userId, String teamSlug, boolean canWrite, boolean canManage) {
+
+  /** A team's permission on every repository as a grant (RPS-2916). */
+  public TeamGrant(final UUID userId, final String teamSlug, final TeamPermission permission) {
+    this(userId, teamSlug, permission != TeamPermission.READ, permission == TeamPermission.MANAGE);
+  }
+}

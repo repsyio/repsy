@@ -23,6 +23,8 @@ import io.repsy.os.shared.team.dtos.TeamGrant;
 import io.repsy.os.shared.team.repositories.TeamRepoRepository;
 import io.repsy.os.shared.user.entities.User;
 import io.repsy.os.shared.user.repositories.UserRepository;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
@@ -43,6 +45,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class TeamGrantService {
 
+  private static final Comparator<TeamGrant> GRANT_ORDER =
+      Comparator.comparing(TeamGrant::canManage)
+          .thenComparing(TeamGrant::canWrite)
+          .reversed()
+          .thenComparing(TeamGrant::teamSlug);
+
   private final TeamRepoRepository teamRepoRepository;
   private final UserRepository userRepository;
 
@@ -50,8 +58,7 @@ public class TeamGrantService {
   @Transactional(readOnly = true)
   public boolean managesViaTeam(final UUID userId, final UUID repoId) {
 
-    return this.teamRepoRepository.findGrants(repoId, List.of(userId)).stream()
-        .anyMatch(TeamGrant::canManage);
+    return this.grants(repoId, List.of(userId)).stream().anyMatch(TeamGrant::canManage);
   }
 
   /**
@@ -71,12 +78,25 @@ public class TeamGrantService {
       final var ids = users.map(User::getId).getContent();
 
       // The grants come highest first, so the first one of a user is theirs.
-      for (final var grant : this.teamRepoRepository.findGrants(repoId, ids)) {
+      for (final var grant : this.grants(repoId, ids)) {
         highest.putIfAbsent(grant.userId(), grant);
       }
     }
 
     return users.map(user -> toItem(user, highest.get(user.getId())));
+  }
+
+  /**
+   * The grants the teams of {@code userIds} give on a repository, a team's permission on every
+   * repository included (RPS-2916), the highest first and, of the same level, by team slug.
+   */
+  private List<TeamGrant> grants(final UUID repoId, final List<UUID> userIds) {
+
+    final var grants = new ArrayList<>(this.teamRepoRepository.findGrants(repoId, userIds));
+    grants.addAll(this.teamRepoRepository.findAllReposGrants(userIds));
+    grants.sort(GRANT_ORDER);
+
+    return grants;
   }
 
   private static RepoUserListItem toItem(final User user, final @Nullable TeamGrant grant) {

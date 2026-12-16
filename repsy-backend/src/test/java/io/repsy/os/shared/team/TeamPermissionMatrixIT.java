@@ -228,4 +228,34 @@ class TeamPermissionMatrixIT extends AbstractIT {
         .andExpect(jsonPath("$.content[0].canManage").value(true))
         .andExpect(jsonPath("$.content[0].permissionSource").value("DIRECT"));
   }
+
+  @Test
+  @DisplayName(
+      "a team's MANAGE on every repository reaches one created later, and revoking it ends it"
+          + " (RPS-2916)")
+  void allReposGrantReachesNewRepositories() throws Exception {
+    final var user = this.createUser(uniqueUsername("tm"), UserRole.USER);
+    final var basic = basicAuth(user.getUsername(), VALID_PASSWORD);
+    final var bearer = this.bearerTokenFor(user);
+    final var slug = this.createTeam();
+    this.admin(put("/api/teams/%s/members/%s".formatted(slug, user.getUsername())));
+    this.admin(
+        put("/api/teams/%s/all-repos".formatted(slug))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"permission\":\"MANAGE\"}"));
+
+    final var later = this.seedRepo(RepoType.NPM, uniqueRepoName("tm"));
+    assertThat(this.protocolStatus(ManageRoute.NPM_UNPUBLISH, later, basic)).isNotEqualTo(401);
+    this.perform(
+            get("/api/repos/{repo}/users", later.getName())
+                .param("q", user.getUsername())
+                .header(AUTHORIZATION, bearer))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].canManage").value(true))
+        .andExpect(jsonPath("$.content[0].permissionSource").value("TEAM"))
+        .andExpect(jsonPath("$.content[0].team").value(slug));
+
+    this.admin(delete("/api/teams/%s/all-repos".formatted(slug)));
+    assertThat(this.protocolStatus(ManageRoute.NPM_UNPUBLISH, later, basic)).isEqualTo(401);
+  }
 }

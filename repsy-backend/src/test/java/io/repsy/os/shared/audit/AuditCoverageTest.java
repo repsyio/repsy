@@ -78,6 +78,8 @@ class AuditCoverageTest {
           Map.entry("TeamController#removeTeamMember", "team.member-remove"),
           Map.entry("TeamController#grantTeamRepo", "team.repo-grant"),
           Map.entry("TeamController#revokeTeamRepo", "team.repo-revoke"),
+          Map.entry("TeamController#grantTeamAllRepos", "team.all-repos-grant"),
+          Map.entry("TeamController#revokeTeamAllRepos", "team.all-repos-revoke"),
           Map.entry("KeyStoreController#create", "key-store.create"),
           Map.entry("KeyStoreController#delete", "key-store.delete"),
           Map.entry("KeyStoreController#createPublicKey", "key-store.public-key-add"),

@@ -70,6 +70,7 @@ public class TeamController {
   private static final String MEMBER = MEMBERS + "/{username}";
   private static final String REPOS = TEAM + "/repos";
   private static final String REPO = REPOS + "/{repoName}";
+  private static final String ALL_REPOS = TEAM + "/all-repos";
 
   private final PanelAuthHelper panelAuth;
   private final TeamService teamService;
@@ -197,6 +198,28 @@ public class TeamController {
     this.panelAuth.authenticateAdmin(authHeader);
 
     this.teamService.revokeRepo(teamSlug, repoName);
+
+    return ResponseEntities.noContent();
+  }
+
+  @PutMapping(ALL_REPOS)
+  public TeamInfo grantTeamAllRepos(
+      @RequestHeader(AUTHORIZATION) final String authHeader,
+      @PathVariable final String teamSlug,
+      @Valid @RequestBody final TeamRepoForm form) {
+
+    this.panelAuth.authenticateAdmin(authHeader);
+
+    return this.teamService.grantAllRepos(teamSlug, form);
+  }
+
+  @DeleteMapping(ALL_REPOS)
+  public ResponseEntity<Void> revokeTeamAllRepos(
+      @RequestHeader(AUTHORIZATION) final String authHeader, @PathVariable final String teamSlug) {
+
+    this.panelAuth.authenticateAdmin(authHeader);
+
+    this.teamService.revokeAllRepos(teamSlug);
 
     return ResponseEntities.noContent();
   }

@@ -79,6 +79,8 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<AuditAction, string>> = {
   'team.member-remove': 'Removed team member',
   'team.repo-grant': 'Granted team repository access',
   'team.repo-revoke': 'Revoked team repository access',
+  'team.all-repos-grant': 'Granted team access to all repositories',
+  'team.all-repos-revoke': 'Revoked team access to all repositories',
 };
 
 /** A filter choice of the audit log: a group of actions by what they act on. */
