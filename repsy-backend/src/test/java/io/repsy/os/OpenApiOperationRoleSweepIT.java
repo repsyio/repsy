@@ -216,7 +216,7 @@ class OpenApiOperationRoleSweepIT extends AbstractIT {
       case "createDeployToken" -> "{\"name\":\"sweep-token\"}";
       case "createMavenKeyStore" -> "{\"allowedKeyserverId\":\"none\"}";
       case "createTeam" -> "{\"name\":\"sweep-team\"}";
-      case "grantTeamRepo" -> "{\"permission\":\"READ\"}";
+      case "grantTeamRepo", "grantTeamAllRepos" -> "{\"permission\":\"READ\"}";
       default -> "{}";
     };
   }
