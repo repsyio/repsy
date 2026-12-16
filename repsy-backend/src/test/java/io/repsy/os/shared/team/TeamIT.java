@@ -275,6 +275,49 @@ class TeamIT extends AbstractIT {
     }
 
     @Test
+    @DisplayName(
+        "an admin sets, changes and takes away a permission on every repository (RPS-2916)")
+    void grantsOnEveryRepository() throws Exception {
+      final var slug = TeamIT.this.createTeam("Everything " + randomTag());
+      final var all = "/api/teams/%s/all-repos".formatted(slug);
+
+      TeamIT.this
+          .asAdmin(json(put(all), "{\"permission\":\"READ\"}"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.allReposPermission").value("READ"));
+      TeamIT.this.asAdmin(json(put(all), "{\"permission\":\"WRITE\"}")).andExpect(status().isOk());
+      TeamIT.this
+          .asUser(get("/api/teams/" + slug))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.allReposPermission").value("WRITE"));
+      TeamIT.this
+          .asUser(get("/api/teams").param("size", "100"))
+          .andExpect(
+              jsonPath("$.content[?(@.slug == '%s')].allReposPermission".formatted(slug))
+                  .value("WRITE"));
+
+      TeamIT.this
+          .asUser(json(put(all), "{\"permission\":\"READ\"}"))
+          .andExpect(status().isForbidden());
+      TeamIT.this.asUser(delete(all)).andExpect(status().isForbidden());
+      TeamIT.this.asAdmin(delete(all)).andExpect(status().isNoContent());
+      TeamIT.this
+          .asAdmin(get("/api/teams/" + slug))
+          .andExpect(jsonPath("$.allReposPermission").doesNotExist());
+      TeamIT.this
+          .asAdmin(delete(all))
+          .andExpect(status().isNotFound())
+          .andExpect(jsonPath("$.code").value("teamGrantNotFound"));
+
+      assertThat(TeamIT.this.auditActions(slug))
+          .containsExactly(
+              "team.create",
+              "team.all-repos-grant",
+              "team.all-repos-grant",
+              "team.all-repos-revoke");
+    }
+
+    @Test
     @DisplayName("a grant on an unknown repository is 404 repoNotFound; a bad permission is 400")
     void refusesUnknownRepoAndBadPermission() throws Exception {
       final var slug = TeamIT.this.createTeam("Nowhere " + randomTag());

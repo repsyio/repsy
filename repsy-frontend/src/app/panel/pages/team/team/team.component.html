@@ -83,6 +83,29 @@
       <p class="mb-6 text-[14px] text-[#9FA0A0]">
         Every user reads and writes every repository; a MANAGE grant lets the members manage it too.
       </p>
+      <!-- RPS-2916: one permission on every repository, those created later included. -->
+      <div
+        data-testid="team-all-repos"
+        class="mb-6 flex flex-col gap-3 rounded-lg border border-[#404141] p-[20px] sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div class="min-w-0">
+          <p class="text-[14px] text-[#FDFDFD]">All repositories</p>
+          <p class="text-[12px] text-[#9FA0A0]">Every repository, including the ones created later.</p>
+        </div>
+        @if (canManage()) {
+          <app-selector
+            data-testid="team-all-repos-permission"
+            class="shrink-0"
+            [options]="allReposOptions"
+            [selectedOption]="team?.allReposPermission ?? 'NONE'"
+            (choose)="onSetAllRepos($any($event))"
+          />
+        } @else {
+          <span data-testid="team-all-repos-value" class="text-[12px] text-[#9FA0A0] capitalize">
+            {{ (team?.allReposPermission ?? 'none').toLowerCase() }}
+          </span>
+        }
+      </div>
       @if (canManage()) {
         <form class="mb-6 flex flex-col gap-2 sm:flex-row" (ngSubmit)="onGrant(newRepo.trim(), newPermission)">
           <app-suggest-input

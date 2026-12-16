@@ -572,6 +572,62 @@ paths:
           "$ref": "#/components/responses/ForbiddenByTokenScope"
         '404':
           "$ref": "#/components/responses/NotFound"
+  "/api/teams/{teamSlug}/all-repos":
+    parameters:
+      - name: teamSlug
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags:
+        - teams
+      operationId: grantTeamAllRepos
+      summary: Grant a team a permission on every repository
+      description: >-
+        Grants a team a permission on every repository, those created later included, or changes it
+        (RPS-2916). It counts as a grant of the team on each repository: a member gets the highest of
+        their own permission and their teams' grants. ADMIN only.
+      x-forbidden-by: [role]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/TeamRepoForm"
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TeamInfo"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+    delete:
+      tags:
+        - teams
+      operationId: revokeTeamAllRepos
+      summary: Take a team's permission on every repository away
+      description: >-
+        Takes a team's permission on every repository away (RPS-2916); its grants on single
+        repositories stay. 404 `teamGrantNotFound` when it has none. ADMIN only.
+      x-forbidden-by: [role]
+      responses:
+        '204':
+          "$ref": "#/components/responses/NoContent"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/Forbidden"
+        '404':
+          "$ref": "#/components/responses/NotFound"
   "/api/teams/{teamSlug}/repos/{repoName}":
     parameters:
       - name: teamSlug
@@ -7675,6 +7731,8 @@ components:
         - team.member-remove
         - team.repo-grant
         - team.repo-revoke
+        - team.all-repos-grant
+        - team.all-repos-revoke
     AuditActorType:
       type: string
       enum:
@@ -8264,6 +8322,9 @@ components:
         repoCount:
           type: integer
           format: int64
+        allReposPermission:
+          description: The team's permission on every repository, those created later included (RPS-2916); absent when it has none.
+          "$ref": "#/components/schemas/TeamPermission"
         createdAt:
           type: string
           format: date-time
@@ -8284,6 +8345,9 @@ components:
           type:
             - string
             - 'null'
+        allReposPermission:
+          description: The team's permission on every repository, those created later included (RPS-2916); absent when it has none.
+          "$ref": "#/components/schemas/TeamPermission"
         createdAt:
           type: string
           format: date-time

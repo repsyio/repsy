@@ -16,8 +16,11 @@
 package io.repsy.os.shared.team.entities;
 
 import io.repsy.core.uuidv7.UuidV7;
+import io.repsy.os.generated.model.TeamPermission;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -53,6 +56,14 @@ public class Team {
 
   @Column(name = "description", length = 300)
   private @Nullable String description;
+
+  /**
+   * The team's permission on every repository, those created later included (RPS-2916); null when
+   * it has none.
+   */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "all_repos_permission", length = 16)
+  private @Nullable TeamPermission allReposPermission;
 
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)

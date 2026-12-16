@@ -179,7 +179,9 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "addTeamMember",
           "removeTeamMember",
           "grantTeamRepo",
-          "revokeTeamRepo");
+          "revokeTeamRepo",
+          "grantTeamAllRepos",
+          "revokeTeamAllRepos");
 
   /** The {@code x-forbidden-by} reason of a 403 that a signed-in USER gets for lacking a role. */
   private static final String ROLE = "role";

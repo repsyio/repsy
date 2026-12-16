@@ -120,6 +120,7 @@ public class TeamService {
                     .slug(t.getSlug())
                     .name(t.getName())
                     .description(t.getDescription())
+                    .allReposPermission(t.getAllReposPermission())
                     .createdAt(t.getCreatedAt())
                     .build());
   }
@@ -298,6 +299,52 @@ public class TeamService {
         Map.of(AuditDetailKeys.PREVIOUS_PERMISSION, grant.getPermission().getValue()));
   }
 
+  /**
+   * Grants the team a permission on every repository, those created later included, or changes it
+   * (RPS-2916).
+   */
+  @Transactional
+  public TeamInfo grantAllRepos(final String teamSlug, final TeamRepoForm form) {
+
+    final var team = this.requireTeam(teamSlug);
+    final var previous = team.getAllReposPermission();
+
+    team.setAllReposPermission(form.getPermission());
+    this.teamRepository.saveAndFlush(team);
+
+    final var details = new HashMap<String, Object>();
+    details.put(AuditDetailKeys.PERMISSION, form.getPermission().getValue());
+
+    if (previous != null) {
+      details.put(AuditDetailKeys.PREVIOUS_PERMISSION, previous.getValue());
+    }
+
+    this.auditEventService.record(
+        AuditActions.TEAM_ALL_REPOS_GRANT, teamTarget(team.getSlug()), details);
+
+    return this.toInfo(team);
+  }
+
+  /** Takes the team's permission on every repository away; its single grants stay (RPS-2916). */
+  @Transactional
+  public void revokeAllRepos(final String teamSlug) {
+
+    final var team = this.requireTeam(teamSlug);
+    final var previous = team.getAllReposPermission();
+
+    if (previous == null) {
+      throw new ItemNotFoundException(ErrorConstants.TEAM_GRANT_NOT_FOUND);
+    }
+
+    team.setAllReposPermission(null);
+    this.teamRepository.saveAndFlush(team);
+
+    this.auditEventService.record(
+        AuditActions.TEAM_ALL_REPOS_REVOKE,
+        teamTarget(team.getSlug()),
+        Map.of(AuditDetailKeys.PREVIOUS_PERMISSION, previous.getValue()));
+  }
+
   // Helpers ------------------------------------------------------------------------------------
 
   private static AuditTarget teamTarget(final String slug) {
@@ -360,6 +407,7 @@ public class TeamService {
         .description(team.getDescription())
         .memberCount(this.teamMemberRepository.countByTeamId(team.getId()))
         .repoCount(this.teamRepoRepository.countByTeamId(team.getId()))
+        .allReposPermission(team.getAllReposPermission())
         .createdAt(team.getCreatedAt())
         .build();
   }

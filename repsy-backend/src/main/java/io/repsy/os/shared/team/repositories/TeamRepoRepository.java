@@ -59,4 +59,17 @@ public interface TeamRepoRepository extends JpaRepository<TeamRepo, UUID> {
       """)
   List<TeamGrant> findGrants(
       @Param("repoId") UUID repoId, @Param("userIds") Collection<UUID> userIds);
+
+  /**
+   * The permissions on every repository (RPS-2916) the teams of {@code userIds} hold, as grants,
+   * the highest first and, of the same level, by team slug.
+   */
+  @Query(
+      """
+      select new io.repsy.os.shared.team.dtos.TeamGrant(m.userId, t.slug, t.allReposPermission)
+      from Team t, TeamMember m
+      where m.teamId = t.id and t.allReposPermission is not null and m.userId in :userIds
+      order by t.slug asc
+      """)
+  List<TeamGrant> findAllReposGrants(@Param("userIds") Collection<UUID> userIds);
 }
