@@ -77,7 +77,9 @@
   <section data-testid="team-repos-section">
     <div class="flex w-full justify-between rounded-t-[12px] border border-[#404141] bg-[#101112] p-4 sm:p-6">
       <h3 class="font-medium text-[#FDFDFD]">Repositories</h3>
-      <span class="text-[#9FA0A0]">{{ repos.length }}</span>
+      <span data-testid="team-repo-count" class="text-[#9FA0A0]">{{
+        team?.allReposPermission ? 'All' : repos.length
+      }}</span>
     </div>
     <div class="w-full rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-4 sm:p-6">
       <p class="mb-6 text-[14px] text-[#9FA0A0]">
@@ -133,6 +135,12 @@
             Grant
           </button>
         </form>
+        @if (hasNoEffect(newPermission)) {
+          <p data-testid="team-repo-no-effect" class="-mt-4 mb-6 text-[12px] text-[#FFE75C]">
+            No effect: All repositories already gives {{ team?.allReposPermission }}. Grant a higher permission to raise
+            this repository.
+          </p>
+        }
       }
       <div class="flex flex-col gap-2">
         @for (repo of repos; track repo.repoName) {
@@ -143,7 +151,16 @@
             <a [routerLink]="['/', repo.repoName]" class="truncate text-[14px] text-[#FDFDFD] hover:underline">
               {{ repo.repoName }}
             </a>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              @if (raisedBy(repo.permission); as effective) {
+                <span
+                  data-testid="team-repo-effective"
+                  class="text-[12px] text-[#FFE75C]"
+                  [title]="'All repositories gives ' + effective + ', which is higher than this grant'"
+                >
+                  {{ effective }} from All repositories
+                </span>
+              }
               @if (canManage()) {
                 <app-selector
                   data-testid="team-repo-row-permission"

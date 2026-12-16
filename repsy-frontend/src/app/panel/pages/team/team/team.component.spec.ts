@@ -150,6 +150,22 @@ describe('TeamComponent', () => {
     expect(teamsApi.revokeTeamAllRepos).toHaveBeenCalledOnceWith('platform');
   });
 
+  // RPS-2917: a grant below the permission on every repository changes nothing; the page says so.
+  it('names the higher permission on every repository and the grants it overrides', async () => {
+    await create('ADMIN');
+    const component = fixture.componentInstance;
+    component.team = { ...component.team!, allReposPermission: 'WRITE' };
+
+    expect(component.raisedBy('READ')).toBe('WRITE');
+    expect(component.raisedBy('WRITE')).toBeNull();
+    expect(component.hasNoEffect('WRITE')).toBeTrue();
+    expect(component.hasNoEffect('MANAGE')).toBeFalse();
+
+    component.team = { ...component.team, allReposPermission: undefined };
+    expect(component.raisedBy('READ')).toBeNull();
+    expect(component.hasNoEffect('READ')).toBeFalse();
+  });
+
   it('goes back to the teams after deleting the team', async () => {
     await create('ADMIN');
     const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);

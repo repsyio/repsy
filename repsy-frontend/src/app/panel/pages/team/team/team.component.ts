@@ -45,6 +45,9 @@ const SUGGESTION_COUNT = 10;
 const silent = (): HttpContext => new HttpContext().set(SILENT_ERROR, true);
 
 /** One team of the instance (RPS-2877): its members and its repository grants; an ADMIN changes both. */
+/** The order of the team permissions, lowest first. */
+const RANK: Record<TeamPermission, number> = { READ: 1, WRITE: 2, MANAGE: 3 };
+
 @Component({
   selector: 'app-team',
   imports: [FormsModule, RouterLink, NgOptimizedImage, SelectorComponent, SuggestInputComponent],
@@ -88,6 +91,21 @@ export class TeamComponent implements OnInit {
     private readonly router: Router,
   ) {
     this.teamSlug = route.snapshot.paramMap.get('teamSlug') ?? '';
+  }
+
+  /**
+   * The All repositories permission when it is higher than {@code permission}, the one the members really have
+   * (RPS-2917); null when the single grant counts.
+   */
+  raisedBy(permission: TeamPermission): TeamPermission | null {
+    const all = this.team?.allReposPermission;
+    return all && RANK[all] > RANK[permission] ? all : null;
+  }
+
+  /** Whether a grant of {@code permission} would change nothing, All repositories giving as much (RPS-2917). */
+  hasNoEffect(permission: TeamPermission): boolean {
+    const all = this.team?.allReposPermission;
+    return !!all && RANK[all] >= RANK[permission];
   }
 
   get memberNames(): string[] {
