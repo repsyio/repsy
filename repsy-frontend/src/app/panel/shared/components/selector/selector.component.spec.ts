@@ -14,6 +14,9 @@
 /// limitations under the License.
 ///
 
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
 import { renderComponent } from '../../../pages/repository/testing/render-spec-helpers';
 import { SelectorComponent } from './selector.component';
 
@@ -77,5 +80,51 @@ describe('SelectorComponent', () => {
     toggle.click();
     fixture.detectChanges();
     expect(menu()).toBeNull();
+  });
+});
+
+// RPS-2914 (ported from Repsy Cloud): the panel's content clips what overflows it, so a selector in the last row of a
+// page opens its menu upwards.
+@Component({
+  imports: [SelectorComponent],
+  template: `
+    <div [style.height.px]="height" style="overflow: hidden; display: flex; flex-direction: column">
+      <div [style.height.px]="spacer"></div>
+      <app-selector [options]="['READ', 'WRITE', 'MANAGE']" selectedOption="READ" />
+    </div>
+  `,
+})
+class ClippingHostComponent {
+  height = 400;
+  spacer = 360;
+}
+
+function openIn(height: number, spacer: number): HTMLElement {
+  TestBed.configureTestingModule({ imports: [ClippingHostComponent] });
+  const fixture = TestBed.createComponent(ClippingHostComponent);
+  fixture.componentInstance.height = height;
+  fixture.componentInstance.spacer = spacer;
+  fixture.detectChanges();
+  document.body.appendChild(fixture.nativeElement);
+  (fixture.nativeElement.querySelector('[data-testid="selector-toggle"]') as HTMLButtonElement).click();
+  fixture.detectChanges();
+  return fixture.nativeElement.querySelector('[data-testid="selector-menu"]') as HTMLElement;
+}
+
+describe('SelectorComponent menu direction', () => {
+  afterEach(() => document.querySelectorAll('[ng-version]').forEach((element) => element.remove()));
+
+  it('opens the menu upwards when the clipping container has no room below the toggle', () => {
+    const menu = openIn(400, 360);
+
+    expect(menu.hasAttribute('data-opens-up')).toBeTrue();
+    expect(menu.classList).toContain('bottom-[44px]');
+  });
+
+  it('opens the menu downwards when it fits', () => {
+    const menu = openIn(1000, 0);
+
+    expect(menu.hasAttribute('data-opens-up')).toBeFalse();
+    expect(menu.classList).toContain('top-[44px]');
   });
 });

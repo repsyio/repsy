@@ -15,10 +15,13 @@
 ///
 
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, HostListener, Input, OnInit, Output } from '@angular/core';
+import { Component, ElementRef, EventEmitter, HostListener, inject, Input, OnInit, Output } from '@angular/core';
 
 import { OutSideClickDirective } from '../../../../shared/components/outside-click-directive';
 import { uniqueId } from '../../../../shared/utils/unique-id';
+
+/** The height of one option of the menu (`py-2` and a 14px line) plus its border, in pixels. */
+const OPTION_HEIGHT = 36;
 
 @Component({
   selector: 'app-selector',
@@ -36,7 +39,11 @@ export class SelectorComponent implements OnInit {
   @Output() selectedOptionChange = new EventEmitter<string>();
   @Output() choose = new EventEmitter<string>();
   isOpen = false;
+  /** The menu opens above the toggle: there is no room for it below (RPS-2914). */
+  opensUp = false;
   readonly valueId = uniqueId('selector-value');
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   ngOnInit() {
     if (!this.selectedOption) {
@@ -51,6 +58,29 @@ export class SelectorComponent implements OnInit {
    */
   toggleDropdown() {
     this.isOpen = !this.isOpen;
+    if (this.isOpen) {
+      this.opensUp = this.hasNoRoomBelow();
+    }
+  }
+
+  /**
+   * Whether the menu would be cut off below the toggle and there is more room above it (RPS-2914): the panel's content
+   * clips what overflows it (`overflow-hidden`), so a selector in the last row of a page lost its last options.
+   */
+  private hasNoRoomBelow(): boolean {
+    const element = this.host.nativeElement;
+    let bottom = window.innerHeight;
+    let top = 0;
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      if (getComputedStyle(parent).overflowY !== 'visible') {
+        const rect = parent.getBoundingClientRect();
+        bottom = Math.min(bottom, rect.bottom);
+        top = Math.max(top, rect.top);
+      }
+    }
+    const toggle = element.getBoundingClientRect();
+    const below = bottom - toggle.bottom;
+    return below < (this.options?.length ?? 0) * OPTION_HEIGHT + 8 && toggle.top - top > below;
   }
 
   /** Escape closes an open menu first: it must not also close the dialog the selector sits in. */
