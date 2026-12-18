@@ -112,6 +112,7 @@ export const ERROR_CODES = {
   SHA256_DIGEST_MISSING: 'sha256DigestMissing',
   SHA256_MISMATCH: 'sha256Mismatch',
   SNAPSHOT_VERSIONS_ARE_PROHIBITED: 'snapshotVersionsAreProhibited',
+  SSO_CONNECTION_NOT_FOUND: 'ssoConnectionNotFound',
   TAG_NOT_FOUND: 'tagNotFound',
   TOO_MANY_REQUESTS: 'tooManyRequests',
   UN_AUTHORIZED: 'unAuthorized',

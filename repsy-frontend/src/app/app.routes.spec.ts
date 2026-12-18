@@ -32,8 +32,8 @@ import { REPOSITORY_DYNAMIC_ROUTES } from './panel/pages/repository/repo-entry/r
 import { RepositoryWrapperComponent } from './panel/pages/repository/repo-entry/repository-wrapper.component';
 import { RepositoryComponent } from './panel/pages/repository/repository.component';
 import { SecurityComponent } from './panel/pages/security/security.component';
-import { SsoSettingsComponent } from './panel/pages/sso-settings/sso-settings.component';
 import { SecurityComponentsComponent } from './panel/pages/security-components/security-components.component';
+import { SsoSettingsComponent } from './panel/pages/sso-settings/sso-settings.component';
 import { UserManagementComponent } from './panel/pages/user/user-management/user-management.component';
 import { PanelLayoutComponent } from './panel/shared/layout/panel-layout.component';
 

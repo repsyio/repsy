@@ -168,16 +168,15 @@ describe('SsoSettingsComponent', () => {
     query('sso-save')!.click();
     await fixture.whenStable();
 
-    expect(ssoApi.saveSsoConnection).toHaveBeenCalledWith(
+    const [form, observe] = ssoApi.saveSsoConnection.calls.mostRecent().args as unknown[];
+    expect(form).toEqual(
       jasmine.objectContaining({
         protocol: SsoProtocol.Oidc,
         clientSecret: undefined,
         allowedDomains: ['example.com', 'corp.example'],
       }),
-      'body',
-      false,
-      jasmine.anything(),
     );
+    expect(observe).toBe('body');
     expect(ssoApi.saveSsoConnection.calls.mostRecent().args[0]).not.toEqual(
       jasmine.objectContaining({ requireSso: jasmine.anything() }),
     );

@@ -19,8 +19,8 @@ import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
-import { environment } from '../../../../environments/environment';
 
+import { environment } from '../../../../environments/environment';
 import { SsoApi, SsoConnectionInfo, SsoProtocol } from '../../../../generated/api';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { problemCode, problemDetail } from '../../../shared/error-handler/problem.utils';
