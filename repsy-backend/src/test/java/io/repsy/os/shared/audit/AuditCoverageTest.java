@@ -85,6 +85,7 @@ class AuditCoverageTest {
               "sso.connection.create or sso.connection.update"),
           Map.entry("SsoConnectionController#deleteSsoConnection", "sso.connection.delete"),
           Map.entry("SsoLoginController#link", "sso.identity.link"),
+          Map.entry("SsoLoginController#acs", "auth.login"),
           Map.entry("KeyStoreController#create", "key-store.create"),
           Map.entry("KeyStoreController#delete", "key-store.delete"),
           Map.entry("KeyStoreController#createPublicKey", "key-store.public-key-add"),

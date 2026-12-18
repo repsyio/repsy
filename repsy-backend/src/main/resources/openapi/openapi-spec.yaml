@@ -773,6 +773,61 @@ paths:
       responses:
         '200':
           description: A redirect (302) to the panel.
+  "/api/auth/sso/saml/metadata":
+    get:
+      tags:
+        - auth
+      operationId: getSamlMetadata
+      summary: Repsy's SAML service provider metadata
+      description: |
+        The metadata the IdP's administrator imports (RPS-2932): the entity id (this URL), the
+        assertion consumer service `/api/auth/sso/saml/acs` (HTTP-POST) and the certificates of
+        `SSO_SAML_SP_CERT` and, during a rotation, `SSO_SAML_SP_CERT_NEXT`, all on the address the
+        instance is reached at. No login. 404 `ssoConnectionNotFound` while the instance has no
+        SAML connection or no SP key pair.
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/samlmetadata+xml:
+              schema:
+                type: string
+        '404':
+          "$ref": "#/components/responses/NotFound"
+  "/api/auth/sso/saml/acs":
+    post:
+      tags:
+        - auth
+      operationId: finishSamlLogin
+      summary: The identity provider's SAML response (HTTP-POST binding)
+      description: |
+        Checks the `SAMLResponse` against the sign-in `/api/auth/sso/start` began (its
+        `RelayState` and the `InResponseTo` of the signed `AuthnRequest`): the signature of the
+        response or the assertion with one of the IdP certificates (no wrapped or unsigned
+        assertion, no DOCTYPE), the issuer, the destination, the audience, the bearer subject and
+        the validity window, then claims the assertion id once until it expires. The e-mail
+        address is the NameID or the address attribute, the groups the connection's
+        `groupsAttribute`. Then it redirects to the panel's `/sso/callback` as the OIDC callback
+        does, with the same users, links and errors. A response without a sign-in Repsy started
+        (unsolicited, or a used `RelayState`) is `error=ssoStateInvalid`, a replayed assertion
+        `ssoTokenInvalid`. Every refusal is a failed `auth.login` (`method` `saml`) in the audit
+        log.
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                SAMLResponse:
+                  type: string
+                RelayState:
+                  type: string
+        required: true
+      security: []
+      responses:
+        '200':
+          description: A redirect (302) to the panel.
   "/api/auth/sso/sessions":
     post:
       tags:
@@ -863,7 +918,10 @@ paths:
         protocol are cleared. ADMIN only, with a login. A missing or malformed field, or an invalid
         allowed domain, is 400 `validationError`; OIDC while `SSO_ENCRYPT_KEY` is unset is 400
         `ssoEncryptKeyNotConfigured`, SAML while `SSO_SAML_SP_KEY` or `SSO_SAML_SP_CERT` is unset
-        is 400 `ssoSamlNotConfigured`. A first set-up that loses the race to another is 409
+        is 400 `ssoSamlNotConfigured`. A SAML connection takes the IdP's entity id, sign-in URL and
+        certificates by hand, from `idpMetadataXml` or from `idpMetadataUrl` (fetched on save
+        through the SSRF-safe client and again every day); metadata that cannot be read is 400
+        `ssoIdpMetadataInvalid`. A first set-up that loses the race to another is 409
         `ssoConnectionExists`.
       x-forbidden-by: [role, token-scope]
       requestBody:
@@ -8775,10 +8833,18 @@ components:
         idpMetadataUrl:
           type: string
           maxLength: 512
-          description: The IdP's SAML metadata URL (https).
+          description: >-
+            The IdP's SAML metadata URL (https). When given, the entity id, the sign-in URL and the
+            certificates are read from it on save and again every day (RPS-2932).
         groupsAttribute:
           type: string
           maxLength: 255
+        idpMetadataXml:
+          type: string
+          maxLength: 1048576
+          description: >-
+            The IdP's SAML metadata document, read on save in place of the three IdP fields and not
+            kept (RPS-2932).
         allowedDomains:
           type: array
           maxItems: 50

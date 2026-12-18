@@ -50,6 +50,15 @@ public final class SsoConstants {
   /** The audit {@code method} of an OIDC sign-in. */
   public static final String METHOD_OIDC = "oidc";
 
+  /** The audit {@code method} of a SAML sign-in. */
+  public static final String METHOD_SAML = "saml";
+
+  /** The route of the SP metadata, which is also the SP entity id (RPS-2932). */
+  public static final String SAML_METADATA_PATH = "/api/auth/sso/saml/metadata";
+
+  /** The route of the assertion consumer service (HTTP-POST binding). */
+  public static final String SAML_ACS_PATH = "/api/auth/sso/saml/acs";
+
   /** The audit target name of the connection of the instance. */
   public static final String AUDIT_TARGET = "sso";
 }

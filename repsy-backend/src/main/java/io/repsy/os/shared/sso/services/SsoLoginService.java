@@ -17,9 +17,11 @@ package io.repsy.os.shared.sso.services;
 
 import com.nimbusds.oauth2.sdk.pkce.CodeVerifier;
 import com.nimbusds.openid.connect.sdk.Nonce;
+import io.repsy.core.error_handling.exceptions.ItemNotFoundException;
 import io.repsy.libs.sso.SsoProtocolException;
 import io.repsy.libs.sso.oidc.OidcConnectionInfo;
 import io.repsy.libs.sso.oidc.OidcService;
+import io.repsy.libs.sso.saml.SamlService;
 import io.repsy.os.generated.model.SsoProtocol;
 import io.repsy.os.generated.model.SsoStatusInfo;
 import io.repsy.os.shared.audit.constants.AuditActions;
@@ -29,6 +31,7 @@ import io.repsy.os.shared.audit.dtos.AuditActor;
 import io.repsy.os.shared.audit.dtos.AuditOutcome;
 import io.repsy.os.shared.audit.dtos.AuditTarget;
 import io.repsy.os.shared.audit.services.AuditEventService;
+import io.repsy.os.shared.constants.ErrorConstants;
 import io.repsy.os.shared.crypto.SecretCipherException;
 import io.repsy.os.shared.crypto.SecretCipherService;
 import io.repsy.os.shared.sso.constants.SsoConstants;
@@ -40,6 +43,7 @@ import io.repsy.os.shared.sso.repositories.SsoConnectionRepository;
 import io.repsy.os.shared.sso.utils.SsoTokenUtils;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import java.net.URI;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -47,6 +51,7 @@ import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -70,10 +75,12 @@ public class SsoLoginService {
   private static final String ERROR = "error";
   private static final int MAX_RETURN_URL = 2048;
   private static final int MAX_REASON = 200;
+  private static final String OIDC_CALLBACK = "/api/auth/sso/oidc/callback";
 
   private final SsoConnectionRepository connectionRepository;
   private final SsoLoginTxService txService;
   private final OidcService oidcService;
+  private final SsoSamlService samlService;
   private final SecretCipherService secretCipherService;
   private final AuditEventService auditEventService;
 
@@ -92,9 +99,10 @@ public class SsoLoginService {
   /**
    * Stores a sign-in and answers the URL the browser goes to: the IdP, or the panel with {@code
    * error} when SSO is not set up ({@code ssoNotConfigured}), is off ({@code
-   * ssoConnectionDisabled}) or the IdP cannot be reached ({@code ssoIdpError}).
+   * ssoConnectionDisabled}) or the IdP cannot be reached ({@code ssoIdpError}). {@code baseUrl} is
+   * the address the browser reached Repsy at: the IdP sends it back there.
    */
-  public URI start(final URI redirectUri, final @Nullable String returnUrl) {
+  public URI start(final String baseUrl, final @Nullable String returnUrl) {
 
     final var connection = this.connectionRepository.findFirstBy();
 
@@ -103,7 +111,51 @@ public class SsoLoginService {
     }
 
     return this.refusing(
-        connection.get(), () -> this.redirectToIdp(connection.get(), redirectUri, returnUrl));
+        connection.get(), () -> this.redirectToIdp(connection.get(), baseUrl, returnUrl));
+  }
+
+  /**
+   * The SP metadata of a SAML connection, for the IdP's administrator; 404 {@code
+   * ssoConnectionNotFound} while the instance has none or SAML has no SP key pair.
+   */
+  public String samlMetadata(final String baseUrl) {
+    return this.connectionRepository
+        .findFirstBy()
+        .filter(connection -> connection.getProtocol() == SsoProtocol.SAML)
+        .filter(_ -> this.samlService.isConfigured())
+        .map(connection -> this.samlService.metadata(connection, baseUrl))
+        .orElseThrow(() -> new ItemNotFoundException(ErrorConstants.SSO_CONNECTION_NOT_FOUND));
+  }
+
+  /**
+   * Finishes a SAML sign-in at the assertion consumer service and answers where the browser goes
+   * next: always the panel. A response without the {@code RelayState} of a sign-in this instance
+   * started (an IdP-initiated one) is refused with {@code ssoStateInvalid}.
+   */
+  public URI acs(final @Nullable String samlResponse, final @Nullable String relayState) {
+
+    final var request =
+        relayState == null
+            ? Optional.<SsoLoginRequest>empty()
+            : this.txService.consumeRequest(relayState);
+    final var connection =
+        request
+            .flatMap(started -> this.txService.findConnection(started.getConnectionId()))
+            .filter(found -> found.getProtocol() == SsoProtocol.SAML);
+
+    if (request.isEmpty()
+        || connection.isEmpty()
+        || samlResponse == null
+        || samlResponse.isBlank()) {
+      this.recordRefusal(
+          SsoConstants.METHOD_SAML,
+          ProtocolErrorCodes.SSO_STATE_INVALID,
+          "unsolicited or no state");
+      return panelError(ProtocolErrorCodes.SSO_STATE_INVALID);
+    }
+
+    return this.refusing(
+        connection.get(), () -> this.finishSaml(connection.get(), request.get(), samlResponse));
   }
 
   /** Finishes a sign-in and answers where the browser goes next: always the panel. */
@@ -117,7 +169,10 @@ public class SsoLoginService {
 
     if (request.isEmpty() || connection.isEmpty()) {
       log.info("An SSO callback named an unknown or expired state");
-      this.recordRefusal(ProtocolErrorCodes.SSO_STATE_INVALID, "unknown or expired state");
+      this.recordRefusal(
+          SsoConstants.METHOD_OIDC,
+          ProtocolErrorCodes.SSO_STATE_INVALID,
+          "unknown or expired state");
       return panelError(ProtocolErrorCodes.SSO_STATE_INVALID);
     }
 
@@ -126,13 +181,28 @@ public class SsoLoginService {
   }
 
   private URI redirectToIdp(
-      final SsoConnection connection, final URI redirectUri, final @Nullable String returnUrl) {
+      final SsoConnection connection, final String baseUrl, final @Nullable String returnUrl) {
 
-    checkUsable(connection);
+    this.checkUsable(connection);
 
+    final var state = SsoTokenUtils.generate(SsoConstants.STATE_PREFIX);
+
+    if (connection.getProtocol() == SsoProtocol.SAML) {
+      final var requestId = SamlService.newRequestId();
+      // A SAML sign-in has no PKCE verifier; its redirect URI is the ACS URL the request named.
+      this.txService.saveRequest(
+          connection,
+          state,
+          requestId,
+          "",
+          SsoSamlService.acsUrl(baseUrl),
+          safeReturnUrl(returnUrl));
+      return this.samlService.authnRequest(connection, baseUrl, requestId, state);
+    }
+
+    final var redirectUri = URI.create(baseUrl + OIDC_CALLBACK);
     final var info = this.info(connection);
     final var metadata = this.oidcService.discover(info.issuer());
-    final var state = SsoTokenUtils.generate(SsoConstants.STATE_PREFIX);
     final var nonce = new Nonce().getValue();
     final var verifier = new CodeVerifier();
 
@@ -159,7 +229,7 @@ public class SsoLoginService {
           "the IdP answered " + Objects.requireNonNullElse(error, "no code"));
     }
 
-    checkUsable(connection);
+    this.checkUsable(connection);
 
     final var info = this.info(connection);
     final var claims =
@@ -171,7 +241,37 @@ public class SsoLoginService {
             new CodeVerifier(request.getCodeVerifier()),
             nonce -> SsoTokenUtils.hash(nonce).equals(request.getNonceHash()));
 
-    return this.redirectFor(this.txService.signIn(connection, claims), request.getReturnUrl());
+    return this.redirectFor(
+        connection, this.txService.signIn(connection, claims), request.getReturnUrl());
+  }
+
+  private URI finishSaml(
+      final SsoConnection connection, final SsoLoginRequest request, final String samlResponse) {
+
+    this.checkUsable(connection);
+
+    final var result =
+        this.samlService.read(
+            connection,
+            SsoSamlService.baseUrlOf(request.getRedirectUri()),
+            samlResponse,
+            request.getNonceHash());
+
+    if (!this.claimAssertion(result.assertionId(), result.expiresAt())) {
+      throw new SsoLoginException(ProtocolErrorCodes.SSO_TOKEN_INVALID, "replayed assertion");
+    }
+
+    return this.redirectFor(
+        connection, this.txService.signIn(connection, result.claims()), request.getReturnUrl());
+  }
+
+  /** Whether the assertion is new; a sign-in that races this one loses on the unique hash. */
+  private boolean claimAssertion(final String assertionId, final Instant expiresAt) {
+    try {
+      return this.txService.claimAssertion(assertionId, expiresAt);
+    } catch (final DataIntegrityViolationException _) {
+      return false;
+    }
   }
 
   /** Runs a step of the sign-in; a refusal sends the browser to the panel and is audited. */
@@ -180,27 +280,34 @@ public class SsoLoginService {
     try {
       return step.get();
     } catch (final SsoProtocolException e) {
-      return this.refused(SsoLoginException.of(e));
+      return this.refused(connection, SsoLoginException.of(e));
     } catch (final SsoLoginException e) {
-      return this.refused(e);
+      return this.refused(connection, e);
     } catch (final SecretCipherException _) {
       log.warn("The client secret of SSO connection {} cannot be read", connection.getId());
       return this.refused(
+          connection,
           new SsoLoginException(ProtocolErrorCodes.SSO_NOT_CONFIGURED, "client secret unreadable"));
     }
   }
 
-  private URI refused(final SsoLoginException e) {
-    this.recordRefusal(e.code(), e.reason());
+  private URI refused(final SsoConnection connection, final SsoLoginException e) {
+    this.recordRefusal(SsoLoginTxService.methodOf(connection), e.code(), e.reason());
     return panelError(e.code());
   }
 
-  private URI redirectFor(final SsoSignInOutcome outcome, final @Nullable String returnUrl) {
+  private URI redirectFor(
+      final SsoConnection connection,
+      final SsoSignInOutcome outcome,
+      final @Nullable String returnUrl) {
 
     final var userId = outcome.userId();
 
     if (userId == null) {
-      this.recordRefusal(ProtocolErrorCodes.SSO_LINK_REQUIRED, "existing user");
+      this.recordRefusal(
+          SsoLoginTxService.methodOf(connection),
+          ProtocolErrorCodes.SSO_LINK_REQUIRED,
+          "existing user");
       return UriComponentsBuilder.fromPath(PANEL_CALLBACK)
           .queryParam(ERROR, ProtocolErrorCodes.SSO_LINK_REQUIRED)
           .queryParam("link", outcome.linkToken())
@@ -229,19 +336,19 @@ public class SsoLoginService {
         connection.getGroupsClaim());
   }
 
-  /** Refuses a connection that is off, and SAML, whose sign-in is RPS-2932. */
-  private static void checkUsable(final SsoConnection connection) {
+  /** Refuses a connection that is off, and a SAML one while the instance has no SP key pair. */
+  private void checkUsable(final SsoConnection connection) {
 
     if (!connection.isEnabled()) {
       throw new SsoLoginException(ProtocolErrorCodes.SSO_CONNECTION_DISABLED, "connection off");
     }
 
-    if (connection.getProtocol() != SsoProtocol.OIDC) {
-      throw new SsoLoginException(ProtocolErrorCodes.SSO_NOT_CONFIGURED, "not an OIDC connection");
+    if (connection.getProtocol() == SsoProtocol.SAML && !this.samlService.isConfigured()) {
+      throw new SsoLoginException(ProtocolErrorCodes.SSO_NOT_CONFIGURED, "no SAML SP key pair");
     }
   }
 
-  private void recordRefusal(final String code, final String reason) {
+  private void recordRefusal(final String method, final String code, final String reason) {
 
     final var detail = code + ": " + reason;
 
@@ -252,7 +359,7 @@ public class SsoLoginService {
         AuditOutcome.FAILED,
         Map.of(
             AuditDetailKeys.METHOD,
-            SsoConstants.METHOD_OIDC,
+            method,
             AuditDetailKeys.REASON,
             detail.length() > MAX_REASON ? detail.substring(0, MAX_REASON) : detail));
   }

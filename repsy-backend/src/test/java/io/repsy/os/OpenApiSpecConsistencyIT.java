@@ -141,6 +141,8 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "getSsoStatus",
           "startSsoLogin",
           "finishSsoLogin",
+          "getSamlMetadata",
+          "finishSamlLogin",
           "createSsoSession");
 
   /**
