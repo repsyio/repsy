@@ -182,15 +182,18 @@ public class SecretCipherService {
   private static SecretKeySpec deriveKey(final byte[] secret, final String keyId) {
 
     return new SecretKeySpec(
-        hkdfSha256(secret, ("repsy/" + keyId).getBytes(StandardCharsets.UTF_8)), "AES");
+        hkdfSha256(secret, HKDF_SALT, ("repsy/" + keyId).getBytes(StandardCharsets.UTF_8)), "AES");
   }
 
-  /** RFC 5869 HKDF with HMAC-SHA-256 and {@link #HKDF_SALT}, 32 bytes long. */
-  static byte[] hkdfSha256(final byte[] ikm, final byte[] info) {
+  /**
+   * RFC 5869 HKDF with HMAC-SHA-256, 32 bytes long. The salt is public by design (RFC 5869 section
+   * 3.1): it separates this use from others, the secret is {@code ikm}.
+   */
+  static byte[] hkdfSha256(final byte[] ikm, final byte[] salt, final byte[] info) {
 
     try {
       final var mac = Mac.getInstance(HMAC_ALGORITHM);
-      mac.init(new SecretKeySpec(HKDF_SALT, HMAC_ALGORITHM));
+      mac.init(new SecretKeySpec(salt, HMAC_ALGORITHM));
       final var prk = mac.doFinal(ikm);
 
       // One block of HMAC-SHA-256 is the 32 bytes of the key: T(1) = HMAC(PRK, info || 0x01).

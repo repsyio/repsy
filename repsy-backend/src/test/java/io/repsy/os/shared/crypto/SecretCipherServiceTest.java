@@ -18,6 +18,7 @@ package io.repsy.os.shared.crypto;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -88,9 +89,9 @@ class SecretCipherServiceTest {
   void keyIdsDoNotShareAKey() {
     final var service = cipher(Map.of("a", KEY, "b", KEY));
     final var stored = service.encrypt("a", "x");
+    final var underB = "v1:b:" + stored.substring("v1:a:".length());
 
-    assertThatThrownBy(() -> service.decrypt("v1:b:" + stored.substring("v1:a:".length())))
-        .isInstanceOf(SecretCipherException.class);
+    assertThatThrownBy(() -> service.decrypt(underB)).isInstanceOf(SecretCipherException.class);
   }
 
   @Test
@@ -109,8 +110,15 @@ class SecretCipherServiceTest {
   @Test
   @DisplayName("the key derivation is HKDF-SHA256, 32 bytes, as in Repsy Cloud")
   void derivesThirtyTwoBytes() {
-    assertThat(SecretCipherService.hkdfSha256(new byte[16], "repsy/sso".getBytes()))
+    final var salt = "salt".getBytes(StandardCharsets.UTF_8);
+    final var other =
+        SecretCipherService.hkdfSha256(
+            new byte[16], salt, "repsy/x".getBytes(StandardCharsets.UTF_8));
+
+    assertThat(
+            SecretCipherService.hkdfSha256(
+                new byte[16], salt, "repsy/sso".getBytes(StandardCharsets.UTF_8)))
         .hasSize(32)
-        .isNotEqualTo(SecretCipherService.hkdfSha256(new byte[16], "repsy/x".getBytes()));
+        .isNotEqualTo(other);
   }
 }

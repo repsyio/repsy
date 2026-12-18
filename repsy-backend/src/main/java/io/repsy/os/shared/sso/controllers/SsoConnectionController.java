@@ -22,7 +22,6 @@ import io.repsy.libs.multiport.annotations.RestApiPort;
 import io.repsy.os.generated.model.SsoConnectionForm;
 import io.repsy.os.generated.model.SsoConnectionInfo;
 import io.repsy.os.shared.auth.PanelAuthHelper;
-import io.repsy.os.shared.sso.constants.SsoConstants;
 import io.repsy.os.shared.sso.services.SsoConnectionService;
 import io.repsy.os.shared.utils.MultiPortNames;
 import jakarta.validation.Valid;
@@ -46,10 +45,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class SsoConnectionController {
 
+  /** The route of the connection, which is also its {@code Location}. */
+  private static final String CONNECTION = "/api/sso/connection";
+
   private final PanelAuthHelper panelAuth;
   private final SsoConnectionService connectionService;
 
-  @GetMapping(SsoConstants.CONNECTION_PATH)
+  @GetMapping(CONNECTION)
   public SsoConnectionInfo getSsoConnection(@RequestHeader(AUTHORIZATION) final String authHeader) {
 
     this.panelAuth.authenticateAdminLogin(authHeader);
@@ -58,7 +60,7 @@ public class SsoConnectionController {
   }
 
   /** Sets up the connection (201) or changes it (200): one connection per instance. */
-  @PutMapping(SsoConstants.CONNECTION_PATH)
+  @PutMapping(CONNECTION)
   public ResponseEntity<SsoConnectionInfo> saveSsoConnection(
       @RequestHeader(AUTHORIZATION) final String authHeader,
       @Valid @RequestBody final SsoConnectionForm form) {
@@ -68,11 +70,11 @@ public class SsoConnectionController {
     final var result = this.connectionService.save(form);
 
     return result.created()
-        ? ResponseEntities.created(URI.create(SsoConstants.CONNECTION_PATH), result.info())
+        ? ResponseEntities.created(URI.create(CONNECTION), result.info())
         : ResponseEntity.ok(result.info());
   }
 
-  @DeleteMapping(SsoConstants.CONNECTION_PATH)
+  @DeleteMapping(CONNECTION)
   public ResponseEntity<Void> deleteSsoConnection(
       @RequestHeader(AUTHORIZATION) final String authHeader) {
 

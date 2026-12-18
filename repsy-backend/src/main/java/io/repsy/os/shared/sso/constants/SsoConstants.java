@@ -22,9 +22,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SsoConstants {
 
-  /** The route of the connection, which is also its {@code Location}. */
-  public static final String CONNECTION_PATH = "/api/sso/connection";
-
   /** At most this many allowed e-mail domains. */
   public static final int MAX_ALLOWED_DOMAINS = 50;
 
