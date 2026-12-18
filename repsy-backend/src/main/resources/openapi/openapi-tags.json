@@ -81,6 +81,7 @@
     "sbom-controller": "sboms",
     "security-scan-controller": "security-scans",
     "server-info-controller": "server-info",
+    "sso-connection-controller": "sso",
     "team-controller": "teams",
     "usage-controller": "usage",
     "user-controller": "users",

@@ -181,7 +181,10 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "grantTeamRepo",
           "revokeTeamRepo",
           "grantTeamAllRepos",
-          "revokeTeamAllRepos");
+          "revokeTeamAllRepos",
+          "getSsoConnection",
+          "saveSsoConnection",
+          "deleteSsoConnection");
 
   /** The {@code x-forbidden-by} reason of a 403 that a signed-in USER gets for lacking a role. */
   private static final String ROLE = "role";
@@ -204,7 +207,8 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "authenticateWithScope",
           "authenticateRepoReader",
           "authenticateRepoCreator",
-          "authenticateTokenManager");
+          "authenticateTokenManager",
+          "authenticateAdminLogin");
 
   private static final String PANEL_AUTH_HELPER = "io/repsy/os/shared/auth/PanelAuthHelper";
 

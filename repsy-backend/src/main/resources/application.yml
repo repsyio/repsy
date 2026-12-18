@@ -182,6 +182,21 @@ repsy:
     # exact strings: absolute https URIs without a fragment (plain http only on a loopback host).
     redirect-uris: ${CONNECTOR_REDIRECT_URIS:}
 
+  crypto:
+    keys:
+      # RPS-2930: the key of the OIDC client secret of the SSO connection, base64 of at least 16
+      # random bytes (openssl rand -base64 32). While unset, an OIDC connection cannot be saved.
+      # Losing it makes the stored secret unreadable: back it up, or enter the secret again.
+      sso: ${SSO_ENCRYPT_KEY:}
+  sso:
+    saml:
+      # RPS-2930: the SAML service provider key pair in PEM (RSA key in PKCS#8, X.509 certificate).
+      # While either is unset, SAML cannot be chosen. The _NEXT pair is published during a rotation.
+      sp-key: ${SSO_SAML_SP_KEY:}
+      sp-cert: ${SSO_SAML_SP_CERT:}
+      sp-key-next: ${SSO_SAML_SP_KEY_NEXT:}
+      sp-cert-next: ${SSO_SAML_SP_CERT_NEXT:}
+
   ssl:
     api:
       enabled: ${API_SSL_ENABLED:false}

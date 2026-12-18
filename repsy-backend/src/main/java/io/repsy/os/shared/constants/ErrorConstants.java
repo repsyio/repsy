@@ -49,6 +49,10 @@ public final class ErrorConstants {
   public static final String REPO_EXISTS = "repoExists";
   public static final String REPO_NAME_RESERVED = "repoNameReserved";
   public static final String SESSION_EXPIRED = "sessionExpired";
+  public static final String SSO_CONNECTION_EXISTS = "ssoConnectionExists";
+  public static final String SSO_CONNECTION_NOT_FOUND = "ssoConnectionNotFound";
+  public static final String SSO_ENCRYPT_KEY_NOT_CONFIGURED = "ssoEncryptKeyNotConfigured";
+  public static final String SSO_SAML_NOT_CONFIGURED = "ssoSamlNotConfigured";
   public static final String TEAM_EXISTS = "teamExists";
   public static final String TEAM_GRANT_NOT_FOUND = "teamGrantNotFound";
   public static final String TEAM_MEMBER_NOT_FOUND = "teamMemberNotFound";
