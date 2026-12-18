@@ -21,6 +21,7 @@
     <module>multiport</module>
     <module>storage</module>
     <module>scanner-client</module>
+    <module>sso</module>
     <module>test-support</module>
   </modules>
 </project>

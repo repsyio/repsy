@@ -48,6 +48,12 @@
 
     <dependency>
       <groupId>io.repsy.libs</groupId>
+      <artifactId>sso</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+
+    <dependency>
+      <groupId>io.repsy.libs</groupId>
       <artifactId>test-support</artifactId>
       <version>${project.version}</version>
     </dependency>
