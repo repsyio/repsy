@@ -773,61 +773,6 @@ paths:
       responses:
         '200':
           description: A redirect (302) to the panel.
-  "/api/auth/sso/saml/metadata":
-    get:
-      tags:
-        - auth
-      operationId: getSamlMetadata
-      summary: Repsy's SAML service provider metadata
-      description: |
-        The metadata the IdP's administrator imports (RPS-2932): the entity id (this URL), the
-        assertion consumer service `/api/auth/sso/saml/acs` (HTTP-POST) and the certificates of
-        `SSO_SAML_SP_CERT` and, during a rotation, `SSO_SAML_SP_CERT_NEXT`, all on the address the
-        instance is reached at. No login. 404 `ssoConnectionNotFound` while the instance has no
-        SAML connection or no SP key pair.
-      security: []
-      responses:
-        '200':
-          description: OK
-          content:
-            application/samlmetadata+xml:
-              schema:
-                type: string
-        '404':
-          "$ref": "#/components/responses/NotFound"
-  "/api/auth/sso/saml/acs":
-    post:
-      tags:
-        - auth
-      operationId: finishSamlLogin
-      summary: The identity provider's SAML response (HTTP-POST binding)
-      description: |
-        Checks the `SAMLResponse` against the sign-in `/api/auth/sso/start` began (its
-        `RelayState` and the `InResponseTo` of the signed `AuthnRequest`): the signature of the
-        response or the assertion with one of the IdP certificates (no wrapped or unsigned
-        assertion, no DOCTYPE), the issuer, the destination, the audience, the bearer subject and
-        the validity window, then claims the assertion id once until it expires. The e-mail
-        address is the NameID or the address attribute, the groups the connection's
-        `groupsAttribute`. Then it redirects to the panel's `/sso/callback` as the OIDC callback
-        does, with the same users, links and errors. A response without a sign-in Repsy started
-        (unsolicited, or a used `RelayState`) is `error=ssoStateInvalid`, a replayed assertion
-        `ssoTokenInvalid`. Every refusal is a failed `auth.login` (`method` `saml`) in the audit
-        log.
-      requestBody:
-        content:
-          application/x-www-form-urlencoded:
-            schema:
-              type: object
-              properties:
-                SAMLResponse:
-                  type: string
-                RelayState:
-                  type: string
-        required: true
-      security: []
-      responses:
-        '200':
-          description: A redirect (302) to the panel.
   "/api/auth/sso/sessions":
     post:
       tags:
