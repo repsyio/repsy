@@ -56,6 +56,7 @@ class ErrorConstantsTest {
           "sessionExpired",
           "ssoConnectionExists",
           "ssoConnectionNotFound",
+          "ssoDisabledByEnvironment",
           "ssoEncryptKeyNotConfigured",
           "ssoSamlNotConfigured",
           "teamExists",

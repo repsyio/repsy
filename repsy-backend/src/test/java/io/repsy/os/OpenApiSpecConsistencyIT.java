@@ -188,13 +188,28 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "revokeTeamAllRepos",
           "getSsoConnection",
           "saveSsoConnection",
-          "deleteSsoConnection");
+          "deleteSsoConnection",
+          "suspendUser",
+          "reactivateUser",
+          "releaseUser");
+
+  /**
+   * RPS-2933: the operations that answer 403 because single sign-on refuses a password: a user that
+   * the SSO connection holds to SSO ({@code ssoRequired}) or a suspended one ({@code
+   * ssoAccountSuspended}). The refusal is in the user service, invisible to reflection, so the set
+   * is written out like {@link #ADMIN_OPERATIONS}.
+   */
+  private static final Set<String> SSO_OPERATIONS =
+      Set.of("login", "updatePassword", "resetPassword");
 
   /** The {@code x-forbidden-by} reason of a 403 that a signed-in USER gets for lacking a role. */
   private static final String ROLE = "role";
 
   /** The {@code x-forbidden-by} reason of a 403 that only a token gets, for lacking a scope. */
   private static final String TOKEN_SCOPE = "token-scope";
+
+  /** The {@code x-forbidden-by} reason of a 403 that single sign-on gives a password (RPS-2933). */
+  private static final String SSO = "sso";
 
   private static final String FORBIDDEN_BY = "x-forbidden-by";
 
@@ -228,7 +243,9 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
       Map.of(
           Set.of(ROLE), "#/components/responses/Forbidden",
           Set.of(TOKEN_SCOPE), "#/components/responses/ForbiddenByTokenScope",
-          Set.of(ROLE, TOKEN_SCOPE), "#/components/responses/ForbiddenByRoleOrTokenScope");
+          Set.of(ROLE, TOKEN_SCOPE), "#/components/responses/ForbiddenByRoleOrTokenScope",
+          Set.of(SSO), "#/components/responses/ForbiddenBySso",
+          Set.of(ROLE, SSO), "#/components/responses/ForbiddenByRoleOrSso");
 
   /**
    * RPS-1269: the one name a path variable has for each role, across every panel controller. A
@@ -765,6 +782,10 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
 
       if (scoped && !SCOPE_CHECK_NEVER_REFUSES.containsKey(operation.id())) {
         found.add(TOKEN_SCOPE);
+      }
+
+      if (SSO_OPERATIONS.contains(operation.id())) {
+        found.add(SSO);
       }
 
       reasons.put(operation.key(), found);

@@ -15,6 +15,7 @@
  */
 package io.repsy.os.panel.auth.services;
 
+import io.repsy.core.error_handling.exceptions.AccessNotAllowedException;
 import io.repsy.core.error_handling.exceptions.ItemNotFoundException;
 import io.repsy.core.error_handling.exceptions.UnAuthorizedException;
 import io.repsy.core.events.UserLoginEvent;
@@ -82,14 +83,24 @@ public class AuthUserService {
       // Perform the same hash work for unknown usernames to avoid leaking account existence.
       PasswordHasher.verifyDummy(form.getPassword());
       this.authFailureThrottle.recordFailure();
-      this.recordLoginFailure(null, form.getUsername());
+      this.recordLoginFailure(null, form.getUsername(), ErrorConstants.INVALID_CREDENTIALS);
       throw new UnAuthorizedException(ErrorConstants.INVALID_CREDENTIALS);
     }
 
     if (!PasswordHasher.matches(form.getPassword(), user.getHash(), user.getSalt())) {
       this.authFailureThrottle.recordFailure();
-      this.recordLoginFailure(user.getId(), user.getUsername());
+      this.recordLoginFailure(user.getId(), user.getUsername(), ErrorConstants.INVALID_CREDENTIALS);
       throw new UnAuthorizedException(ErrorConstants.INVALID_CREDENTIALS);
+    }
+
+    // RPS-2933: only after the password matched, so an unknown user stays indistinguishable. The
+    // password was right, so the client is not counted as a guesser.
+    try {
+      this.userTxService.checkPasswordSignIn(user);
+    } catch (final AccessNotAllowedException e) {
+      this.recordLoginFailure(
+          user.getId(), user.getUsername(), Objects.requireNonNullElse(e.getMessage(), ""));
+      throw e;
     }
 
     // Hashes from an older algorithm or work factor are replaced now that the password is known.
@@ -192,14 +203,15 @@ public class AuthUserService {
     return this.loginInfoFactory.create(user, claims.sessionStart(), claims.familyId());
   }
 
-  private void recordLoginFailure(final @Nullable UUID userId, final String username) {
+  private void recordLoginFailure(
+      final @Nullable UUID userId, final String username, final String reason) {
 
     this.auditEventService.recordFailure(
         AuditActor.claimed(userId, username),
         AuditActions.AUTH_LOGIN,
         AuditTarget.of(AuditTargetTypes.SESSION, username),
         AuditOutcome.FAILED,
-        Map.of(AuditDetailKeys.REASON, ErrorConstants.INVALID_CREDENTIALS));
+        Map.of(AuditDetailKeys.REASON, reason));
   }
 
   private AuditActor claimedActor(final UUID userId) {

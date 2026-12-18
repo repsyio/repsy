@@ -36,6 +36,8 @@ import io.repsy.os.shared.crypto.SecretCipherService;
 import io.repsy.os.shared.sso.SsoTestCertificates;
 import io.repsy.os.shared.sso.entities.SsoConnection;
 import io.repsy.os.shared.sso.repositories.SsoConnectionRepository;
+import io.repsy.os.shared.user.entities.UserRole;
+import io.repsy.os.shared.user.repositories.UserRepository;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -53,13 +55,17 @@ class SsoConnectionServiceTest {
   private final SsoConnectionRepository repository = mock(SsoConnectionRepository.class);
   private final SamlKeyService samlKeyService = mock(SamlKeyService.class);
   private final AuditEventService auditEventService = mock(AuditEventService.class);
+  private final UserRepository userRepository = mock(UserRepository.class);
 
   private SsoConnectionService service(final Map<String, String> keys) {
+    when(this.userRepository.countByRoleAndHashIsNotNull(UserRole.ADMIN)).thenReturn(1L);
     return new SsoConnectionService(
         this.repository,
         new SecretCipherService(new CryptoProperties(keys)),
         this.samlKeyService,
-        this.auditEventService);
+        this.auditEventService,
+        new SsoEnforcementService(this.repository, this.auditEventService, false),
+        this.userRepository);
   }
 
   private static SsoConnectionForm saml() {

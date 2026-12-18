@@ -73,6 +73,8 @@ public class ProfileService {
 
     final var user = this.userTxService.getAuthenticatedUserById(userId);
 
+    this.userTxService.checkLocalPassword(user);
+
     this.userTxService.updatePassword(user.getId(), PasswordHasher.hash(form.getPassword()));
 
     // Re-read so the returned tokens carry the incremented token version.

@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.UUID;
 import lombok.Builder;
 import lombok.Data;
+import org.jspecify.annotations.Nullable;
 
 @Data
 @Builder
@@ -34,4 +35,6 @@ public class UserInfo implements StoredPasswordCredentials {
   private Instant createdAt;
   private Instant lastLoginAt;
   private int tokenVersion;
+  private @Nullable UUID ssoConnectionId;
+  private @Nullable Instant suspendedAt;
 }

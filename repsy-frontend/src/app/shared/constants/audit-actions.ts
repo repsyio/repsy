@@ -85,6 +85,11 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<AuditAction, string>> = {
   'sso.connection.update': 'Changed single sign-on',
   'sso.connection.delete': 'Removed single sign-on',
   'sso.identity.link': 'Linked a single sign-on identity',
+  'sso.enforcement.change': 'Changed whether single sign-on is required',
+  'sso.connection.disable': 'Turned single sign-on off',
+  'sso.member.suspend': 'Suspended a single sign-on user',
+  'sso.member.reactivate': 'Reactivated a single sign-on user',
+  'sso.member.release': 'Released a user from single sign-on',
 };
 
 /** A filter choice of the audit log: a group of actions by what they act on. */
