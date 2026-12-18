@@ -50,6 +50,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
   Long countByRole(UserRole userRole);
 
+  /** The users of {@code role} that have a password (RPS-2933): the local ADMINs of SSO. */
+  long countByRoleAndHashIsNotNull(UserRole role);
+
   /**
    * Locks every user row that holds {@code role} until the surrounding transaction ends and returns
    * their ids (RPS-1101). Every operation that can shrink the set of admins takes this lock before

@@ -35,6 +35,7 @@ import com.jayway.jsonpath.JsonPath;
 import io.repsy.os.AbstractIT;
 import io.repsy.os.shared.user.entities.User;
 import io.repsy.os.shared.user.entities.UserRole;
+import io.repsy.os.shared.user.utils.UserSsoUtils;
 import io.repsy.protocols.shared.auth.PasswordHasher;
 import java.time.Instant;
 import java.util.List;
@@ -78,7 +79,9 @@ class UserControllerIT extends AbstractIT {
       "Please log in: the credentials are missing or invalid, or the account is gone.";
   private static final Instant BASE_TIME = Instant.parse("2026-01-01T00:00:00Z");
 
-  private static final String[] USER_KEYS = {"id", "username", "role", "createdAt", "lastLoginAt"};
+  private static final String[] USER_KEYS = {
+    "id", "username", "role", "createdAt", "lastLoginAt", "ssoManaged", "suspendedAt"
+  };
   private static final String[] PAGE_KEYS = {"size", "number", "totalElements", "totalPages"};
 
   // ---------------------------------------------------------------------------------------------
@@ -141,7 +144,9 @@ class UserControllerIT extends AbstractIT {
         .containsOnlyKeys(USER_KEYS)
         .containsEntry("id", expected.getId().toString())
         .containsEntry("username", expected.getUsername())
-        .containsEntry("role", expected.getRole().name());
+        .containsEntry("role", expected.getRole().name())
+        .containsEntry("ssoManaged", UserSsoUtils.isManaged(expected));
+    assertThat(instantOrNull(node.get("suspendedAt"))).isEqualTo(expected.getSuspendedAt());
     assertThat(instantOrNull(node.get("createdAt"))).isEqualTo(expected.getCreatedAt());
     assertThat(instantOrNull(node.get("lastLoginAt"))).isEqualTo(expected.getLastLoginAt());
   }

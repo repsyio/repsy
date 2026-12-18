@@ -31,5 +31,8 @@ public interface UserMapper {
   @Mapping(
       target = "role",
       expression = "java(io.repsy.os.generated.model.UserRole.valueOf(user.getRole().name()))")
+  @Mapping(
+      target = "ssoManaged",
+      expression = "java(io.repsy.os.shared.user.utils.UserSsoUtils.isManaged(user))")
   UserResponse toUserResponseDto(User user);
 }

@@ -67,6 +67,15 @@ public interface PersonalAccessTokenRepository extends JpaRepository<PersonalAcc
           + " and pat.kind = :kind and pat.expirationDate <= :now")
   int deleteExpiredByUserIdAndKind(UUID userId, PersonalAccessTokenKind kind, Instant now);
 
+  /**
+   * Deletes every token of the user, of every kind (RPS-2933, a suspension).
+   *
+   * @return how many were deleted
+   */
+  @Modifying
+  @Query("delete from PersonalAccessToken pat where pat.user.id = :userId")
+  int deleteAllByUserId(UUID userId);
+
   long countByUserId(UUID userId);
 
   long countByUserIdAndKind(UUID userId, PersonalAccessTokenKind kind);

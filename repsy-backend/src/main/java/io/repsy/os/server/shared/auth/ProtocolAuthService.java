@@ -839,8 +839,12 @@ public class ProtocolAuthService {
       this.checkPassword(userInfo, password);
     }
 
+    // RPS-2933: only after the password matched, so an unknown user stays indistinguishable: a
+    // user held to SSO or suspended is 403 on every protocol. Its tokens keep working.
+    this.userTxService.checkPasswordSignIn(Objects.requireNonNull(userInfo));
+
     // Hashes from an older algorithm or work factor are replaced now that the password is known.
-    if (PasswordHasher.needsUpgrade(Objects.requireNonNull(userInfo).getHash(), password)) {
+    if (PasswordHasher.needsUpgrade(userInfo.getHash(), password)) {
       this.userTxService.upgradePasswordHash(userInfo, password);
     }
 

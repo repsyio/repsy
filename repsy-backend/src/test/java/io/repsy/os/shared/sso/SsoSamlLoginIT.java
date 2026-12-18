@@ -31,6 +31,7 @@ import io.repsy.os.AbstractIT;
 import io.repsy.os.shared.sso.TestSamlIdentityProvider.Options;
 import io.repsy.os.shared.sso.services.SsoLoginTxService;
 import io.repsy.os.shared.sso.tasks.SsoSamlMetadataRefreshTask;
+import io.repsy.os.shared.user.entities.User;
 import io.repsy.os.shared.user.entities.UserRole;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -101,6 +102,23 @@ class SsoSamlLoginIT extends AbstractIT {
     assertThat(this.auditRows("auth.login", first))
         .hasSize(2)
         .allMatch(d -> d.contains("\"saml\""));
+  }
+
+  @Test
+  @DisplayName("a suspended user is refused on the next SAML sign-in (RPS-2933)")
+  void suspendedUserIsRefused() throws Exception {
+    this.connection(List.of(DOMAIN));
+    final var email = uniqueUsername("hedy") + "@" + DOMAIN;
+    final var username = this.signIn("persistent-s", email);
+    this.entityManager
+        .createQuery("select u from User u where u.username = :username", User.class)
+        .setParameter("username", username)
+        .getSingleResult()
+        .setSuspendedAt(Instant.now());
+    this.entityManager.flush();
+
+    final var refused = this.postToAcs(this.respond("persistent-s", email, o -> {}));
+    assertThat(param(refused, ERROR)).isEqualTo("ssoAccountSuspended");
   }
 
   @Test

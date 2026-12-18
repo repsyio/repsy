@@ -36,6 +36,9 @@ import io.repsy.os.shared.sso.dtos.SsoConnectionSaveResult;
 import io.repsy.os.shared.sso.entities.SsoConnection;
 import io.repsy.os.shared.sso.repositories.SsoConnectionRepository;
 import io.repsy.os.shared.sso.utils.SsoConnectionValidationUtils;
+import io.repsy.os.shared.user.entities.UserRole;
+import io.repsy.os.shared.user.repositories.UserRepository;
+import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -62,6 +65,8 @@ public class SsoConnectionService {
   private final SecretCipherService cipherService;
   private final SamlKeyService samlKeyService;
   private final AuditEventService auditEventService;
+  private final SsoEnforcementService enforcementService;
+  private final UserRepository userRepository;
 
   @Transactional(readOnly = true)
   public SsoConnectionInfo get() {
@@ -79,9 +84,11 @@ public class SsoConnectionService {
     SsoConnectionValidationUtils.validate(form, keepsSecret(connection, form));
 
     final var domains = SsoConnectionValidationUtils.allowedDomains(form.getAllowedDomains());
+    final var wasRequired = connection.isRequireSso();
 
     this.apply(connection, form);
     connection.setAllowedDomains(String.join(",", domains));
+    this.checkEnforceable(connection);
 
     final SsoConnection saved;
 
@@ -103,7 +110,31 @@ public class SsoConnectionService {
             AuditDetailKeys.STATUS,
             form.getEnabled() ? "enabled" : "disabled"));
 
+    if (wasRequired != saved.isRequireSso()) {
+      this.auditEventService.record(
+          AuditActions.SSO_ENFORCEMENT_CHANGE,
+          target(),
+          Map.of(AuditDetailKeys.FROM, wasRequired, AuditDetailKeys.TO, saved.isRequireSso()));
+    }
+
     return new SsoConnectionSaveResult(toInfo(saved), existing.isEmpty());
+  }
+
+  /**
+   * Refuses a connection that would lock the instance (RPS-2933, SSO decision 7): switching it on
+   * while {@code SSO_DISABLED} is set, and requiring SSO without an ADMIN with a password, the
+   * break-glass that signs in when the identity provider cannot.
+   */
+  private void checkEnforceable(final SsoConnection connection) {
+
+    if (connection.isEnabled() && this.enforcementService.isDisabled()) {
+      throw new ItemAlreadyExistException(ErrorConstants.SSO_DISABLED_BY_ENVIRONMENT);
+    }
+
+    if (SsoEnforcementService.isEnforcing(connection)
+        && this.userRepository.countByRoleAndHashIsNotNull(UserRole.ADMIN) == 0) {
+      throw new ItemAlreadyExistException(ProtocolErrorCodes.SSO_LAST_LOCAL_ADMIN);
+    }
   }
 
   /**
@@ -270,7 +301,7 @@ public class SsoConnectionService {
         .build();
   }
 
-  private static AuditTarget target() {
+  static AuditTarget target() {
     return AuditTarget.of(AuditTargetTypes.SSO_CONNECTION, TARGET_NAME);
   }
 }

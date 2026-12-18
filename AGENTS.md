@@ -807,7 +807,9 @@ panel API. Edit that file for any API change; there is no other copy. Both sides
   `token-scope` is every `@RepoOperation` route, and every handler that calls a `PanelAuthHelper` scope check
   (`TOKEN_SCOPE_CHECKS`, read from its bytecode). A new scoped route without its 403 fails the IT. Only a `role`
   403 is one a password USER gets, which is what the role sweeps (`OpenApiOperationRoleSweepIT`, e2e
-  `role-sweep.spec.ts`) read. The Cloud copy is in repsy-mono's `AGENTS.md`.
+  `role-sweep.spec.ts`) read. A third reason, `[sso]` (RPS-2933), marks the 403 single sign-on gives a
+  password (`ssoRequired`, `ssoAccountSuspended`): `ForbiddenBySso`, or `ForbiddenByRoleOrSso` next to
+  `role`; its operations are written out in `SSO_OPERATIONS`. The Cloud copy is in repsy-mono's `AGENTS.md`.
 - **Known gap**: `GET /api/usage` documents no 400 (Cloud documents one for its year and month filters, which OS does
   not have: the OS handler takes no parameter that can fail validation, so there is nothing to document here).
 
