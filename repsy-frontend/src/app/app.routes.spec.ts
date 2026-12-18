@@ -33,6 +33,7 @@ import { RepositoryWrapperComponent } from './panel/pages/repository/repo-entry/
 import { RepositoryComponent } from './panel/pages/repository/repository.component';
 import { SecurityComponent } from './panel/pages/security/security.component';
 import { SecurityComponentsComponent } from './panel/pages/security-components/security-components.component';
+import { SsoSettingsComponent } from './panel/pages/sso-settings/sso-settings.component';
 import { UserManagementComponent } from './panel/pages/user/user-management/user-management.component';
 import { PanelLayoutComponent } from './panel/shared/layout/panel-layout.component';
 
@@ -72,6 +73,7 @@ describe('app routes', () => {
         'repositories',
         'users',
         'users/teams',
+        'users/sso',
         'users/teams/:teamSlug',
         'security',
         'security/components',
@@ -91,6 +93,7 @@ describe('app routes', () => {
         ['security', SecurityComponent, 'repsy | Security'],
         ['security/components', SecurityComponentsComponent, 'repsy | Components'],
         ['audit-log', AuditLogPageComponent, 'repsy | Audit Log'],
+        ['users/sso', SsoSettingsComponent, 'repsy | Single Sign-On'],
         ['cli/auth', CliAuthComponent, 'repsy | CLI Sign In'],
         ['connector/auth', ConnectorAuthComponent, 'repsy | Connect an Application'],
         ['not-found', NotFoundComponent, 'repsy | Not Found'],
@@ -109,6 +112,7 @@ describe('app routes', () => {
       expect(child('security').canActivate).toEqual([AuthGuard, adminGuard]);
       expect(child('security/components').canActivate).toEqual([AuthGuard, adminGuard]);
       expect(child('audit-log').canActivate).toEqual([AuthGuard, adminGuard]);
+      expect(child('users/sso').canActivate).toEqual([AuthGuard, adminGuard]);
       expect(child('cli/auth').canActivate).toEqual([AuthGuard]);
       expect(child('connector/auth').canActivate).toEqual([AuthGuard]);
       expect(child('not-found').canActivate).toBeUndefined();

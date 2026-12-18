@@ -32,6 +32,7 @@ import { RepositoryComponent } from './panel/pages/repository/repository.compone
 import { SecurityComponent } from './panel/pages/security/security.component';
 import { SecurityComponentsComponent } from './panel/pages/security-components/security-components.component';
 import { SettingsComponent } from './panel/pages/settings/settings.component';
+import { SsoSettingsComponent } from './panel/pages/sso-settings/sso-settings.component';
 import { TeamComponent } from './panel/pages/team/team/team.component';
 import { TeamsComponent } from './panel/pages/team/teams/teams.component';
 import { UserManagementComponent } from './panel/pages/user/user-management/user-management.component';
@@ -96,6 +97,15 @@ export const routes: Routes = [
         canActivate: [AuthGuard],
         title: 'repsy | Teams',
         component: TeamsComponent,
+      },
+      // RPS-2935: the single sign-on of the instance, for its ADMINs, nested under the reserved `users` like the
+      // teams so no new reserved repository name is needed.
+      {
+        path: 'users/sso',
+        pathMatch: 'full',
+        canActivate: [AuthGuard, adminGuard],
+        title: 'repsy | Single Sign-On',
+        component: SsoSettingsComponent,
       },
       {
         path: 'users/teams/:teamSlug',

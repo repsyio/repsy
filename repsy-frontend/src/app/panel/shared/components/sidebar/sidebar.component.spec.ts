@@ -64,6 +64,7 @@ describe('SidebarComponent (RPS-1456)', () => {
 
     expect(link('sidebar-link-users')).not.toBeNull();
     expect(link('sidebar-link-security')).not.toBeNull();
+    expect(link('sidebar-link-sso')?.getAttribute('href')).toBe('/users/sso');
   });
 
   it('keeps Users and Security hidden for a USER', () => {
@@ -76,6 +77,7 @@ describe('SidebarComponent (RPS-1456)', () => {
     expect(link('sidebar-link-repositories')).not.toBeNull();
     expect(link('sidebar-link-users')).toBeNull();
     expect(link('sidebar-link-security')).toBeNull();
+    expect(link('sidebar-link-sso')).toBeNull();
   });
 
   it('keeps Users and Security hidden when the profile cannot be loaded', () => {
