@@ -21,6 +21,7 @@ import io.repsy.libs.sso.SsoProtocolException;
 import io.repsy.libs.sso.oidc.OidcConnectionInfo;
 import io.repsy.libs.sso.oidc.OidcService;
 import io.repsy.os.generated.model.SsoProtocol;
+import io.repsy.os.generated.model.SsoStatusInfo;
 import io.repsy.os.shared.audit.constants.AuditActions;
 import io.repsy.os.shared.audit.constants.AuditDetailKeys;
 import io.repsy.os.shared.audit.constants.AuditTargetTypes;
@@ -75,6 +76,18 @@ public class SsoLoginService {
   private final OidcService oidcService;
   private final SecretCipherService secretCipherService;
   private final AuditEventService auditEventService;
+
+  /**
+   * Whether the sign-in page offers SSO: only for a connection that is on, named by its protocol.
+   * Nothing else about the connection is told.
+   */
+  public SsoStatusInfo status() {
+    return this.connectionRepository
+        .findFirstBy()
+        .filter(SsoConnection::isEnabled)
+        .map(connection -> new SsoStatusInfo(true, connection.getProtocol()))
+        .orElseGet(() -> new SsoStatusInfo(false, null));
+  }
 
   /**
    * Stores a sign-in and answers the URL the browser goes to: the IdP, or the panel with {@code

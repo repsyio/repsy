@@ -138,6 +138,7 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "getSupportedRepoTypes",
           "getServerInfo",
           "exchangeConnectorCode",
+          "getSsoStatus",
           "startSsoLogin",
           "finishSsoLogin",
           "createSsoSession");

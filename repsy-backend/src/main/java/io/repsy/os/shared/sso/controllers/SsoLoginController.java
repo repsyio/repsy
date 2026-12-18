@@ -21,6 +21,7 @@ import io.repsy.libs.multiport.annotations.RestApiPort;
 import io.repsy.os.generated.model.LoginInfo;
 import io.repsy.os.generated.model.SsoLinkForm;
 import io.repsy.os.generated.model.SsoSessionForm;
+import io.repsy.os.generated.model.SsoStatusInfo;
 import io.repsy.os.shared.auth.PanelAuthHelper;
 import io.repsy.os.shared.sso.services.SsoLoginService;
 import io.repsy.os.shared.sso.services.SsoSessionService;
@@ -56,6 +57,11 @@ public class SsoLoginController {
   private final SsoLoginService loginService;
   private final SsoSessionService sessionService;
   private final PanelAuthHelper panelAuth;
+
+  @GetMapping
+  public SsoStatusInfo getSsoStatus() {
+    return this.loginService.status();
+  }
 
   @GetMapping("/start")
   public void start(

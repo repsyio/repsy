@@ -236,6 +236,29 @@ class SsoOidcLoginIT extends AbstractIT {
   }
 
   @Test
+  @DisplayName("the sign-in page learns only whether SSO is on, and its protocol, without a login")
+  void statusTellsOnlyWhetherSsoIsOn() throws Exception {
+    this.perform(get(SSO))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.enabled").value(false))
+        .andExpect(jsonPath("$.protocol").doesNotExist());
+
+    this.connection(false, List.of(DOMAIN));
+    this.perform(get(SSO)).andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
+
+    this.entityManager.flush();
+    this.jdbcTemplate.update("update \"sso_connection\" set \"enabled\" = true");
+    this.entityManager.clear();
+    this.perform(get(SSO))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.enabled").value(true))
+        .andExpect(jsonPath("$.protocol").value("OIDC"))
+        .andExpect(jsonPath("$.issuer").doesNotExist())
+        .andExpect(jsonPath("$.clientId").doesNotExist())
+        .andExpect(jsonPath("$.allowedDomains").doesNotExist());
+  }
+
+  @Test
   @DisplayName("expired sign-in requests are purged")
   void purgesExpiredRequests() throws Exception {
     this.connection(true, List.of());

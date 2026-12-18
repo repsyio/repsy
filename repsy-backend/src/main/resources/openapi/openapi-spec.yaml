@@ -691,6 +691,24 @@ paths:
         '404':
           "$ref": "#/components/responses/NotFound"
   # region: sso
+  "/api/auth/sso":
+    get:
+      tags:
+        - auth
+      operationId: getSsoStatus
+      summary: Whether the sign-in page offers single sign-on
+      description: |
+        Needs no login. `enabled` is true only when the instance has a connection that is on, and
+        `protocol` names it then (otherwise null, left out of the body). Nothing else about the connection is told: no
+        issuer, client id or domains.
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SsoStatusInfo"
   "/api/auth/sso/start":
     get:
       tags:
@@ -8789,6 +8807,17 @@ components:
           maxLength: 128
       required:
         - code
+    SsoStatusInfo:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        protocol:
+          oneOf:
+          - $ref: '#/components/schemas/SsoProtocol'
+          - type: 'null'
+      required:
+        - enabled
     SsoConnectionInfo:
       type: object
       properties:
