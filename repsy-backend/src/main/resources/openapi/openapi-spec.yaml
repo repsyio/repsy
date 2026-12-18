@@ -917,6 +917,139 @@ paths:
           "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
         '404':
           "$ref": "#/components/responses/NotFound"
+  "/api/sso/connection/access-rules":
+    get:
+      tags:
+        - sso
+      operationId: listSsoAccessRules
+      summary: List the access rules of the SSO connection
+      description: >-
+        The access rules of the SSO connection (RPS-2934), oldest first. A rule gives the users of an
+        IdP group (`group`, as the connection's groups claim or attribute names it), or every SSO user
+        when `group` is null, either a team (`team`, its slug) or the ADMIN role (`role`). The rules
+        are applied at each SSO sign-in: the user's team memberships and ADMIN role that rules made
+        are set to match them, added and removed; a membership or a role an ADMIN granted by hand is
+        never changed, and the last ADMIN with a password is never demoted. Not paged: a connection
+        has at most 100 rules. ADMIN only, with a login. 404 `ssoConnectionNotFound` while no
+        connection is set up.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/SsoAccessRuleInfo"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+    post:
+      tags:
+        - sso
+      operationId: createSsoAccessRule
+      summary: Create an access rule of the SSO connection
+      description: >-
+        Adds an access rule; it takes effect at each user's next SSO sign-in. Exactly one of `team`
+        and `role` is given, else 400 `validationError`. ADMIN only, with a login. 404
+        `ssoConnectionNotFound` while no connection is set up, 404 `teamNotFound` for an unknown
+        team. The same group and target twice is 409 `ssoAccessRuleExists`; a 101st rule is 400
+        `ssoAccessRuleLimitReached`.
+      x-forbidden-by: [role, token-scope]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SsoAccessRuleForm"
+        required: true
+      responses:
+        '201':
+          description: >-
+            The rule. The `Location` header is `/api/sso/connection/access-rules/{ruleId}`.
+          headers:
+            Location:
+              description: URI of the rule
+              schema:
+                type: string
+                format: uri
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SsoAccessRuleInfo"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+  "/api/sso/connection/access-rules/{ruleId}":
+    parameters:
+      - name: ruleId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags:
+        - sso
+      operationId: updateSsoAccessRule
+      summary: Change an access rule of the SSO connection
+      description: >-
+        Replaces the group and the target of a rule; the memberships and the role it made follow at
+        each user's next SSO sign-in. The rules of `POST` apply. 404 `ssoAccessRuleNotFound` for an
+        unknown rule.
+      x-forbidden-by: [role, token-scope]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SsoAccessRuleForm"
+        required: true
+      responses:
+        '200':
+          description: The rule changed.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SsoAccessRuleInfo"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+    delete:
+      tags:
+        - sso
+      operationId: deleteSsoAccessRule
+      summary: Delete an access rule of the SSO connection
+      description: >-
+        Removes a rule. The memberships and the ADMIN role it made are taken back at each user's next
+        SSO sign-in, unless another rule still gives them. Deleting a team deletes its rules. ADMIN
+        only, with a login. 404 `ssoAccessRuleNotFound` for an unknown rule.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '204':
+          "$ref": "#/components/responses/NoContent"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
   # endregion: sso
   # region: profile
   "/api/profile/username":
@@ -7770,7 +7903,7 @@ components:
       description: >-
         The thing the request names does not exist: a repository (`repoNotFound`), a repository
         type, a user, a token, a team (`teamNotFound`), a member of a team
-        (`teamMemberNotFound`), a team's grant (`teamGrantNotFound`), the SSO connection (`ssoConnectionNotFound`) or an item in the repository
+        (`teamMemberNotFound`), a team's grant (`teamGrantNotFound`), the SSO connection (`ssoConnectionNotFound`), an SSO access rule (`ssoAccessRuleNotFound`) or an item in the repository
         (`itemNotFound`). A caller who may not
         use the repository is answered 401 or 403 instead, so this does not reveal that it exists.
       content:
@@ -7781,7 +7914,7 @@ components:
       description: >-
         The request collides with something that exists (`itemAlreadyExists`, `repoExists`,
         `keyStoreAlreadyExists`, `pgpPublicKeyAlreadyExists`, `scanAlreadyRunning`,
-        `accessTokenNameInUse`, `teamExists`, `ssoConnectionExists`), or with another
+        `accessTokenNameInUse`, `teamExists`, `ssoConnectionExists`, `ssoAccessRuleExists`), or with another
         request that changed the same item at the same moment (`concurrentModification`): read the
         item again and repeat the request.
       content:
@@ -7965,6 +8098,9 @@ components:
         - sso.connection.update
         - sso.connection.delete
         - sso.identity.link
+        - sso.access-rule.create
+        - sso.access-rule.update
+        - sso.access-rule.delete
     AuditActorType:
       type: string
       enum:
@@ -8321,6 +8457,9 @@ components:
             - sha256DigestMissing
             - sha256Mismatch
             - snapshotVersionsAreProhibited
+            - ssoAccessRuleExists
+            - ssoAccessRuleLimitReached
+            - ssoAccessRuleNotFound
             - ssoConnectionDisabled
             - ssoConnectionExists
             - ssoDomainNotAllowed
@@ -8867,6 +9006,62 @@ components:
         - requireSso
         - clientSecretSet
         - allowedDomains
+        - createdAt
+        - updatedAt
+    SsoAccessRuleRole:
+      type: string
+      description: The role an SSO access rule gives (RPS-2934).
+      enum:
+        - ADMIN
+    SsoAccessRuleForm:
+      type: object
+      description: >-
+        An access rule of the SSO connection (RPS-2934): exactly one of `team` and `role`.
+      properties:
+        group:
+          type:
+            - string
+            - 'null'
+          maxLength: 255
+          description: The IdP group; null or blank for every SSO user.
+        team:
+          type:
+            - string
+            - 'null'
+          maxLength: 100
+          description: The slug of the team the rule's users are members of.
+        role:
+          oneOf:
+          - $ref: '#/components/schemas/SsoAccessRuleRole'
+          - type: 'null'
+    SsoAccessRuleInfo:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        group:
+          type:
+            - string
+            - 'null'
+          description: The IdP group; null for every SSO user.
+        team:
+          type:
+            - string
+            - 'null'
+          description: The slug of the team; null for a rule of a role.
+        role:
+          oneOf:
+          - $ref: '#/components/schemas/SsoAccessRuleRole'
+          - type: 'null'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
         - createdAt
         - updatedAt
     # endregion: sso

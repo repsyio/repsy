@@ -53,7 +53,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class SsoConnectionService {
 
   /** The target name of the connection's audit events: there is one per instance. */
-  private static final String TARGET_NAME = "sso";
+  /** The target name of the audit events of the connection and of its access rules (RPS-2934). */
+  static final String TARGET_NAME = "sso";
 
   private final SsoConnectionRepository connectionRepository;
   private final SecretCipherService cipherService;

@@ -50,6 +50,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
   Long countByRole(UserRole userRole);
 
+  /** The users of {@code role} that have a password (the break-glass ADMINs, RPS-2928). */
+  @Query("select count(u) from User u where u.role = :role and u.hash is not null")
+  long countWithPasswordByRole(@Param("role") UserRole role);
+
   /**
    * Locks every user row that holds {@code role} until the surrounding transaction ends and returns
    * their ids (RPS-1101). Every operation that can shrink the set of admins takes this lock before

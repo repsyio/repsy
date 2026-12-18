@@ -75,6 +75,18 @@ public final class AuditDetailKeys {
   /** The protocol of an SSO connection, {@code oidc} or {@code saml} (RPS-2930). */
   public static final String METHOD = "method";
 
+  /**
+   * The id of the SSO access rule that made a change at a sign-in, or of the rule an event names
+   * (RPS-2934); empty when the rule that made a membership was deleted.
+   */
+  public static final String RULE = "rule";
+
+  /** The IdP group of an SSO access rule; empty for every SSO user (RPS-2934). */
+  public static final String GROUP = "group";
+
+  /** The slug of the team of an SSO access rule (RPS-2934). */
+  public static final String TEAM = "team";
+
   /** Every allowed key. */
   public static final Set<String> ALL =
       Set.of(
@@ -108,7 +120,10 @@ public final class AuditDetailKeys {
           IMAGE,
           MEMBER,
           PREVIOUS_PERMISSION,
-          METHOD);
+          METHOD,
+          RULE,
+          GROUP,
+          TEAM);
 
   private AuditDetailKeys() {}
 }
