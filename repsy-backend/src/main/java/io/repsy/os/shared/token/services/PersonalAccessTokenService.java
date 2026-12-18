@@ -54,6 +54,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -302,7 +303,7 @@ public class PersonalAccessTokenService {
     final var now = this.now();
     final var scopes = requestedScopes(form);
     final var expirationDate =
-        resolveExpirationDate(form.getExpirationDate(), now, this.maxExpirationOf(userId));
+        resolveExpirationDate(form.getExpirationDate(), now, () -> this.maxExpirationOf(userId));
 
     if (!TokenScope.covers(grantable, scopes)) {
       throw new BadRequestException(ProtocolErrorCodes.VALIDATION_ERROR);
@@ -714,14 +715,14 @@ public class PersonalAccessTokenService {
 
   /**
    * The date a token expires on: the one asked for (truncated to microseconds) if it is in the
-   * future and not beyond the last day the panel offers, and {@code maximum} from {@code now} if
-   * none was asked for.
+   * future and not beyond the last day the panel offers, and the user's maximum from {@code now} if
+   * none was asked for. The maximum ({@link #maxExpirationOf}) is read only when it can matter.
    */
   private static Instant resolveExpirationDate(
-      final @Nullable Instant requested, final Instant now, final Duration maximum) {
+      final @Nullable Instant requested, final Instant now, final Supplier<Duration> maximum) {
 
     if (requested == null) {
-      return now.plus(maximum);
+      return now.plus(maximum.get());
     }
 
     // Truncated before it is checked, so that what is checked is what is stored: a date a
@@ -733,7 +734,9 @@ public class PersonalAccessTokenService {
       throw new BadRequestException(ErrorConstants.ACCESS_TOKEN_EXPIRATION_IN_PAST);
     }
 
-    if (isBeyondMaximumExpiration(date, now, maximum)) {
+    if (isBeyondMaximumExpiration(date, now, DEFAULT_EXPIRATION_DURATION)
+        || (isBeyondMaximumExpiration(date, now, MANAGED_EXPIRATION_DURATION)
+            && isBeyondMaximumExpiration(date, now, maximum.get()))) {
       throw new BadRequestException(ErrorConstants.ACCESS_TOKEN_EXPIRATION_TOO_LATE);
     }
 
