@@ -84,6 +84,7 @@ class AuditCoverageTest {
               "SsoConnectionController#saveSsoConnection",
               "sso.connection.create or sso.connection.update"),
           Map.entry("SsoConnectionController#deleteSsoConnection", "sso.connection.delete"),
+          Map.entry("SsoLoginController#link", "sso.identity.link"),
           Map.entry("KeyStoreController#create", "key-store.create"),
           Map.entry("KeyStoreController#delete", "key-store.delete"),
           Map.entry("KeyStoreController#createPublicKey", "key-store.public-key-add"),
@@ -129,6 +130,9 @@ class AuditCoverageTest {
 
   private static final Map<String, String> NOT_AUDITED =
       Map.ofEntries(
+          Map.entry(
+              "SsoLoginController#createSession",
+              "the SSO sign-in is auth.login at its callback; this only redeems its hand-off code"),
           Map.entry(
               "ConnectorAuthorizationController#create",
               "stores a one-time code that lives 60 seconds; the token it is exchanged for is"
