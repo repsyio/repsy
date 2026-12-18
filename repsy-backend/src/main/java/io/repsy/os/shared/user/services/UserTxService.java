@@ -32,6 +32,7 @@ import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.constants.ErrorConstants;
 import io.repsy.os.shared.user.contracts.SsoRequirement;
 import io.repsy.os.shared.user.dtos.UserInfo;
+import io.repsy.os.shared.user.entities.GrantSource;
 import io.repsy.os.shared.user.entities.User;
 import io.repsy.os.shared.user.entities.UserRole;
 import io.repsy.os.shared.user.mappers.UserMapper;
@@ -287,6 +288,11 @@ public class UserTxService {
       }
       user.setUsername(dto.getUsername());
       user.revokeRefreshTokens();
+    }
+
+    if (user.getRole() != newRole) {
+      // A role an ADMIN sets is never taken back by an SSO access rule (RPS-2934).
+      user.setRoleSource(GrantSource.MANUAL);
     }
 
     user.setRole(newRole);

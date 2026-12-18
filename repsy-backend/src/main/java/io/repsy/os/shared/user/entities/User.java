@@ -66,6 +66,14 @@ public class User {
   @Column(name = "role", nullable = false, length = 20)
   private UserRole role;
 
+  /**
+   * Whether an ADMIN set the role or an SSO access rule did at a sign-in (RPS-2934): a sign-in only
+   * takes back an ADMIN role a rule gave.
+   */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "role_source", nullable = false, length = 8)
+  private GrantSource roleSource = GrantSource.MANUAL;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;

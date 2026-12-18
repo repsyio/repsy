@@ -94,6 +94,11 @@ public final class AuditActions {
   /** An SSO identity linked to an existing user after its password sign-in (RPS-2931). */
   public static final String SSO_IDENTITY_LINK = "sso.identity.link";
 
+  // RPS-2934: an access rule of the SSO connection created, changed or deleted.
+  public static final String SSO_ACCESS_RULE_CREATE = "sso.access-rule.create";
+  public static final String SSO_ACCESS_RULE_UPDATE = "sso.access-rule.update";
+  public static final String SSO_ACCESS_RULE_DELETE = "sso.access-rule.delete";
+
   // RPS-2933: require SSO, the SSO_DISABLED switch and the users SSO manages (Cloud's codes).
   /** {@code require_sso} of the connection switched on or off. */
   public static final String SSO_ENFORCEMENT_CHANGE = "sso.enforcement.change";

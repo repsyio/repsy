@@ -19,18 +19,25 @@ import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 
 import io.repsy.core.web.http.ResponseEntities;
 import io.repsy.libs.multiport.annotations.RestApiPort;
+import io.repsy.os.generated.model.SsoAccessRuleForm;
+import io.repsy.os.generated.model.SsoAccessRuleInfo;
 import io.repsy.os.generated.model.SsoConnectionForm;
 import io.repsy.os.generated.model.SsoConnectionInfo;
 import io.repsy.os.shared.auth.PanelAuthHelper;
+import io.repsy.os.shared.sso.services.SsoAccessRuleService;
 import io.repsy.os.shared.sso.services.SsoConnectionService;
 import io.repsy.os.shared.sso.services.SsoSamlMetadataService;
 import io.repsy.os.shared.utils.MultiPortNames;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -49,8 +56,12 @@ public class SsoConnectionController {
   /** The route of the connection, which is also its {@code Location}. */
   private static final String CONNECTION = "/api/sso/connection";
 
+  /** The access rules of the connection (RPS-2934). */
+  private static final String RULES = CONNECTION + "/access-rules";
+
   private final PanelAuthHelper panelAuth;
   private final SsoConnectionService connectionService;
+  private final SsoAccessRuleService accessRuleService;
   private final SsoSamlMetadataService samlMetadataService;
 
   @GetMapping(CONNECTION)
@@ -84,6 +95,49 @@ public class SsoConnectionController {
     this.panelAuth.authenticateAdminLogin(authHeader);
 
     this.connectionService.delete();
+
+    return ResponseEntities.noContent();
+  }
+
+  @GetMapping(RULES)
+  public List<SsoAccessRuleInfo> listSsoAccessRules(
+      @RequestHeader(AUTHORIZATION) final String authHeader) {
+
+    this.panelAuth.authenticateAdminLogin(authHeader);
+
+    return this.accessRuleService.list();
+  }
+
+  @PostMapping(RULES)
+  public ResponseEntity<SsoAccessRuleInfo> createSsoAccessRule(
+      @RequestHeader(AUTHORIZATION) final String authHeader,
+      @Valid @RequestBody final SsoAccessRuleForm form) {
+
+    this.panelAuth.authenticateAdminLogin(authHeader);
+
+    final var created = this.accessRuleService.create(form);
+
+    return ResponseEntities.created(URI.create(RULES + "/" + created.getId()), created);
+  }
+
+  @PutMapping(RULES + "/{ruleId}")
+  public SsoAccessRuleInfo updateSsoAccessRule(
+      @RequestHeader(AUTHORIZATION) final String authHeader,
+      @PathVariable final UUID ruleId,
+      @Valid @RequestBody final SsoAccessRuleForm form) {
+
+    this.panelAuth.authenticateAdminLogin(authHeader);
+
+    return this.accessRuleService.update(ruleId, form);
+  }
+
+  @DeleteMapping(RULES + "/{ruleId}")
+  public ResponseEntity<Void> deleteSsoAccessRule(
+      @RequestHeader(AUTHORIZATION) final String authHeader, @PathVariable final UUID ruleId) {
+
+    this.panelAuth.authenticateAdminLogin(authHeader);
+
+    this.accessRuleService.delete(ruleId);
 
     return ResponseEntities.noContent();
   }

@@ -39,6 +39,7 @@ import io.repsy.os.shared.team.entities.TeamRepo;
 import io.repsy.os.shared.team.repositories.TeamMemberRepository;
 import io.repsy.os.shared.team.repositories.TeamRepoRepository;
 import io.repsy.os.shared.team.repositories.TeamRepository;
+import io.repsy.os.shared.user.entities.GrantSource;
 import io.repsy.os.shared.user.entities.User;
 import io.repsy.os.shared.user.repositories.UserRepository;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
@@ -169,7 +170,7 @@ public class TeamService {
 
     final var team = this.requireTeam(teamSlug);
 
-    // The members and the grants go with the team (ON DELETE CASCADE).
+    // The members, the grants and the SSO access rules of the team go with it (ON DELETE CASCADE).
     this.teamRepository.delete(team);
     this.teamRepository.flush();
 
@@ -198,6 +199,10 @@ public class TeamService {
         this.teamMemberRepository.findByTeamIdAndUserId(team.getId(), user.getId());
 
     if (existing.isPresent()) {
+      // An ADMIN who adds a member an SSO access rule made keeps it: a sign-in no longer removes
+      // it.
+      existing.get().setSource(GrantSource.MANUAL);
+      existing.get().setSsoRuleId(null);
       return memberItem(user.getUsername(), existing.get().getCreatedAt());
     }
 

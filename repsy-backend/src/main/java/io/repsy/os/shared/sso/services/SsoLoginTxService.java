@@ -75,7 +75,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       user signs in once with its password and finishes the link ({@code ssoLinkRequired}).
  * </ul>
  *
- * An ADMIN is never managed, so it keeps its password as the break-glass (decision 7).
+ * An ADMIN is never managed, so it keeps its password as the break-glass (decision 7). Every
+ * sign-in applies the access rules of the connection ({@link SsoAccessRuleService#apply}).
  */
 @Service
 @RequiredArgsConstructor
@@ -90,6 +91,7 @@ public class SsoLoginTxService {
   private final UserRepository userRepository;
   private final ReservedUsernameRepository reservedUsernameRepository;
   private final AuditEventService auditEventService;
+  private final SsoAccessRuleService accessRuleService;
 
   private Clock clock = Clock.systemUTC();
 
@@ -146,7 +148,7 @@ public class SsoLoginTxService {
     if (identity.isPresent()) {
       identity.get().setEmail(claims.email());
       identity.get().setLastLoginAt(this.clock.instant());
-      return this.signedIn(connection, this.requireUser(identity.get().getUserId()));
+      return this.signedIn(connection, claims, this.requireUser(identity.get().getUserId()));
     }
 
     final var base = SsoUsernameUtils.base(claims.preferredUsername(), claims.email());
@@ -292,7 +294,7 @@ public class SsoLoginTxService {
             AuditDetailKeys.METHOD,
             methodOf(connection)));
 
-    return this.signedIn(connection, saved);
+    return this.signedIn(connection, claims, saved);
   }
 
   /** The audit {@code method} of a sign-in through {@code connection}. */
@@ -307,13 +309,19 @@ public class SsoLoginTxService {
         && !this.reservedUsernameRepository.existsByUsernameIgnoreCase(username);
   }
 
-  private SsoSignInOutcome signedIn(final SsoConnection connection, final User user) {
+  /**
+   * Signs {@code user} in: its team memberships and ADMIN role that access rules made follow the
+   * rules first (RPS-2934), so the tokens of this sign-in carry the role they give.
+   */
+  private SsoSignInOutcome signedIn(
+      final SsoConnection connection, final SsoClaims claims, final User user) {
 
     // RPS-2933: a suspended user is refused until an ADMIN reactivates it.
     if (user.getSuspendedAt() != null) {
       throw new SsoLoginException(ProtocolErrorCodes.SSO_ACCOUNT_SUSPENDED, "suspended user");
     }
 
+    this.accessRuleService.apply(connection, user, claims.groups());
     user.setLastLoginAt(this.clock.instant());
 
     this.auditEventService.recordAs(

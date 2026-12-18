@@ -16,8 +16,11 @@
 package io.repsy.os.shared.team.entities;
 
 import io.repsy.core.uuidv7.UuidV7;
+import io.repsy.os.shared.user.entities.GrantSource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
@@ -26,6 +29,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.jspecify.annotations.Nullable;
 
 /** A member of a team (RPS-2877). */
 @Entity
@@ -45,6 +49,15 @@ public class TeamMember {
 
   @Column(name = "user_id", columnDefinition = "uuid", nullable = false, updatable = false)
   private UUID userId;
+
+  /** Whether an ADMIN added the member or an SSO access rule did at a sign-in (RPS-2934). */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "source", nullable = false, length = 8)
+  private GrantSource source = GrantSource.MANUAL;
+
+  /** The access rule that made an SSO membership; null for a manual one or a deleted rule. */
+  @Column(name = "sso_rule_id", columnDefinition = "uuid")
+  private @Nullable UUID ssoRuleId;
 
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)

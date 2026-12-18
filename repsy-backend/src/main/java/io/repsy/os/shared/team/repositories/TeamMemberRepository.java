@@ -17,6 +17,7 @@ package io.repsy.os.shared.team.repositories;
 
 import io.repsy.os.shared.team.dtos.TeamMemberListItem;
 import io.repsy.os.shared.team.entities.TeamMember;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -32,6 +33,9 @@ public interface TeamMemberRepository extends JpaRepository<TeamMember, UUID> {
   Optional<TeamMember> findByTeamIdAndUserId(UUID teamId, UUID userId);
 
   long countByTeamId(UUID teamId);
+
+  /** The team memberships of a user, of every team. */
+  List<TeamMember> findByUserId(UUID userId);
 
   /** The members of a team, with their usernames. */
   @Query(

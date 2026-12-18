@@ -189,6 +189,10 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "getSsoConnection",
           "saveSsoConnection",
           "deleteSsoConnection",
+          "listSsoAccessRules",
+          "createSsoAccessRule",
+          "updateSsoAccessRule",
+          "deleteSsoAccessRule",
           "suspendUser",
           "reactivateUser",
           "releaseUser");
@@ -261,7 +265,7 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
    *       artifactName}, {@code groupName}, {@code tagName}, {@code scope}: the item of a protocol,
    *       named after what that protocol calls it.
    *   <li>{@code digest}, {@code userId}, {@code tokenId}, {@code publicKeyId}, {@code keyStoreId},
-   *       {@code scanId}: the identifier of a panel entity.
+   *       {@code scanId}, {@code ruleId}: the identifier of a panel entity.
    * </ul>
    */
   private static final Set<String> PATH_VARIABLES =
@@ -288,7 +292,9 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "format",
           // A team and a member of it (RPS-2877), the names Cloud's org teams use.
           "teamSlug",
-          "username");
+          "username",
+          // An access rule of the SSO connection (RPS-2934), the name Cloud's rules use.
+          "ruleId");
 
   /** What a panel JSON property or a query or path parameter is called: camelCase. */
   private static final Pattern CAMEL_CASE = Pattern.compile("[a-z][a-zA-Z0-9]*");

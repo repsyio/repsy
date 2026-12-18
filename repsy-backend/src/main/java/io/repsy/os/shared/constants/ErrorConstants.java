@@ -49,6 +49,9 @@ public final class ErrorConstants {
   public static final String REPO_EXISTS = "repoExists";
   public static final String REPO_NAME_RESERVED = "repoNameReserved";
   public static final String SESSION_EXPIRED = "sessionExpired";
+  public static final String SSO_ACCESS_RULE_EXISTS = "ssoAccessRuleExists";
+  public static final String SSO_ACCESS_RULE_LIMIT_REACHED = "ssoAccessRuleLimitReached";
+  public static final String SSO_ACCESS_RULE_NOT_FOUND = "ssoAccessRuleNotFound";
   public static final String SSO_CONNECTION_EXISTS = "ssoConnectionExists";
   public static final String SSO_CONNECTION_NOT_FOUND = "ssoConnectionNotFound";
   public static final String SSO_DISABLED_BY_ENVIRONMENT = "ssoDisabledByEnvironment";
