@@ -193,7 +193,7 @@ class OpenApiOperationRoleSweepIT extends AbstractIT {
   private static String placeholderFor(final String name) {
     return switch (name) {
       case "repoName" -> NO_SUCH_REPO;
-      case "userId", "tokenId", "keyStoreId", "publicKeyId", "scanId" -> NO_SUCH_UUID;
+      case "userId", "tokenId", "keyStoreId", "publicKeyId", "scanId", "ruleId" -> NO_SUCH_UUID;
       case "digest" -> "sha256:" + "0".repeat(64);
       case "version" -> "1.0.0";
       default -> "sweep-none";
