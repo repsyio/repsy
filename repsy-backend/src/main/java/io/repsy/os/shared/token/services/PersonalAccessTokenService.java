@@ -41,6 +41,7 @@ import io.repsy.os.shared.token.utils.TokenFactory;
 import io.repsy.os.shared.token.utils.TokenHash;
 import io.repsy.os.shared.user.entities.User;
 import io.repsy.os.shared.user.repositories.UserRepository;
+import io.repsy.os.shared.user.utils.UserSsoUtils;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import java.time.Clock;
 import java.time.Duration;
@@ -53,6 +54,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -114,6 +116,12 @@ public class PersonalAccessTokenService {
 
   /** The expiry of a token created without a date, and the furthest a date can be set. */
   private static final Duration DEFAULT_EXPIRATION_DURATION = Duration.ofDays(365);
+
+  /**
+   * The same for a user that the SSO connection manages (RPS-2933, as Repsy Cloud's RPS-2862): its
+   * tokens outlive a suspension in the IdP by 90 days at most.
+   */
+  public static final Duration MANAGED_EXPIRATION_DURATION = Duration.ofDays(90);
 
   private final PersonalAccessTokenRepository tokenRepository;
   private final UserRepository userRepository;
@@ -294,7 +302,8 @@ public class PersonalAccessTokenService {
 
     final var now = this.now();
     final var scopes = requestedScopes(form);
-    final var expirationDate = resolveExpirationDate(form.getExpirationDate(), now);
+    final var expirationDate =
+        resolveExpirationDate(form.getExpirationDate(), now, () -> this.maxExpirationOf(userId));
 
     if (!TokenScope.covers(grantable, scopes)) {
       throw new BadRequestException(ProtocolErrorCodes.VALIDATION_ERROR);
@@ -583,8 +592,10 @@ public class PersonalAccessTokenService {
       this.requireFreeName(userId, token.getName(), now);
     }
 
-    final var expirationDate =
-        expired ? now.plus(DEFAULT_EXPIRATION_DURATION) : token.getExpirationDate();
+    final var maximum = this.maxExpirationOf(userId);
+    final var limit = now.plus(maximum);
+    final var kept = token.getExpirationDate().isAfter(limit) ? limit : token.getExpirationDate();
+    final var expirationDate = expired ? now.plus(maximum) : kept;
 
     this.tokenRepository.delete(token);
 
@@ -681,15 +692,37 @@ public class PersonalAccessTokenService {
   }
 
   /**
+   * Deletes every token of {@code userId}, of every kind: personal, temporary (the CLI's) and
+   * connector (RPS-2933, a suspension). Recorded by the caller, with the count.
+   *
+   * @return how many were deleted
+   */
+  @Transactional
+  public int revokeAll(final UUID userId) {
+    return this.tokenRepository.deleteAllByUserId(userId);
+  }
+
+  /**
+   * The longest a personal token of {@code userId} may last: {@link #MANAGED_EXPIRATION_DURATION}
+   * for a user the SSO connection manages (RPS-2933), else {@link #DEFAULT_EXPIRATION_DURATION}.
+   */
+  private Duration maxExpirationOf(final UUID userId) {
+
+    final var managed = this.userRepository.findById(userId).filter(UserSsoUtils::isManaged);
+
+    return managed.isPresent() ? MANAGED_EXPIRATION_DURATION : DEFAULT_EXPIRATION_DURATION;
+  }
+
+  /**
    * The date a token expires on: the one asked for (truncated to microseconds) if it is in the
-   * future and not beyond the last day the panel offers, and 365 days from {@code now} if none was
-   * asked for.
+   * future and not beyond the last day the panel offers, and the user's maximum from {@code now} if
+   * none was asked for. The maximum ({@link #maxExpirationOf}) is read only when it can matter.
    */
   private static Instant resolveExpirationDate(
-      final @Nullable Instant requested, final Instant now) {
+      final @Nullable Instant requested, final Instant now, final Supplier<Duration> maximum) {
 
     if (requested == null) {
-      return now.plus(DEFAULT_EXPIRATION_DURATION);
+      return now.plus(maximum.get());
     }
 
     // Truncated before it is checked, so that what is checked is what is stored: a date a
@@ -701,7 +734,9 @@ public class PersonalAccessTokenService {
       throw new BadRequestException(ErrorConstants.ACCESS_TOKEN_EXPIRATION_IN_PAST);
     }
 
-    if (isBeyondMaximumExpiration(date, now)) {
+    if (isBeyondMaximumExpiration(date, now, DEFAULT_EXPIRATION_DURATION)
+        || (isBeyondMaximumExpiration(date, now, MANAGED_EXPIRATION_DURATION)
+            && isBeyondMaximumExpiration(date, now, maximum.get()))) {
       throw new BadRequestException(ErrorConstants.ACCESS_TOKEN_EXPIRATION_TOO_LATE);
     }
 
@@ -709,15 +744,14 @@ public class PersonalAccessTokenService {
   }
 
   /**
-   * Whether the date falls after the last day a token can last, which is today plus {@link
-   * #DEFAULT_EXPIRATION_DURATION} in UTC. The days are compared, not the instants: a client sends
-   * the chosen day at the current time of day, so an instant comparison would reject its own
-   * maximum by a few milliseconds.
+   * Whether the date falls after the last day a token can last, which is today plus {@code maximum}
+   * in UTC. The days are compared, not the instants: a client sends the chosen day at the current
+   * time of day, so an instant comparison would reject its own maximum by a few milliseconds.
    */
   private static boolean isBeyondMaximumExpiration(
-      final Instant expirationDate, final Instant now) {
+      final Instant expirationDate, final Instant now, final Duration maximum) {
 
-    final var lastDay = now.plus(DEFAULT_EXPIRATION_DURATION).atZone(ZoneOffset.UTC).toLocalDate();
+    final var lastDay = now.plus(maximum).atZone(ZoneOffset.UTC).toLocalDate();
 
     return expirationDate.atZone(ZoneOffset.UTC).toLocalDate().isAfter(lastDay);
   }

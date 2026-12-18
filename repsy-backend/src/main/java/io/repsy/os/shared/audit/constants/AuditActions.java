@@ -99,6 +99,22 @@ public final class AuditActions {
   public static final String SSO_ACCESS_RULE_UPDATE = "sso.access-rule.update";
   public static final String SSO_ACCESS_RULE_DELETE = "sso.access-rule.delete";
 
+  // RPS-2933: require SSO, the SSO_DISABLED switch and the users SSO manages (Cloud's codes).
+  /** {@code require_sso} of the connection switched on or off. */
+  public static final String SSO_ENFORCEMENT_CHANGE = "sso.enforcement.change";
+
+  /** The connection switched off by the system: {@code SSO_DISABLED=true} at startup. */
+  public static final String SSO_CONNECTION_DISABLE = "sso.connection.disable";
+
+  /** A user the connection manages suspended: sessions ended, tokens revoked. */
+  public static final String SSO_MEMBER_SUSPEND = "sso.member.suspend";
+
+  /** A suspended user let in again. */
+  public static final String SSO_MEMBER_REACTIVATE = "sso.member.reactivate";
+
+  /** A user the connection managed turned back into a local one. */
+  public static final String SSO_MEMBER_RELEASE = "sso.member.release";
+
   /** The refused credentials of one client on one repo's protocol routes, in one window. */
   public static final String AUTH_PROTOCOL_LOGIN = "auth.protocol-login";
 

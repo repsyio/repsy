@@ -316,6 +316,11 @@ public class SsoLoginTxService {
   private SsoSignInOutcome signedIn(
       final SsoConnection connection, final SsoClaims claims, final User user) {
 
+    // RPS-2933: a suspended user is refused until an ADMIN reactivates it.
+    if (user.getSuspendedAt() != null) {
+      throw new SsoLoginException(ProtocolErrorCodes.SSO_ACCOUNT_SUSPENDED, "suspended user");
+    }
+
     this.accessRuleService.apply(connection, user, claims.groups());
     user.setLastLoginAt(this.clock.instant());
 

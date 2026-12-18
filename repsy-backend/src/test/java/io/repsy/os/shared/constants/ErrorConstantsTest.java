@@ -59,6 +59,7 @@ class ErrorConstantsTest {
           "ssoAccessRuleNotFound",
           "ssoConnectionExists",
           "ssoConnectionNotFound",
+          "ssoDisabledByEnvironment",
           "ssoEncryptKeyNotConfigured",
           "ssoSamlNotConfigured",
           "teamExists",

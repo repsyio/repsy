@@ -136,6 +136,27 @@ class SsoAccessRuleIT extends AbstractIT {
     }
 
     @Test
+    @DisplayName("a suspension takes back the team and the ADMIN role that rules gave")
+    void suspensionTakesBackRuleGrants() throws Exception {
+      SsoAccessRuleIT.this.createRule(DEV, SsoAccessRuleIT.this.team, null);
+      SsoAccessRuleIT.this.createRule(ADMINS, null, UserRole.ADMIN);
+
+      final var user = SsoAccessRuleIT.this.signIn("s-suspend", List.of(DEV, ADMINS));
+
+      assertThat(SsoAccessRuleIT.this.membership(user)).isEqualTo("SSO");
+      assertThat(SsoAccessRuleIT.this.role(user)).isEqualTo("ADMIN/SSO");
+
+      SsoAccessRuleIT.this
+          .perform(
+              SsoAccessRuleIT.this.asAdmin(
+                  post("/api/users/{userId}/actions/suspend", SsoAccessRuleIT.this.userId(user))))
+          .andExpect(status().isOk());
+
+      assertThat(SsoAccessRuleIT.this.membership(user)).isNull();
+      assertThat(SsoAccessRuleIT.this.role(user)).isEqualTo("USER/MANUAL");
+    }
+
+    @Test
     @DisplayName("a user in the admin group becomes ADMIN and loses it when removed from it")
     void adminAddedAndRemoved() throws Exception {
       final var ruleId = SsoAccessRuleIT.this.createRule(ADMINS, null, UserRole.ADMIN);

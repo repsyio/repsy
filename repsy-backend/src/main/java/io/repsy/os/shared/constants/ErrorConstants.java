@@ -54,6 +54,7 @@ public final class ErrorConstants {
   public static final String SSO_ACCESS_RULE_NOT_FOUND = "ssoAccessRuleNotFound";
   public static final String SSO_CONNECTION_EXISTS = "ssoConnectionExists";
   public static final String SSO_CONNECTION_NOT_FOUND = "ssoConnectionNotFound";
+  public static final String SSO_DISABLED_BY_ENVIRONMENT = "ssoDisabledByEnvironment";
   public static final String SSO_ENCRYPT_KEY_NOT_CONFIGURED = "ssoEncryptKeyNotConfigured";
   public static final String SSO_SAML_NOT_CONFIGURED = "ssoSamlNotConfigured";
   public static final String TEAM_EXISTS = "teamExists";

@@ -15,7 +15,9 @@
  */
 package io.repsy.os.shared.user.services;
 
+import io.repsy.core.error_handling.exceptions.AccessNotAllowedException;
 import io.repsy.core.error_handling.exceptions.BadRequestException;
+import io.repsy.core.error_handling.exceptions.ItemAlreadyExistException;
 import io.repsy.core.error_handling.exceptions.ItemNotFoundException;
 import io.repsy.core.error_handling.exceptions.UnAuthorizedException;
 import io.repsy.core.web.utils.LikePatterns;
@@ -28,6 +30,7 @@ import io.repsy.os.shared.audit.constants.AuditTargetTypes;
 import io.repsy.os.shared.audit.dtos.AuditTarget;
 import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.constants.ErrorConstants;
+import io.repsy.os.shared.user.contracts.SsoRequirement;
 import io.repsy.os.shared.user.dtos.UserInfo;
 import io.repsy.os.shared.user.entities.GrantSource;
 import io.repsy.os.shared.user.entities.User;
@@ -35,6 +38,7 @@ import io.repsy.os.shared.user.entities.UserRole;
 import io.repsy.os.shared.user.mappers.UserMapper;
 import io.repsy.os.shared.user.repositories.UserRepository;
 import io.repsy.os.shared.user.utils.PasswordGeneratorUtils;
+import io.repsy.os.shared.user.utils.UserSsoUtils;
 import io.repsy.protocols.shared.auth.PasswordHasher;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import java.time.Instant;
@@ -62,6 +66,7 @@ public class UserTxService {
   private final UserMapper userConverter;
 
   private @Nullable AuditEventService auditEventService;
+  private @Nullable SsoRequirement ssoRequirement;
 
   /**
    * Setter-injected, so that the many tests that build this service by hand need no audit log
@@ -70,6 +75,55 @@ public class UserTxService {
   @Autowired(required = false)
   public void setAuditEventService(final @Nullable AuditEventService auditEventService) {
     this.auditEventService = auditEventService;
+  }
+
+  /**
+   * Setter-injected for the same reason as {@link #setAuditEventService}. Without it no user is
+   * held to SSO (RPS-2933).
+   */
+  @Autowired(required = false)
+  public void setSsoRequirement(final @Nullable SsoRequirement ssoRequirement) {
+    this.ssoRequirement = ssoRequirement;
+  }
+
+  /**
+   * Refuses the password sign-in of a user whose password was just verified (RPS-2933): a suspended
+   * user is {@code ssoAccountSuspended}, a user held to SSO {@code ssoRequired}. It is called only
+   * after the password matched, so a wrong password and an unknown username keep their one answer,
+   * and the person who learns that the user is held to SSO already knows its password.
+   *
+   * @throws AccessNotAllowedException (403) when the password may not be used
+   */
+  public void checkPasswordSignIn(final UserInfo user) {
+
+    if (user.getSuspendedAt() != null) {
+      throw new AccessNotAllowedException(ProtocolErrorCodes.SSO_ACCOUNT_SUSPENDED);
+    }
+
+    this.checkLocalPassword(user);
+  }
+
+  /**
+   * Refuses a password change or reset of a user held to SSO (RPS-2933): its password is the
+   * identity provider's.
+   *
+   * @throws AccessNotAllowedException (403 {@code ssoRequired}) when the user is held to SSO
+   */
+  public void checkLocalPassword(final UserInfo user) {
+
+    if (this.isHeldToSso(UserSsoUtils.isManaged(user), user.getSsoConnectionId())) {
+      throw new AccessNotAllowedException(ProtocolErrorCodes.SSO_REQUIRED);
+    }
+  }
+
+  private boolean isHeldToSso(final boolean managed, final @Nullable UUID connectionId) {
+
+    final var requirement = this.ssoRequirement;
+
+    return managed
+        && connectionId != null
+        && requirement != null
+        && requirement.isRequired(connectionId);
   }
 
   private void audit(final String action, final String username, final Map<String, ?> details) {
@@ -253,6 +307,11 @@ public class UserTxService {
   @Transactional
   public String resetUserPassword(final UUID userId) {
     final var user = this.findUserById(userId);
+
+    if (this.isHeldToSso(UserSsoUtils.isManaged(user), user.getSsoConnectionId())) {
+      throw new AccessNotAllowedException(ProtocolErrorCodes.SSO_REQUIRED);
+    }
+
     final var newPassword = PasswordGeneratorUtils.generatePassword();
 
     user.setHash(PasswordHasher.hash(newPassword));
@@ -277,6 +336,8 @@ public class UserTxService {
     if (user.getRole() == UserRole.ADMIN && adminCount <= 1) {
       throw new BadRequestException(ErrorConstants.CANNOT_DELETE_LAST_ADMIN_USER);
     }
+
+    this.checkNotLastLocalAdmin(user);
 
     this.userRepository.delete(user);
 
@@ -338,7 +399,26 @@ public class UserTxService {
       throw new BadRequestException(ErrorConstants.CANNOT_DEMOTE_LAST_ADMIN_USER);
     }
 
+    if (mayDemote) {
+      this.checkNotLastLocalAdmin(user);
+    }
+
     return user;
+  }
+
+  /**
+   * Refuses to take away the last ADMIN with a password (RPS-2933, SSO decision 7): it is the
+   * break-glass that signs in when the identity provider cannot. The caller holds the lock of the
+   * ADMIN rows ({@link UserRepository#lockIdsByRole}), so two requests cannot both pass it.
+   *
+   * @throws ItemAlreadyExistException (409 {@code ssoLastLocalAdmin}) when {@code user} is the last
+   */
+  private void checkNotLastLocalAdmin(final User user) {
+
+    if (UserSsoUtils.isLocalAdmin(user)
+        && this.userRepository.countByRoleAndHashIsNotNull(UserRole.ADMIN) <= 1) {
+      throw new ItemAlreadyExistException(ProtocolErrorCodes.SSO_LAST_LOCAL_ADMIN);
+    }
   }
 
   private User findUserById(final UUID id) {

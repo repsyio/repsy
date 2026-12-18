@@ -30,6 +30,7 @@ import io.repsy.os.shared.audit.utils.AuditCallerUtils;
 import io.repsy.os.shared.constants.ErrorConstants;
 import io.repsy.os.shared.sso.entities.SsoAccessRule;
 import io.repsy.os.shared.sso.entities.SsoConnection;
+import io.repsy.os.shared.sso.events.SsoUserSuspendedEvent;
 import io.repsy.os.shared.sso.repositories.SsoAccessRuleRepository;
 import io.repsy.os.shared.sso.repositories.SsoConnectionRepository;
 import io.repsy.os.shared.team.entities.Team;
@@ -53,6 +54,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -180,6 +182,25 @@ public class SsoAccessRuleService {
         });
   }
 
+  /**
+   * Takes back what the rules gave a user an ADMIN suspended (RPS-2933): its rule-made team
+   * memberships and its rule-made ADMIN role, as a sign-in that matches no rule would. Runs in the
+   * suspension's transaction; a membership or role granted by hand is kept.
+   */
+  @EventListener
+  public void onSsoUserSuspended(final SsoUserSuspendedEvent event) {
+
+    this.userRepository
+        .findById(event.userId())
+        .ifPresent(
+            user ->
+                AuditCallerUtils.runAsSystem(
+                    () -> {
+                      this.applyTeams(user, Map.of());
+                      this.applyAdmin(user, null);
+                    }));
+  }
+
   private void applyTeams(final User user, final Map<UUID, UUID> ruleByTeam) {
 
     final var memberships = this.teamMemberRepository.findByUserId(user.getId());
@@ -283,7 +304,7 @@ public class SsoAccessRuleService {
     }
 
     return user.getHash() == null
-        || this.userRepository.countWithPasswordByRole(UserRole.ADMIN) > 1;
+        || this.userRepository.countByRoleAndHashIsNotNull(UserRole.ADMIN) > 1;
   }
 
   private void recordRoleChange(final User user, final UserRole previous, final String rule) {

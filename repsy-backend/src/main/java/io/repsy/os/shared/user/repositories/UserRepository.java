@@ -50,9 +50,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
   Long countByRole(UserRole userRole);
 
-  /** The users of {@code role} that have a password (the break-glass ADMINs, RPS-2928). */
-  @Query("select count(u) from User u where u.role = :role and u.hash is not null")
-  long countWithPasswordByRole(@Param("role") UserRole role);
+  /** The users of {@code role} that have a password (RPS-2933): the local ADMINs of SSO. */
+  long countByRoleAndHashIsNotNull(UserRole role);
 
   /**
    * Locks every user row that holds {@code role} until the surrounding transaction ends and returns

@@ -85,6 +85,10 @@ public class User {
   @Column(name = "sso_connection_id", columnDefinition = "uuid")
   private @Nullable UUID ssoConnectionId;
 
+  /** When an ADMIN suspended the user (RPS-2933); null while it is not suspended. */
+  @Column(name = "suspended_at")
+  private @Nullable Instant suspendedAt;
+
   /** Embedded in refresh tokens; bumping it revokes every refresh token issued before. */
   @Column(name = "token_version", nullable = false)
   private int tokenVersion;

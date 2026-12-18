@@ -189,6 +189,9 @@ repsy:
       # Losing it makes the stored secret unreadable: back it up, or enter the secret again.
       sso: ${SSO_ENCRYPT_KEY:}
   sso:
+    # RPS-2933: the recovery switch of a locked-out instance, read at startup. True switches the
+    # SSO connection off and stops requiring SSO; the ADMINs with a password sign in as always.
+    disabled: ${SSO_DISABLED:false}
     http:
       # RPS-2931: the hosts of a test IdP that may be called over plain http and on a non-public
       # address. Empty in production: every IdP call is https to a public address.
