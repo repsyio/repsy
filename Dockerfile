@@ -45,6 +45,7 @@ COPY libs/protocol-router/ ./libs/protocol-router/
 COPY libs/multiport/ ./libs/multiport/
 COPY libs/storage/ ./libs/storage/
 COPY libs/scanner-client/ ./libs/scanner-client/
+COPY libs/sso/ ./libs/sso/
 COPY libs/test-support/ ./libs/test-support/
 
 RUN mvn -f ./pom.xml install -N -DskipTests -Dcheckstyle.skip=true -Dfmt.skip=true -B && \

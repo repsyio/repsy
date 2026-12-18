@@ -14,7 +14,7 @@ installation, configuration and usage.
 | --- | --- |
 | `config/` | `checkstyle.xml`, the Checkstyle config of every module (a copy of `repsy-core`'s, see "repsy-core version") |
 | `repsy-backend/` | Spring Boot application (`io.repsy.os`): `panel/` (web UI API, e.g. `profile`, `auth`), `server/` (repository serving), `spa/`, `config/` |
-| `libs/` | Shared libraries: `protocol-router`, `multiport`, `storage`, `scanner-client`, `test-support` |
+| `libs/` | Shared libraries: `protocol-router`, `multiport`, `storage`, `scanner-client`, `sso`, `test-support` |
 | `repsy-protocols/` | One module per package format, plus `shared` |
 | `repsy-frontend/` | Angular app (pnpm) |
 | `repsy-scanner-trivy/` | Optional standalone vulnerability-scanner service; not part of the root Maven reactor |
@@ -112,6 +112,16 @@ is one container plus, optionally, PostgreSQL (embedded H2 is the default) and t
   recoverable until the trash is cleared; `storage-gateway-fs` is the filesystem implementation),
   `scanner-client` (`io.repsy.libs.scanner`: the `VulnerabilityScanner` and
   `VulnerabilityAdvisoryLookup` SPI, the scan DTOs and the Trivy HTTP client; RPS-2065),
+  `sso` (`io.repsy.libs.sso`, RPS-2929: the IdP protocols of single sign-on, shared with Repsy
+  Cloud so a security fix lands once. `oidc.OidcService` (discovery, JWKS with refresh on an unknown
+  `kid`, the authorization URL with state, nonce and PKCE S256, the code exchange and the ID token
+  checks), `saml.SamlService` (SP metadata, signed HTTP-Redirect `AuthnRequest`, the response checks,
+  signature-wrapping safe, on the no-DOCTYPE parser of `saml.OpenSamlUtils`), `saml.SamlMetadataService`
+  (IdP metadata import), `saml.SamlKeyService` (SP key and its rotation pair) and the neutral
+  `SsoClaims`. Plain classes, no Spring, no persistence: the product makes them beans, maps
+  `SsoFailure` to its error codes and gives them an `http.SsoHttpClient`, normally
+  `ResolvingSsoHttpClient` with its own SSRF-safe `DnsResolver`. Change it here first, then bump
+  Cloud),
   `test-support` (`io.repsy.libs.testsupport`: the `Abstract*Guard` JUnit extensions, `ScanThreadsSettler`,
   `PgpTestKeys` and `StubKeyServers`; only ever a `<scope>test</scope>` dependency, RPS-2067).
 - **`repsy-protocols/<format>`** (`maven`, `npm`, `pypi`, `docker`, `cargo`, `golang`, `helm`,
