@@ -219,6 +219,17 @@ public final class ProtocolErrorCodes {
   public static final String SHA256_DIGEST_MISSING = "sha256DigestMissing";
   public static final String SHA256_MISMATCH = "sha256Mismatch";
   public static final String SNAPSHOT_VERSIONS_ARE_PROHIBITED = "snapshotVersionsAreProhibited";
+  public static final String SSO_CONNECTION_DISABLED = "ssoConnectionDisabled";
+  public static final String SSO_DOMAIN_NOT_ALLOWED = "ssoDomainNotAllowed";
+  public static final String SSO_EMAIL_NOT_VERIFIED = "ssoEmailNotVerified";
+  public static final String SSO_HANDOFF_INVALID = "ssoHandoffInvalid";
+  public static final String SSO_IDP_ERROR = "ssoIdpError";
+  public static final String SSO_IDP_METADATA_INVALID = "ssoIdpMetadataInvalid";
+  public static final String SSO_LINK_INVALID = "ssoLinkInvalid";
+  public static final String SSO_LINK_REQUIRED = "ssoLinkRequired";
+  public static final String SSO_NOT_CONFIGURED = "ssoNotConfigured";
+  public static final String SSO_STATE_INVALID = "ssoStateInvalid";
+  public static final String SSO_TOKEN_INVALID = "ssoTokenInvalid";
   public static final String TAG_NOT_FOUND = "tagNotFound";
   public static final String TOKEN_NOT_FOUND = "tokenNotFound";
   public static final String TOO_MANY_REQUESTS = "tooManyRequests";

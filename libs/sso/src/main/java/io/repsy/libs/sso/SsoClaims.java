@@ -25,5 +25,22 @@ import org.jspecify.annotations.Nullable;
  * @param email the address, trimmed and lower case
  * @param name the display name, if the IdP sent one
  * @param groups the values of the connection's groups claim or attribute
+ * @param preferredUsername the OIDC {@code preferred_username}, if the IdP sent one; a product may
+ *     derive a username from it, never find an existing account by it
  */
-public record SsoClaims(String subject, String email, @Nullable String name, List<String> groups) {}
+public record SsoClaims(
+    String subject,
+    String email,
+    @Nullable String name,
+    List<String> groups,
+    @Nullable String preferredUsername) {
+
+  /** The claims of a protocol without a preferred username (SAML). */
+  public SsoClaims(
+      final String subject,
+      final String email,
+      final @Nullable String name,
+      final List<String> groups) {
+    this(subject, email, name, groups, null);
+  }
+}

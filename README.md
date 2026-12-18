@@ -701,6 +701,7 @@ Deleting `1.0.0+a` when there is no such entry (the usual case) still deletes `1
 | `SSO_SAML_SP_CERT` | The X.509 certificate of `SSO_SAML_SP_KEY` in PEM, published in the service provider metadata | empty |
 | `SSO_SAML_SP_KEY_NEXT` | During a key rotation, the next service provider key in PEM; its certificate is published next to the current one, so the identity providers can take it before it signs | empty |
 | `SSO_SAML_SP_CERT_NEXT` | The certificate of `SSO_SAML_SP_KEY_NEXT` in PEM | empty |
+| `SSO_HTTP_ALLOWED_HOSTS` | Comma-separated hosts of a test identity provider that the single sign-on may call over plain http and on a private or loopback address (RPS-2931). Leave it empty in production: every call to the IdP is then https to a public address | empty |
 | `APP_CSP_ENABLED` | Send a `Content-Security-Policy` header with the panel SPA and its static assets (JSON API responses are unaffected). See [Content Security Policy](#content-security-policy) | `true` |
 | `APP_CSP_REPORT_ONLY` | Send `Content-Security-Policy-Report-Only` instead of the enforcing header: violations are reported (in a browser that supports the Reporting API and is told where to send reports), nothing is blocked. Useful while rolling out a widened or replaced policy | `false` |
 | `APP_CSP_POLICY` | Overrides the built-in Content-Security-Policy outright, so an operator can widen it (for example to allow a CDN or font host) without a rebuild. See [Content Security Policy](#content-security-policy) for the built-in policy | *(empty, built-in policy)* |
@@ -1320,7 +1321,7 @@ docker exec repsy env | grep ADMIN
   storage tree in the Docker image. Set `PASSWORD_RESET_MARKER_ENABLED=false` if you do not want it.
 
   **Alternative, without the marker directory (older images):** reset the password by setting the
-  hash to an empty string in the database (`hash` is `NOT NULL`, so `NULL` is rejected):
+  hash to an empty string in the database (not `NULL`: a `NULL` hash is a user that single sign-on made, which has no password):
   ```sql
   -- Connect to PostgreSQL
   docker exec -it repsy-postgres psql -U repsy -d repsy

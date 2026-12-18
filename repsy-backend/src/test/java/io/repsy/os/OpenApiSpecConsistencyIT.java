@@ -137,7 +137,11 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "logout",
           "getSupportedRepoTypes",
           "getServerInfo",
-          "exchangeConnectorCode");
+          "exchangeConnectorCode",
+          "getSsoStatus",
+          "startSsoLogin",
+          "finishSsoLogin",
+          "createSsoSession");
 
   /**
    * RPS-1593: the operations that answer 403 to a USER because their handler calls {@code

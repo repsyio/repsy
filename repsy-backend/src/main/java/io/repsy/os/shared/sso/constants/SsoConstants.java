@@ -15,10 +15,11 @@
  */
 package io.repsy.os.shared.sso.constants;
 
+import java.time.Duration;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** The limits of the SSO connection of the instance (RPS-2930). */
+/** The limits of the SSO connection of the instance (RPS-2930) and of its sign-in (RPS-2931). */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SsoConstants {
 
@@ -27,4 +28,28 @@ public final class SsoConstants {
 
   /** The longest domain name (RFC 1035). */
   public static final int MAX_DOMAIN_LENGTH = 253;
+
+  /** The prefix of the {@code state} of a started sign-in. */
+  public static final String STATE_PREFIX = "rss-";
+
+  /** The prefix of the hand-off code the panel exchanges for tokens. */
+  public static final String HANDOFF_PREFIX = "rsc-";
+
+  /** The prefix of the token of a link request. */
+  public static final String LINK_PREFIX = "rsl-";
+
+  /** How long a started sign-in waits for the IdP. */
+  public static final Duration REQUEST_TTL = Duration.ofMinutes(10);
+
+  /** How long the panel has to exchange a hand-off code. */
+  public static final Duration HANDOFF_TTL = Duration.ofSeconds(60);
+
+  /** How long a link request waits for the password sign-in. */
+  public static final Duration LINK_TTL = Duration.ofMinutes(10);
+
+  /** The audit {@code method} of an OIDC sign-in. */
+  public static final String METHOD_OIDC = "oidc";
+
+  /** The audit target name of the connection of the instance. */
+  public static final String AUDIT_TARGET = "sso";
 }

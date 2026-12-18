@@ -31,13 +31,14 @@ public final class OidcClaimsUtils {
   private static final String EMAIL = "email";
   private static final String EMAIL_VERIFIED = "email_verified";
   private static final String NAME = "name";
+  private static final String PREFERRED_USERNAME = "preferred_username";
 
   private OidcClaimsUtils() {}
 
   /**
-   * The subject, the address and the groups. An address the IdP says it did not verify ({@code
-   * email_verified} false) is refused; one it says nothing about is taken, as most IdPs only send
-   * the claim for addresses they did not issue.
+   * The subject, the address, the groups and the preferred username. An address the IdP says it did
+   * not verify ({@code email_verified} false) is refused; one it says nothing about is taken, as
+   * most IdPs only send the claim for addresses they did not issue.
    */
   public static SsoClaims toClaims(
       final IDTokenClaimsSet claims, final @Nullable String groupsClaim) {
@@ -56,7 +57,8 @@ public final class OidcClaimsUtils {
         claims.getSubject().getValue(),
         email.strip().toLowerCase(Locale.ROOT),
         claims.getStringClaim(NAME),
-        groups(claims, groupsClaim));
+        groups(claims, groupsClaim),
+        claims.getStringClaim(PREFERRED_USERNAME));
   }
 
   private static List<String> groups(

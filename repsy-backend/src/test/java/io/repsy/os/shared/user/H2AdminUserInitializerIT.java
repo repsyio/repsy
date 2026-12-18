@@ -19,7 +19,6 @@ import static io.repsy.os.shared.user.AdminPasswordResetChecks.NULL_HASH_SQL;
 import static io.repsy.os.shared.user.AdminPasswordResetChecks.RESET_ALL_ADMINS_SQL;
 import static io.repsy.os.shared.user.AdminPasswordResetChecks.loggedPasswordOf;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.repsy.os.H2IntegrationTest;
 import io.repsy.os.shared.user.entities.User;
@@ -36,7 +35,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -97,12 +95,14 @@ class H2AdminUserInitializerIT extends H2IntegrationTest {
   }
 
   @Test
-  @DisplayName("users.hash is NOT NULL, so the recovery cannot use NULL")
-  void nullHashIsRejectedBySchema() {
-    final var sql = asOperatorShell(NULL_HASH_SQL);
+  @DisplayName("a NULL hash, a user without a password (RPS-2931), is not the recovery marker")
+  void nullHashIsNotTheRecoveryMarker() {
+    final var admin = this.admin();
+    this.applyOperatorSql(NULL_HASH_SQL);
 
-    assertThatThrownBy(() -> this.jdbcTemplate.update(sql))
-        .isInstanceOf(DataIntegrityViolationException.class);
+    this.startApplication();
+
+    assertThat(this.reload(admin.getId()).getHash()).isNull();
   }
 
   @Test

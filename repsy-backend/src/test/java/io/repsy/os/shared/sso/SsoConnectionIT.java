@@ -80,6 +80,7 @@ class SsoConnectionIT extends AbstractIT {
     return this.entityManager
         .createQuery(
             "select e.action from AuditEvent e where e.targetType = 'sso-connection'"
+                + " and e.action like 'sso.connection.%'"
                 + " order by e.createdAt, e.id",
             String.class)
         .getResultList();
