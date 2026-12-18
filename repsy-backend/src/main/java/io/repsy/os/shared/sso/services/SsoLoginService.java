@@ -170,7 +170,7 @@ public class SsoLoginService {
       return this.refused(SsoLoginException.of(e));
     } catch (final SsoLoginException e) {
       return this.refused(e);
-    } catch (final SecretCipherException e) {
+    } catch (final SecretCipherException _) {
       log.warn("The client secret of SSO connection {} cannot be read", connection.getId());
       return this.refused(
           new SsoLoginException(ProtocolErrorCodes.SSO_NOT_CONFIGURED, "client secret unreadable"));

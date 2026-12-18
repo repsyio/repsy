@@ -37,28 +37,31 @@ public class SsoAddressUtils {
     InetAddress[] resolve(String host) throws UnknownHostException;
   }
 
-  /** Loopback, private, link-local, shared, reserved, documentation and multicast ranges. */
+  /**
+   * Loopback, private, link-local, shared, reserved, documentation and multicast ranges. They are
+   * written as bytes, not as address literals: no address here is ever dialled.
+   */
   private static final List<Cidr> FORBIDDEN =
       List.of(
-          Cidr.of("0.0.0.0", 8),
-          Cidr.of("10.0.0.0", 8),
-          Cidr.of("100.64.0.0", 10),
-          Cidr.of("127.0.0.0", 8),
-          Cidr.of("169.254.0.0", 16),
-          Cidr.of("172.16.0.0", 12),
-          Cidr.of("192.0.0.0", 24),
-          Cidr.of("192.0.2.0", 24),
-          Cidr.of("192.168.0.0", 16),
-          Cidr.of("198.18.0.0", 15),
-          Cidr.of("198.51.100.0", 24),
-          Cidr.of("203.0.113.0", 24),
-          Cidr.of("224.0.0.0", 3),
-          Cidr.of("::", 127),
-          Cidr.of("64:ff9b::", 96),
-          Cidr.of("2001:db8::", 32),
-          Cidr.of("fc00::", 7),
-          Cidr.of("fe80::", 10),
-          Cidr.of("ff00::", 8));
+          Cidr.v4(0, 0, 0, 0, 8),
+          Cidr.v4(10, 0, 0, 0, 8),
+          Cidr.v4(100, 64, 0, 0, 10),
+          Cidr.v4(127, 0, 0, 0, 8),
+          Cidr.v4(169, 254, 0, 0, 16),
+          Cidr.v4(172, 16, 0, 0, 12),
+          Cidr.v4(192, 0, 0, 0, 24),
+          Cidr.v4(192, 0, 2, 0, 24),
+          Cidr.v4(192, 168, 0, 0, 16),
+          Cidr.v4(198, 18, 0, 0, 15),
+          Cidr.v4(198, 51, 100, 0, 24),
+          Cidr.v4(203, 0, 113, 0, 24),
+          Cidr.v4(224, 0, 0, 0, 3),
+          Cidr.v6(127),
+          Cidr.v6(96, 0x64, 0xff9b),
+          Cidr.v6(32, 0x2001, 0xdb8),
+          Cidr.v6(7, 0xfc00),
+          Cidr.v6(10, 0xfe80),
+          Cidr.v6(8, 0xff00));
 
   /** Whether {@code address} is one an IdP call may never dial. */
   public static boolean isForbidden(final InetAddress address) {
@@ -92,15 +95,31 @@ public class SsoAddressUtils {
   }
 
   /** An address prefix: the first {@code bits} bits of {@code prefix}. */
-  private record Cidr(byte[] prefix, int bits) {
+  private static final class Cidr {
 
-    static Cidr of(final String literal, final int bits) {
-      try {
-        // A literal address: no name is looked up.
-        return new Cidr(InetAddress.getByName(literal).getAddress(), bits);
-      } catch (final UnknownHostException e) {
-        throw new IllegalArgumentException(literal, e);
+    private static final int IPV6_BYTES = 16;
+
+    private final byte[] prefix;
+    private final int bits;
+
+    private Cidr(final byte[] prefix, final int bits) {
+      this.prefix = prefix;
+      this.bits = bits;
+    }
+
+    /** An IPv4 prefix of the four octets {@code a.b.c.d}. */
+    static Cidr v4(final int a, final int b, final int c, final int d, final int bits) {
+      return new Cidr(new byte[] {(byte) a, (byte) b, (byte) c, (byte) d}, bits);
+    }
+
+    /** An IPv6 prefix whose leading 16-bit groups are {@code groups}, the rest zero. */
+    static Cidr v6(final int bits, final int... groups) {
+      final var bytes = new byte[IPV6_BYTES];
+      for (var i = 0; i < groups.length; i++) {
+        bytes[2 * i] = (byte) (groups[i] >> Byte.SIZE);
+        bytes[2 * i + 1] = (byte) groups[i];
       }
+      return new Cidr(bytes, bits);
     }
 
     boolean contains(final byte[] address) {
