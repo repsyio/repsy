@@ -15,13 +15,22 @@
  */
 package io.repsy.os.shared.sso.configs;
 
+import io.repsy.libs.sso.constants.SsoProtocolConstants;
+import io.repsy.libs.sso.http.ResolvingSsoHttpClient;
+import io.repsy.libs.sso.http.SsoUrlUtils;
+import io.repsy.libs.sso.oidc.OidcService;
 import io.repsy.libs.sso.saml.SamlKeyService;
+import io.repsy.os.shared.sso.utils.SsoAddressUtils;
+import java.util.Set;
+import org.apache.hc.client5.http.SystemDefaultDnsResolver;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * The SSO beans of the instance (RPS-2930). The SAML key pair is read at startup, so a key that is
- * set but broken stops the instance instead of looking like "SAML off".
+ * The SSO beans of the instance (RPS-2930, RPS-2931). The SAML key pair is read at startup, so a
+ * key that is set but broken stops the instance instead of looking like "SAML off". Every call to
+ * the IdP dials public addresses only, checked on the address that is dialled (SSRF), follows no
+ * redirect and needs https, unless the host is in {@link SsoHttpProperties#allowedHosts()}.
  */
 @Configuration
 public class SsoConfig {
@@ -30,5 +39,21 @@ public class SsoConfig {
   SamlKeyService samlKeyService(final SsoSamlProperties properties) {
     return new SamlKeyService(
         properties.spKey(), properties.spCert(), properties.spKeyNext(), properties.spCertNext());
+  }
+
+  @Bean(destroyMethod = "close")
+  ResolvingSsoHttpClient ssoHttpClient(final SsoHttpProperties properties) {
+    return new ResolvingSsoHttpClient(
+        SsoAddressUtils.publicOnly(
+            SystemDefaultDnsResolver.INSTANCE::resolve,
+            SsoUrlUtils.normalize(properties.allowedHosts())),
+        SsoProtocolConstants.IDP_TIMEOUT,
+        "Repsy SSO");
+  }
+
+  @Bean
+  OidcService oidcService(
+      final ResolvingSsoHttpClient ssoHttpClient, final SsoHttpProperties properties) {
+    return new OidcService(ssoHttpClient, Set.copyOf(properties.allowedHosts()));
   }
 }

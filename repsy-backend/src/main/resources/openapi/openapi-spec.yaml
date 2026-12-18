@@ -691,6 +691,125 @@ paths:
         '404':
           "$ref": "#/components/responses/NotFound"
   # region: sso
+  "/api/auth/sso/start":
+    get:
+      tags:
+        - auth
+      operationId: startSsoLogin
+      summary: Start a sign-in through the SSO connection
+      description: |
+        Redirects the browser to the identity provider of the instance's OIDC connection
+        (authorization code with PKCE S256, `openid email profile` and the connection's scopes).
+        The state, the nonce and the verifier are kept 10 minutes, the state and the nonce only as
+        their SHA-256. `returnUrl` is a path of the panel the person goes to afterwards; anything
+        else is dropped. A refusal redirects to the panel's `/sso/callback` with `error` (see 200).
+      parameters:
+        - in: query
+          name: returnUrl
+          required: false
+          schema:
+            type: string
+            maxLength: 2048
+      security: []
+      responses:
+        '200':
+          description: |
+            A redirect (302) to the identity provider, or to the panel's `/sso/callback` with
+            `error`: `ssoNotConfigured` (no OIDC connection), `ssoConnectionDisabled` (the
+            connection is off) or `ssoIdpError`.
+  "/api/auth/sso/oidc/callback":
+    get:
+      tags:
+        - auth
+      operationId: finishSsoLogin
+      summary: The identity provider's redirect back to Repsy
+      description: |
+        Checks the state, exchanges the code and validates the ID token (signature from the IdP's
+        JWKS, `iss`, `aud`, `azp`, `exp`, `iat` with two minutes of skew, `nonce`), then redirects
+        to the panel's `/sso/callback`: with `code`, a one-time hand-off code (`rsc-`, 60 seconds)
+        and the `returnUrl`, or with `error` only (`ssoStateInvalid`, `ssoIdpError`,
+        `ssoTokenInvalid`, `ssoEmailNotVerified`, `ssoDomainNotAllowed`, `ssoConnectionDisabled`,
+        `ssoNotConfigured`, `usernameInUse`). A person the instance does not know gets a user with
+        role USER and no password, managed by the connection; its username is the IdP's
+        `preferred_username` or the local part of the address, made unique. When an existing user
+        holds that username, the redirect carries `error=ssoLinkRequired` and `link`, the token of
+        `POST /api/auth/sso/links`: a user is never taken over by its name. No token is ever put in
+        a URL. Every refusal is a failed `auth.login` in the audit log.
+      parameters:
+        - in: query
+          name: state
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: code
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: error
+          required: false
+          schema:
+            type: string
+      security: []
+      responses:
+        '200':
+          description: A redirect (302) to the panel.
+  "/api/auth/sso/sessions":
+    post:
+      tags:
+        - auth
+      operationId: createSsoSession
+      summary: Exchange the hand-off code of an SSO sign-in for tokens
+      description: |
+        The code works once and for 60 seconds (else 400 `ssoHandoffInvalid`). An SSO sign-in asks
+        for no second factor: the identity provider is responsible for it.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SsoSessionForm"
+        required: true
+      security: []
+      responses:
+        '200':
+          description: The token pair of the new session.
+          headers:
+            Cache-Control:
+              description: "`no-store`, the response carries a secret"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/LoginInfo"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+  "/api/auth/sso/links":
+    post:
+      tags:
+        - auth
+      operationId: linkSsoIdentity
+      summary: Link an SSO identity to the signed-in user
+      description: |
+        Finishes `ssoLinkRequired` (SSO decision 6): the person signed in to the user that holds
+        the username, with its password, and sends the `link` token of the callback within 10
+        minutes. The user is then managed by the connection, unless it is an ADMIN, which keeps its
+        password as the break-glass. Only a login may link, never a token. A token that is unknown,
+        expired or names another user is 400 `ssoLinkInvalid`.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SsoLinkForm"
+        required: true
+      responses:
+        '204':
+          description: Linked.
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
   "/api/sso/connection":
     get:
       tags:
@@ -7827,6 +7946,7 @@ components:
         - sso.connection.create
         - sso.connection.update
         - sso.connection.delete
+        - sso.identity.link
     AuditActorType:
       type: string
       enum:
@@ -8183,7 +8303,18 @@ components:
             - sha256DigestMissing
             - sha256Mismatch
             - snapshotVersionsAreProhibited
+            - ssoConnectionDisabled
             - ssoConnectionExists
+            - ssoDomainNotAllowed
+            - ssoEmailNotVerified
+            - ssoHandoffInvalid
+            - ssoIdpError
+            - ssoIdpMetadataInvalid
+            - ssoLinkInvalid
+            - ssoLinkRequired
+            - ssoNotConfigured
+            - ssoStateInvalid
+            - ssoTokenInvalid
             - ssoConnectionNotFound
             - ssoEncryptKeyNotConfigured
             - ssoSamlNotConfigured
@@ -8642,6 +8773,22 @@ components:
       required:
         - protocol
         - enabled
+    SsoLinkForm:
+      type: object
+      properties:
+        token:
+          type: string
+          maxLength: 128
+      required:
+        - token
+    SsoSessionForm:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 128
+      required:
+        - code
     SsoConnectionInfo:
       type: object
       properties:

@@ -91,6 +91,9 @@ public final class AuditActions {
   public static final String SSO_CONNECTION_UPDATE = "sso.connection.update";
   public static final String SSO_CONNECTION_DELETE = "sso.connection.delete";
 
+  /** An SSO identity linked to an existing user after its password sign-in (RPS-2931). */
+  public static final String SSO_IDENTITY_LINK = "sso.identity.link";
+
   /** The refused credentials of one client on one repo's protocol routes, in one window. */
   public static final String AUTH_PROTOCOL_LOGIN = "auth.protocol-login";
 

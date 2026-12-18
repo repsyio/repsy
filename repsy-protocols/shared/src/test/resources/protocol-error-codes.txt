@@ -186,6 +186,17 @@ sha256DigestMismatch
 sha256DigestMissing
 sha256Mismatch
 snapshotVersionsAreProhibited
+ssoConnectionDisabled
+ssoDomainNotAllowed
+ssoEmailNotVerified
+ssoHandoffInvalid
+ssoIdpError
+ssoIdpMetadataInvalid
+ssoLinkInvalid
+ssoLinkRequired
+ssoNotConfigured
+ssoStateInvalid
+ssoTokenInvalid
 tagNotFound
 tokenNotFound
 tooManyRequests

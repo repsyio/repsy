@@ -56,6 +56,16 @@ class OidcClaimsUtilsTest {
     assertThat(claims.email()).isEqualTo("ada@example.test");
     assertThat(claims.name()).isEqualTo("Ada");
     assertThat(claims.groups()).containsExactly("dev", "ops");
+    assertThat(claims.preferredUsername()).isNull();
+  }
+
+  @Test
+  @DisplayName("The preferred username is read when the IdP sends it")
+  void readsThePreferredUsername() throws ParseException {
+    final var claims =
+        OidcClaimsUtils.toClaims(idToken(b -> b.claim("preferred_username", "ada.l")), null);
+
+    assertThat(claims.preferredUsername()).isEqualTo("ada.l");
   }
 
   @Test

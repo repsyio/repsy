@@ -50,8 +50,9 @@ public class User {
   @Column(name = "username", nullable = false, length = 25)
   private String username;
 
-  @Column(name = "hash", nullable = false, length = 128)
-  private String hash;
+  /** The password hash; null for a user that SSO made, who has no password (RPS-2931). */
+  @Column(name = "hash", length = 128)
+  private @Nullable String hash;
 
   /**
    * The salt of a pre-BCrypt SHA-256 hash (RPS-1615). BCrypt keeps its salt inside the hash, so
@@ -71,6 +72,10 @@ public class User {
 
   @Column(name = "last_login_at")
   private @Nullable Instant lastLoginAt;
+
+  /** The SSO connection that manages the user (RPS-2931); null for a user it does not manage. */
+  @Column(name = "sso_connection_id", columnDefinition = "uuid")
+  private @Nullable UUID ssoConnectionId;
 
   /** Embedded in refresh tokens; bumping it revokes every refresh token issued before. */
   @Column(name = "token_version", nullable = false)
