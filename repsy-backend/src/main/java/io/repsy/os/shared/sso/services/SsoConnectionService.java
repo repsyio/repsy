@@ -18,6 +18,7 @@ package io.repsy.os.shared.sso.services;
 import io.repsy.core.error_handling.exceptions.BadRequestException;
 import io.repsy.core.error_handling.exceptions.ItemAlreadyExistException;
 import io.repsy.core.error_handling.exceptions.ItemNotFoundException;
+import io.repsy.libs.sso.saml.SamlIdpMetadata;
 import io.repsy.libs.sso.saml.SamlKeyService;
 import io.repsy.os.generated.model.SsoConnectionForm;
 import io.repsy.os.generated.model.SsoConnectionInfo;
@@ -25,10 +26,12 @@ import io.repsy.os.generated.model.SsoProtocol;
 import io.repsy.os.shared.audit.constants.AuditActions;
 import io.repsy.os.shared.audit.constants.AuditDetailKeys;
 import io.repsy.os.shared.audit.constants.AuditTargetTypes;
+import io.repsy.os.shared.audit.dtos.AuditActor;
 import io.repsy.os.shared.audit.dtos.AuditTarget;
 import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.constants.ErrorConstants;
 import io.repsy.os.shared.crypto.SecretCipherService;
+import io.repsy.os.shared.sso.constants.SsoConstants;
 import io.repsy.os.shared.sso.dtos.SsoConnectionSaveResult;
 import io.repsy.os.shared.sso.entities.SsoConnection;
 import io.repsy.os.shared.sso.repositories.SsoConnectionRepository;
@@ -102,6 +105,45 @@ public class SsoConnectionService {
             form.getEnabled() ? "enabled" : "disabled"));
 
     return new SsoConnectionSaveResult(toInfo(saved), existing.isEmpty());
+  }
+
+  /**
+   * Takes the IdP of the daily metadata refresh: the connection is still SAML with this metadata
+   * URL, and only a change is stored and audited (as the system).
+   */
+  @Transactional
+  public void applyMetadata(final String metadataUrl, final SamlIdpMetadata metadata) {
+
+    final var connection =
+        this.connectionRepository
+            .findFirstBy()
+            .filter(found -> found.getProtocol() == SsoProtocol.SAML)
+            .filter(found -> metadataUrl.equals(found.getIdpMetadataUrl()));
+
+    if (connection.isEmpty() || isSameIdp(connection.get(), metadata)) {
+      return;
+    }
+
+    final var found = connection.get();
+    found.setIdpEntityId(metadata.entityId());
+    found.setIdpSsoUrl(metadata.ssoUrl());
+    found.setIdpCertificates(metadata.certificates());
+
+    this.auditEventService.recordAs(
+        AuditActor.system(),
+        AuditActions.SSO_CONNECTION_UPDATE,
+        target(),
+        Map.of(
+            AuditDetailKeys.METHOD,
+            SsoConstants.METHOD_SAML,
+            AuditDetailKeys.CHANGES,
+            "idpMetadata"));
+  }
+
+  private static boolean isSameIdp(final SsoConnection connection, final SamlIdpMetadata metadata) {
+    return metadata.entityId().equals(connection.getIdpEntityId())
+        && metadata.ssoUrl().equals(connection.getIdpSsoUrl())
+        && metadata.certificates().equals(connection.getIdpCertificates());
   }
 
   /** Removes the connection. */

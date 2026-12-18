@@ -29,6 +29,7 @@ import io.repsy.os.shared.auth.utils.AuthUtils;
 import io.repsy.os.shared.auth.utils.JwtUtils;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.os.shared.repo.repositories.RepoRepository;
+import io.repsy.os.shared.sso.SamlTestKeys;
 import io.repsy.os.shared.user.entities.User;
 import io.repsy.os.shared.user.entities.UserRole;
 import io.repsy.os.shared.user.repositories.UserRepository;
@@ -208,6 +209,9 @@ public abstract class AbstractIT {
     // RPS-2931: the test IdP of SsoOidcLoginIT is plain http on 127.0.0.1; set here, not on the IT,
     // so it shares the context of the other ITs (ContextBudgetIT).
     registry.add("repsy.sso.http.allowed-hosts", () -> "127.0.0.1");
+    // RPS-2932: a test-only SAML SP key pair, so SsoSamlLoginIT runs in the shared context.
+    registry.add("repsy.sso.saml.sp-key", () -> SamlTestKeys.NEXT_KEY);
+    registry.add("repsy.sso.saml.sp-cert", () -> SamlTestKeys.NEXT_CERTIFICATE);
   }
 
   @Autowired protected MockMvc mockMvc;

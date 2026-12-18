@@ -21,6 +21,8 @@ import { adminGuard } from './auth/guards/admin.guard';
 import { AuthGuard } from './auth/guards/auth.guard';
 import { AuthRedirectGuard } from './auth/guards/auth-redirect.guard';
 import { LoginComponent } from './auth/pages/login/login.component';
+import { SsoCallbackComponent } from './auth/pages/sso/sso-callback/sso-callback.component';
+import { SsoLinkComponent } from './auth/pages/sso/sso-link/sso-link.component';
 import { AuditLogPageComponent } from './panel/pages/audit-log/audit-log-page.component';
 import { CliAuthComponent } from './panel/pages/cli-auth/cli-auth.component';
 import { ConnectorAuthComponent } from './panel/pages/connector-auth/connector-auth.component';
@@ -50,6 +52,15 @@ export const routes: Routes = [
     canActivate: [AuthRedirectGuard],
     title: 'repsy | Login',
     component: LoginComponent,
+  },
+  // RPS-2935: where the API sends the browser back after an SSO sign-in, in the layout of the login page and open to
+  // everyone (the page itself turns the hand-off code into a session). Two segments, ahead of the panel's ':repoName'
+  // like 'cli/auth'.
+  {
+    path: 'sso/callback',
+    pathMatch: 'full',
+    title: 'repsy | Single Sign-On',
+    component: SsoCallbackComponent,
   },
   {
     path: '',
@@ -145,6 +156,15 @@ export const routes: Routes = [
         canActivate: [AuthGuard],
         title: 'repsy | CLI Sign In',
         component: CliAuthComponent,
+      },
+      // RPS-2935: links an SSO identity to the signed-in user after an `ssoLinkRequired` callback, ahead of
+      // ':repoName' like 'cli/auth'.
+      {
+        path: 'sso/link',
+        pathMatch: 'full',
+        canActivate: [AuthGuard],
+        title: 'repsy | Link Single Sign-On',
+        component: SsoLinkComponent,
       },
       // RPS-2660: the consent page of a connected application, ahead of ':repoName' like 'cli/auth'.
       {

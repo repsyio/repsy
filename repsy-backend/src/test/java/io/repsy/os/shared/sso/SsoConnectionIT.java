@@ -213,17 +213,4 @@ class SsoConnectionIT extends AbstractIT {
         .andExpect(jsonPath("$.code").value("validationError"));
     this.asAdmin(get(CONNECTION)).andExpect(status().isNotFound());
   }
-
-  @Test
-  @DisplayName("SAML without the service provider key pair is 400 ssoSamlNotConfigured")
-  void samlNeedsTheSpKey() throws Exception {
-    this.save(
-            """
-            {"protocol":"SAML","enabled":true,"idpEntityId":"https://idp.example.com/saml",
-              "idpSsoUrl":"https://idp.example.com/sso","idpCertificates":"%s"}
-            """
-                .formatted(SsoTestCertificates.IDP_CERTIFICATE.replace("\n", "\\n")))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("ssoSamlNotConfigured"));
-  }
 }

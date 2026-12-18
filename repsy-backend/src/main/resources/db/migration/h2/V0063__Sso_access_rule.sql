@@ -1,5 +1,5 @@
 -- RPS-2934: the access rules of the SSO connection (epic RPS-2928). Same statements as the
--- PostgreSQL V0061 without lock_timeout, which H2 does not have.
+-- PostgreSQL V0063 without lock_timeout, which H2 does not have.
 CREATE TABLE IF NOT EXISTS "sso_access_rule" (
     "id"             uuid           PRIMARY KEY,
     "connection_id"  uuid           NOT NULL,

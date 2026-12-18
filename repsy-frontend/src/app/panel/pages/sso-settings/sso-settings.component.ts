@@ -22,6 +22,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
 import { SsoApi, SsoConnectionInfo, SsoProtocol } from '../../../../generated/api';
+import { ssoStartUrlOf } from '../../../auth/pages/sso/services/sso-auth.service';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { problemCode, problemDetail } from '../../../shared/error-handler/problem.utils';
 import { SILENT_ERROR } from '../../../shared/interceptors/error-handler.interceptor';
@@ -72,6 +73,8 @@ export class SsoSettingsComponent implements OnInit {
   readonly id = idFactory('sso-settings');
   readonly maxAllowedDomains = MAX_ALLOWED_DOMAINS;
   readonly redirectUri = oidcRedirectUriOf(environment.apiBaseUrl, window.location.origin);
+  /** The sign-in through the connection, to open in a private window: in this one it would replace the session. */
+  readonly testSignInUrl = new URL(ssoStartUrlOf(environment.apiBaseUrl), window.location.origin).toString();
   readonly protocols: RadioOption<SsoProtocol>[] = [
     { label: 'OpenID Connect', value: SsoProtocol.Oidc },
     { label: 'SAML 2.0', value: SsoProtocol.Saml },
@@ -98,6 +101,11 @@ export class SsoSettingsComponent implements OnInit {
   /** The allowed domains of the form that are public mail services. */
   get freeMailDomains(): string[] {
     return this.draft.allowedDomains.filter(isFreeMailDomain);
+  }
+
+  /** A saved OIDC connection that is on can be tried; the SAML sign-in is RPS-2932. */
+  get canTestSignIn(): boolean {
+    return !!this.connection?.enabled && this.connection.protocol === SsoProtocol.Oidc;
   }
 
   get canAddDomain(): boolean {

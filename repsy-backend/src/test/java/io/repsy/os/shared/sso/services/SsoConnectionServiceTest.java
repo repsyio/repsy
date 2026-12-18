@@ -109,6 +109,17 @@ class SsoConnectionServiceTest {
   }
 
   @Test
+  @DisplayName("SAML without the service provider key pair is 400 ssoSamlNotConfigured")
+  void samlNeedsTheSpKey() {
+    final var service = this.service(Map.of());
+    final var form = saml();
+
+    assertThatThrownBy(() -> service.save(form))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("ssoSamlNotConfigured");
+  }
+
+  @Test
   @DisplayName("a switch to SAML clears the OIDC fields and keeps require SSO when left out")
   void switchesToSaml() {
     final var stored = storedOidc();

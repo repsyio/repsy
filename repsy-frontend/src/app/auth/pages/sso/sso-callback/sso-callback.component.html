@@ -1,0 +1,35 @@
+<!-- RPS-2935: the end of an SSO sign-in, in the layout of the login page (Repsy Cloud's RPS-2864). -->
+<main data-testid="sso-callback" class="flex h-full w-full items-center justify-center p-4 sm:p-6 md:p-8">
+  <div class="flex w-full max-w-[440px] flex-col items-center">
+    <a [routerLink]="['/']">
+      <img src="/assets/icons/repsy/repsy-logo.svg" alt="Repsy Logo" width="42" height="42" />
+    </a>
+
+    @if (isWorking) {
+      <p data-testid="sso-callback-working" class="text-body1 mt-8 text-neutral-200" role="status">Signing you in…</p>
+    } @else if (needsLink) {
+      <h2 class="text-h2 text-secondary-500 mt-8 mb-2 text-center">A user of this name already exists</h2>
+      <p data-testid="sso-callback-link" class="text-body1 mb-8 text-center text-neutral-200">
+        Sign in to that user once with its password to link it to single sign-on. From then on you sign in through SSO.
+      </p>
+      <button
+        data-testid="sso-callback-link-continue"
+        type="button"
+        class="repsy-btn-base w-full"
+        (click)="continueToLink()"
+      >
+        {{ isSignedIn ? 'Link my account' : 'Sign in to link' }}
+      </button>
+    } @else if (message) {
+      <h2 data-testid="sso-callback-error-title" class="text-h2 text-secondary-500 mt-8 mb-2 text-center">
+        {{ message.title }}
+      </h2>
+      <p data-testid="sso-callback-error" class="text-body1 mb-8 text-center text-neutral-200" role="alert">
+        {{ message.text }}
+      </p>
+      <a data-testid="sso-callback-back" [routerLink]="['/login']" class="repsy-btn-base w-full text-center">
+        Back to sign in
+      </a>
+    }
+  </div>
+</main>

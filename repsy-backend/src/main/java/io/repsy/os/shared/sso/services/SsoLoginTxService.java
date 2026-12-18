@@ -17,6 +17,7 @@ package io.repsy.os.shared.sso.services;
 
 import io.repsy.core.error_handling.exceptions.BadRequestException;
 import io.repsy.libs.sso.SsoClaims;
+import io.repsy.os.generated.model.SsoProtocol;
 import io.repsy.os.shared.audit.constants.AuditActions;
 import io.repsy.os.shared.audit.constants.AuditDetailKeys;
 import io.repsy.os.shared.audit.constants.AuditTargetTypes;
@@ -32,11 +33,13 @@ import io.repsy.os.shared.sso.entities.SsoHandoffCode;
 import io.repsy.os.shared.sso.entities.SsoIdentity;
 import io.repsy.os.shared.sso.entities.SsoLinkRequest;
 import io.repsy.os.shared.sso.entities.SsoLoginRequest;
+import io.repsy.os.shared.sso.entities.SsoSamlAssertion;
 import io.repsy.os.shared.sso.repositories.SsoConnectionRepository;
 import io.repsy.os.shared.sso.repositories.SsoHandoffCodeRepository;
 import io.repsy.os.shared.sso.repositories.SsoIdentityRepository;
 import io.repsy.os.shared.sso.repositories.SsoLinkRequestRepository;
 import io.repsy.os.shared.sso.repositories.SsoLoginRequestRepository;
+import io.repsy.os.shared.sso.repositories.SsoSamlAssertionRepository;
 import io.repsy.os.shared.sso.utils.SsoTokenUtils;
 import io.repsy.os.shared.sso.utils.SsoUsernameUtils;
 import io.repsy.os.shared.user.entities.User;
@@ -84,6 +87,7 @@ public class SsoLoginTxService {
   private final SsoHandoffCodeRepository handoffRepository;
   private final SsoLinkRequestRepository linkRepository;
   private final SsoIdentityRepository identityRepository;
+  private final SsoSamlAssertionRepository samlAssertionRepository;
   private final UserRepository userRepository;
   private final ReservedUsernameRepository reservedUsernameRepository;
   private final AuditEventService auditEventService;
@@ -225,16 +229,38 @@ public class SsoLoginTxService {
     this.auditEventService.record(
         AuditActions.SSO_IDENTITY_LINK,
         AuditTarget.of(AuditTargetTypes.USER, user.getUsername()),
-        Map.of(AuditDetailKeys.METHOD, SsoConstants.METHOD_OIDC));
+        Map.of(AuditDetailKeys.METHOD, methodOf(connection)));
   }
 
-  /** Deletes the expired requests, codes and link requests. */
+  /**
+   * Records a SAML assertion as used until it expires; false when it was used already. The unique
+   * hash stops a second sign-in that races this one.
+   */
+  @Transactional
+  public boolean claimAssertion(final String assertionId, final Instant expiresAt) {
+
+    final var hash = SsoTokenUtils.hash(assertionId);
+
+    if (this.samlAssertionRepository.existsByAssertionHash(hash)) {
+      return false;
+    }
+
+    final var assertion = new SsoSamlAssertion();
+    assertion.setAssertionHash(hash);
+    assertion.setExpiresAt(expiresAt);
+    this.samlAssertionRepository.saveAndFlush(assertion);
+
+    return true;
+  }
+
+  /** Deletes the expired requests, codes, link requests and SAML assertions. */
   @Transactional
   public void purgeExpired() {
 
     final var now = this.clock.instant();
 
     this.requestRepository.deleteExpired(now);
+    this.samlAssertionRepository.deleteExpired(now);
     this.handoffRepository.deleteExpired(now);
     this.linkRepository.deleteExpired(now);
   }
@@ -266,9 +292,16 @@ public class SsoLoginTxService {
             AuditDetailKeys.ROLE,
             UserRole.USER.name(),
             AuditDetailKeys.METHOD,
-            SsoConstants.METHOD_OIDC));
+            methodOf(connection)));
 
     return this.signedIn(connection, claims, saved);
+  }
+
+  /** The audit {@code method} of a sign-in through {@code connection}. */
+  public static String methodOf(final SsoConnection connection) {
+    return connection.getProtocol() == SsoProtocol.SAML
+        ? SsoConstants.METHOD_SAML
+        : SsoConstants.METHOD_OIDC;
   }
 
   private boolean isFree(final String username) {
@@ -290,7 +323,7 @@ public class SsoLoginTxService {
         actorOf(user),
         AuditActions.AUTH_LOGIN,
         AuditTarget.of(AuditTargetTypes.SESSION, user.getUsername()),
-        Map.of(AuditDetailKeys.METHOD, SsoConstants.METHOD_OIDC));
+        Map.of(AuditDetailKeys.METHOD, methodOf(connection)));
 
     return SsoSignInOutcome.signedIn(user.getId());
   }

@@ -232,6 +232,22 @@ describe('SsoSettingsComponent', () => {
     expect(query('sso-state')!.textContent!.trim()).toBe('Not set up');
   });
 
+  it('offers the test sign-in link of a saved OIDC connection that is on', async () => {
+    await create();
+
+    expect(query('sso-test-sign-in')!.textContent).toContain('/api/auth/sso/start');
+  });
+
+  it('offers no test sign-in for a connection that is off, or not saved yet', async () => {
+    ssoApi.getSsoConnection.and.returnValue(of({ ...INFO, enabled: false }) as never);
+    await create();
+    expect(query('sso-test-sign-in')).toBeNull();
+
+    ssoApi.getSsoConnection.and.returnValue(throwError(() => problem(404, 'ssoConnectionNotFound')));
+    await create();
+    expect(query('sso-test-sign-in')).toBeNull();
+  });
+
   it('names the missing environment of each protocol', () => {
     expect(saveErrorOf('ssoEncryptKeyNotConfigured')).toContain('SSO_ENCRYPT_KEY');
     expect(saveErrorOf('ssoSamlNotConfigured')).toContain('SSO_SAML_SP_KEY');

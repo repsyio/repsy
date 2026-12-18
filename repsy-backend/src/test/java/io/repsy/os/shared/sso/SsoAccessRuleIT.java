@@ -30,6 +30,8 @@ import com.jayway.jsonpath.JsonPath;
 import io.repsy.os.AbstractIT;
 import io.repsy.os.shared.user.entities.UserRole;
 import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -43,14 +45,16 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
- * The access rules of the SSO connection (RPS-2934): their API, and how an OIDC sign-in with the
- * IdP's groups adds and removes the team memberships and the ADMIN role that rules made, while what
- * an ADMIN granted by hand and the last ADMIN with a password stay.
+ * The access rules of the SSO connection (RPS-2934): their API, and how an OIDC or SAML sign-in
+ * with the IdP's groups adds and removes the team memberships and the ADMIN role that rules made,
+ * while what an ADMIN granted by hand and the last ADMIN with a password stay.
  */
 @DisplayName("SsoConnectionController /api/sso/connection/access-rules and their sign-in")
 class SsoAccessRuleIT extends AbstractIT {
 
   private static final TestIdentityProvider IDP = new TestIdentityProvider();
+  private static final TestSamlIdentityProvider SAML_IDP = new TestSamlIdentityProvider();
+  private static final String SSO = "/api/auth/sso";
   private static final String RULES = "/api/sso/connection/access-rules";
   private static final String DEV = "dev";
   private static final String ADMINS = "repsy-admins";
@@ -183,6 +187,24 @@ class SsoAccessRuleIT extends AbstractIT {
       SsoAccessRuleIT.this.signIn("s-local", List.of());
 
       assertThat(SsoAccessRuleIT.this.role(local.getUsername())).isEqualTo("ADMIN/SSO");
+    }
+
+    @Test
+    @DisplayName("a SAML sign-in takes the groups from the groups attribute")
+    void samlGroups() throws Exception {
+      SsoAccessRuleIT.this.createRule(DEV, SsoAccessRuleIT.this.team, null);
+      SsoAccessRuleIT.this.createRule(ADMINS, null, UserRole.ADMIN);
+      SsoAccessRuleIT.this.samlConnection();
+
+      final var user = SsoAccessRuleIT.this.samlSignIn("n-saml", List.of(DEV, ADMINS));
+
+      assertThat(SsoAccessRuleIT.this.membership(user)).isEqualTo("SSO");
+      assertThat(SsoAccessRuleIT.this.role(user)).isEqualTo("ADMIN/SSO");
+
+      SsoAccessRuleIT.this.samlSignIn("n-saml", List.of());
+
+      assertThat(SsoAccessRuleIT.this.membership(user)).isNull();
+      assertThat(SsoAccessRuleIT.this.role(user)).isEqualTo("USER/MANUAL");
     }
 
     @Test
@@ -363,26 +385,81 @@ class SsoAccessRuleIT extends AbstractIT {
 
   /** Signs {@code subject} in with {@code groups} and returns the username it signed in to. */
   private String signIn(final String subject, final List<String> groups) throws Exception {
-    final var authorize =
-        this.perform(get("/api/auth/sso/start"))
-            .andExpect(status().isFound())
-            .andReturn()
-            .getResponse()
-            .getRedirectedUrl();
+    final var authorize = this.redirectOf(get(SSO + "/start"));
     final var nonce = param(authorize, "nonce");
     IDP.nextIdToken(subject, subject + "@example.com", nonce, b -> b.claim("groups", groups));
     final var callback =
-        this.perform(
-                get("/api/auth/sso/oidc/callback")
-                    .param("state", param(authorize, "state"))
-                    .param("code", "abc"))
-            .andExpect(status().isFound())
-            .andReturn()
-            .getResponse()
-            .getRedirectedUrl();
+        this.redirectOf(
+            get(SSO + "/oidc/callback")
+                .param("state", param(authorize, "state"))
+                .param("code", "abc"));
+
+    return this.session(callback);
+  }
+
+  /** Switches the connection to SAML, with the test IdP's metadata and groups attribute. */
+  private void samlConnection() throws Exception {
+    final var metadata =
+        SAML_IDP
+            .metadata(TestSamlIdentityProvider.ENTITY_ID, TestSamlIdentityProvider.SSO_URL)
+            .replace("\"", "\\\"")
+            .replace("\n", "");
+
+    this.perform(
+            this.asAdmin(put("/api/sso/connection"))
+                .content(
+                    """
+                    {"protocol":"SAML","enabled":true,"groupsAttribute":"groups",
+                      "idpMetadataXml":"%s"}
+                    """
+                        .formatted(metadata)))
+        .andExpect(status().isOk());
+  }
+
+  /** Signs {@code nameId} in over SAML with {@code groups}; answers the username. */
+  private String samlSignIn(final String nameId, final List<String> groups) throws Exception {
+    final var params =
+        UriComponentsBuilder.fromUriString(this.redirectOf(get(SSO + "/start")))
+            .build()
+            .getQueryParams();
+    final var requestId =
+        TestSamlIdentityProvider.requestId(
+            URLDecoder.decode(params.getFirst("SAMLRequest"), StandardCharsets.UTF_8));
+    final var response =
+        SAML_IDP.response(
+            requestId,
+            "http://localhost" + SSO + "/saml/acs",
+            "http://localhost" + SSO + "/saml/metadata",
+            nameId,
+            o -> {
+              o.email = nameId + "@example.com";
+              o.groups = groups;
+            });
+    final var callback =
+        this.redirectOf(
+            post(SSO + "/saml/acs")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .param("SAMLResponse", response)
+                .param(
+                    "RelayState",
+                    URLDecoder.decode(params.getFirst("RelayState"), StandardCharsets.UTF_8)));
+
+    return this.session(callback);
+  }
+
+  private String redirectOf(final MockHttpServletRequestBuilder request) throws Exception {
+    return this.perform(request)
+        .andExpect(status().isFound())
+        .andReturn()
+        .getResponse()
+        .getRedirectedUrl();
+  }
+
+  /** Exchanges the hand-off code of a callback for a session; answers the username. */
+  private String session(final @Nullable String callback) throws Exception {
     final var session =
         this.perform(
-                post("/api/auth/sso/sessions")
+                post(SSO + "/sessions")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"code\":\"%s\"}".formatted(param(callback, "code"))))
             .andExpect(status().isOk())
