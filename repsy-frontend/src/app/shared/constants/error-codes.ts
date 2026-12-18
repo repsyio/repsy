@@ -27,4 +27,7 @@ export const ERROR_CODES = {
   REFRESH_TOKEN_EXPIRED: 'refreshTokenExpired',
   RESOURCE_BUSY: 'resourceBusy',
   SESSION_EXPIRED: 'sessionExpired',
+  SSO_CONNECTION_NOT_FOUND: 'ssoConnectionNotFound',
+  SSO_ENCRYPT_KEY_NOT_CONFIGURED: 'ssoEncryptKeyNotConfigured',
+  SSO_SAML_NOT_CONFIGURED: 'ssoSamlNotConfigured',
 } as const;

@@ -1,0 +1,241 @@
+///
+/// Copyright 2026 the original author or authors.
+///
+/// Licensed under the Apache License, Version 2.0 (the "License");
+/// you may not use this file except in compliance with the License.
+/// You may obtain a copy of the License at
+///
+///      https://www.apache.org/licenses/LICENSE-2.0
+///
+/// Unless required by applicable law or agreed to in writing, software
+/// distributed under the License is distributed on an "AS IS" BASIS,
+/// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+/// See the License for the specific language governing permissions and
+/// limitations under the License.
+///
+
+import { HttpErrorResponse } from '@angular/common/http';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { of, throwError } from 'rxjs';
+
+import { SsoApi, SsoConnectionInfo, SsoProtocol } from '../../../../generated/api';
+import { DangerModalService } from '../../shared/components/modals/danger-modal/danger-modal.service';
+import { ToastService } from '../../shared/components/toast/toast.service';
+import { saveErrorOf, SsoSettingsComponent } from './sso-settings.component';
+
+const INFO: SsoConnectionInfo = {
+  id: '0193c1a0-0000-7000-8000-000000000001',
+  protocol: SsoProtocol.Oidc,
+  enabled: true,
+  requireSso: false,
+  issuer: 'https://idp.example.com',
+  clientId: 'repsy',
+  clientSecretSet: true,
+  allowedDomains: ['example.com'],
+  createdAt: '2026-12-18T10:00:00Z',
+  updatedAt: '2026-12-18T10:00:00Z',
+};
+
+const problem = (status: number, code: string): HttpErrorResponse =>
+  new HttpErrorResponse({ status, error: { status, code, detail: `detail of ${code}` } });
+
+describe('SsoSettingsComponent', () => {
+  let ssoApi: jasmine.SpyObj<SsoApi>;
+  let toast: jasmine.SpyObj<ToastService>;
+  let dangerModal: DangerModalService;
+  let fixture: ComponentFixture<SsoSettingsComponent>;
+
+  async function create(): Promise<void> {
+    fixture = TestBed.createComponent(SsoSettingsComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  function query<T extends HTMLElement = HTMLElement>(testId: string): T | null {
+    return fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
+  }
+
+  function queryAll(testId: string): HTMLElement[] {
+    return Array.from(fixture.nativeElement.querySelectorAll(`[data-testid="${testId}"]`));
+  }
+
+  async function type(testId: string, value: string): Promise<void> {
+    const input = query<HTMLInputElement>(testId)!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  beforeEach(() => {
+    ssoApi = jasmine.createSpyObj<SsoApi>('SsoApi', ['getSsoConnection', 'saveSsoConnection', 'deleteSsoConnection']);
+    ssoApi.getSsoConnection.and.returnValue(of(INFO) as never);
+    ssoApi.saveSsoConnection.and.callFake(((form: SsoConnectionInfo) => of({ ...INFO, ...form })) as never);
+    ssoApi.deleteSsoConnection.and.returnValue(of(null) as never);
+    toast = jasmine.createSpyObj<ToastService>('ToastService', ['show']);
+    TestBed.configureTestingModule({
+      imports: [SsoSettingsComponent],
+      providers: [
+        { provide: SsoApi, useValue: ssoApi },
+        { provide: ToastService, useValue: toast },
+      ],
+    });
+    dangerModal = TestBed.inject(DangerModalService);
+  });
+
+  it('shows a stored connection without its secret, with the redirect URI to copy', async () => {
+    await create();
+
+    expect(query('sso-state')!.textContent!.trim()).toBe('Enabled');
+    expect(query<HTMLInputElement>('sso-issuer')!.value).toBe('https://idp.example.com');
+    expect(query<HTMLInputElement>('sso-client-secret')!.value).toBe('');
+    expect(query('sso-client-secret-state')!.textContent).toContain('A secret is saved');
+    expect(query('sso-redirect-uri')!.textContent).toContain('/api/auth/sso/oidc/callback');
+    expect(queryAll('sso-domain-name').map((chip) => chip.textContent)).toEqual(['example.com']);
+    expect(query('sso-remove')).not.toBeNull();
+  });
+
+  it('offers an empty form when no connection is set up, without an error', async () => {
+    ssoApi.getSsoConnection.and.returnValue(throwError(() => problem(404, 'ssoConnectionNotFound')));
+    await create();
+
+    expect(query('sso-state')!.textContent!.trim()).toBe('Not set up');
+    expect(query('sso-domains-empty')).not.toBeNull();
+    expect(query('sso-remove')).toBeNull();
+    expect(toast.show).not.toHaveBeenCalled();
+  });
+
+  it('says so and offers to try again when the connection cannot be loaded', async () => {
+    ssoApi.getSsoConnection.and.returnValue(throwError(() => problem(500, 'internalError')));
+    await create();
+
+    expect(query('sso-connection')).toBeNull();
+    expect(query('sso-load-failed')).not.toBeNull();
+    expect(toast.show).toHaveBeenCalledWith('The single sign-on settings could not be loaded', 'error');
+
+    ssoApi.getSsoConnection.and.returnValue(of(INFO) as never);
+    query('sso-retry')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(query('sso-connection')).not.toBeNull();
+  });
+
+  it('adds a domain as a chip, normalized and only once, and removes it again', async () => {
+    await create();
+
+    await type('sso-domain-input', ' @Corp.Example ');
+    query('sso-domain-add')!.click();
+    fixture.detectChanges();
+    expect(queryAll('sso-domain-name').map((chip) => chip.textContent)).toEqual(['example.com', 'corp.example']);
+
+    await type('sso-domain-input', 'EXAMPLE.com');
+    expect(query<HTMLButtonElement>('sso-domain-add')!.disabled).toBeTrue();
+
+    queryAll('sso-domain-remove')[0].click();
+    fixture.detectChanges();
+    expect(queryAll('sso-domain-name').map((chip) => chip.textContent)).toEqual(['corp.example']);
+    expect(ssoApi.saveSsoConnection).not.toHaveBeenCalled();
+  });
+
+  it('adds a domain with Enter without saving the form', async () => {
+    await create();
+
+    await type('sso-domain-input', 'corp.example');
+    query('sso-domain-input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+
+    expect(queryAll('sso-domain-name').length).toBe(2);
+    expect(ssoApi.saveSsoConnection).not.toHaveBeenCalled();
+  });
+
+  it('warns about a public mail domain', async () => {
+    await create();
+    expect(query('sso-domains-free-mail')).toBeNull();
+
+    await type('sso-domain-input', 'gmail.com');
+    query('sso-domain-add')!.click();
+    fixture.detectChanges();
+
+    expect(query('sso-domains-free-mail')!.textContent).toContain('gmail.com is a public mail service');
+  });
+
+  it('saves the form with the domains, leaving the secret out unless one is typed', async () => {
+    await create();
+
+    await type('sso-domain-input', 'corp.example');
+    query('sso-domain-add')!.click();
+    query('sso-save')!.click();
+    await fixture.whenStable();
+
+    expect(ssoApi.saveSsoConnection).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        protocol: SsoProtocol.Oidc,
+        clientSecret: undefined,
+        allowedDomains: ['example.com', 'corp.example'],
+      }),
+      'body',
+      false,
+      jasmine.anything(),
+    );
+    expect(ssoApi.saveSsoConnection.calls.mostRecent().args[0]).not.toEqual(
+      jasmine.objectContaining({ requireSso: jasmine.anything() }),
+    );
+    expect(toast.show).toHaveBeenCalledWith('Single sign-on saved', 'success');
+  });
+
+  it('explains a save the server cannot store for lack of its keys', async () => {
+    ssoApi.saveSsoConnection.and.returnValue(throwError(() => problem(400, 'ssoEncryptKeyNotConfigured')));
+    await create();
+
+    query('sso-save')!.click();
+    await fixture.whenStable();
+
+    expect(toast.show).toHaveBeenCalledWith(saveErrorOf('ssoEncryptKeyNotConfigured')!, 'error');
+  });
+
+  it('shows the problem of any other refused save', async () => {
+    ssoApi.saveSsoConnection.and.returnValue(throwError(() => problem(400, 'validationError')));
+    await create();
+
+    query('sso-save')!.click();
+    await fixture.whenStable();
+
+    expect(toast.show).toHaveBeenCalledWith('detail of validationError', 'error');
+  });
+
+  it('shows the SAML fields when SAML is picked', async () => {
+    await create();
+
+    const saml = query<HTMLInputElement>('radio-option-SAML')!;
+    saml.click();
+    fixture.detectChanges();
+
+    expect(query('sso-issuer')).toBeNull();
+    expect(query('sso-idp-metadata-url')).not.toBeNull();
+    expect(query('sso-saml-sp-note')).not.toBeNull();
+  });
+
+  it('removes the connection only after the danger modal is confirmed', async () => {
+    await create();
+
+    query('sso-remove')!.click();
+    expect(ssoApi.deleteSsoConnection).not.toHaveBeenCalled();
+    expect(dangerModal.modal!.title).toBe('Remove the single sign-on of this instance?');
+
+    ssoApi.getSsoConnection.and.returnValue(throwError(() => problem(404, 'ssoConnectionNotFound')));
+    dangerModal.call();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(ssoApi.deleteSsoConnection).toHaveBeenCalled();
+    expect(toast.show).toHaveBeenCalledWith('Single sign-on removed', 'success');
+    expect(query('sso-state')!.textContent!.trim()).toBe('Not set up');
+  });
+
+  it('names the missing environment of each protocol', () => {
+    expect(saveErrorOf('ssoEncryptKeyNotConfigured')).toContain('SSO_ENCRYPT_KEY');
+    expect(saveErrorOf('ssoSamlNotConfigured')).toContain('SSO_SAML_SP_KEY');
+    expect(saveErrorOf('validationError')).toBeNull();
+  });
+});

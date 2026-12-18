@@ -1,0 +1,335 @@
+<!-- RPS-2935: the card sections, form controls and buttons of Repsy Cloud's organization SSO page (RPS-2864). -->
+<div data-testid="sso-settings" class="space-y-[24px]">
+  <h2 data-testid="sso-settings-title" class="text-[16px] text-white">Single sign-on</h2>
+
+  @if (!isLoading && !hasLoadFailed) {
+    <section data-testid="sso-connection">
+      <div
+        class="flex w-full items-center justify-between rounded-t-[12px] border border-[#404141] bg-[#101112] p-4 sm:p-6"
+      >
+        <h3 class="font-medium text-[#FDFDFD]">Connection</h3>
+        @if (connection) {
+          <span
+            data-testid="sso-state"
+            class="text-[14px]"
+            [class.text-[#69FFB4]]="connection.enabled"
+            [class.text-[#9FA0A0]]="!connection.enabled"
+          >
+            {{ connection.enabled ? 'Enabled' : 'Disabled' }}
+          </span>
+        } @else {
+          <span data-testid="sso-state" class="text-[14px] text-[#9FA0A0]">Not set up</span>
+        }
+      </div>
+      <form
+        class="flex w-full flex-col gap-6 rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-4 text-[14px] text-[#9FA0A0] sm:p-6"
+        (ngSubmit)="save()"
+      >
+        <p>
+          The users of the instance sign in through your company's identity provider. ADMINs with a password can always
+          sign in with it, so the instance stays reachable when the identity provider is down.
+        </p>
+
+        <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div class="flex flex-col gap-2">
+            <span [id]="id('protocol')">Protocol</span>
+            <app-radio-group
+              data-testid="sso-protocol"
+              name="protocol"
+              [labelledBy]="id('protocol')"
+              [options]="protocols"
+              [selectedValue]="draft.protocol"
+              (valueChange)="draft.protocol = $event"
+            />
+          </div>
+          <div class="flex flex-col gap-2">
+            <app-toggle
+              data-testid="sso-enabled"
+              staticLabel="Users can sign in through this connection"
+              [(checked)]="draft.enabled"
+            />
+          </div>
+        </div>
+
+        @if (draft.protocol === oidc) {
+          <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div class="flex flex-col gap-2">
+              <label [for]="id('issuer')">Issuer</label>
+              <input
+                data-testid="sso-issuer"
+                name="issuer"
+                type="url"
+                maxlength="512"
+                [id]="id('issuer')"
+                class="input-text-secondary w-full"
+                placeholder="https://login.example.com/realms/company"
+                [(ngModel)]="draft.issuer"
+              />
+            </div>
+            <div class="flex flex-col gap-2">
+              <label [for]="id('client-id')">Client ID</label>
+              <input
+                data-testid="sso-client-id"
+                name="clientId"
+                maxlength="255"
+                [id]="id('client-id')"
+                class="input-text-secondary w-full"
+                [(ngModel)]="draft.clientId"
+              />
+            </div>
+            <div class="flex flex-col gap-2">
+              <label [for]="id('client-secret')">Client secret</label>
+              <input
+                data-testid="sso-client-secret"
+                name="clientSecret"
+                type="password"
+                autocomplete="new-password"
+                maxlength="512"
+                [id]="id('client-secret')"
+                class="input-text-secondary w-full"
+                [placeholder]="connection?.clientSecretSet ? 'Saved. Type a new one to replace it' : ''"
+                [attr.aria-describedby]="id('client-secret-help')"
+                [(ngModel)]="draft.clientSecret"
+              />
+              <p [id]="id('client-secret-help')" data-testid="sso-client-secret-state" class="text-[12px]">
+                {{
+                  connection?.clientSecretSet ? 'A secret is saved. It is never shown again.' : 'No secret saved yet.'
+                }}
+              </p>
+            </div>
+            <div class="flex flex-col gap-2">
+              <label [for]="id('scopes')">Extra scopes</label>
+              <input
+                data-testid="sso-scopes"
+                name="scopes"
+                maxlength="255"
+                [id]="id('scopes')"
+                class="input-text-secondary w-full"
+                placeholder="groups"
+                [attr.aria-describedby]="id('scopes-help')"
+                [(ngModel)]="draft.scopes"
+              />
+              <p [id]="id('scopes-help')" class="text-[12px]">Asked for besides openid, email and profile.</p>
+            </div>
+            <div class="flex flex-col gap-2">
+              <label [for]="id('groups-claim')">Groups claim</label>
+              <input
+                data-testid="sso-groups-claim"
+                name="groupsClaim"
+                maxlength="128"
+                [id]="id('groups-claim')"
+                class="input-text-secondary w-full"
+                placeholder="groups"
+                [(ngModel)]="draft.groupsClaim"
+              />
+            </div>
+            <div class="flex min-w-0 flex-col gap-2">
+              <span>Redirect URI (register it at your identity provider)</span>
+              <div class="flex items-center justify-between gap-3 rounded-[10px] border border-[#404141] px-3 py-2">
+                <span
+                  data-testid="sso-redirect-uri"
+                  class="block min-w-0 flex-1 truncate font-mono text-[13px] text-[#FDFDFD]"
+                  >{{ redirectUri }}</span
+                >
+                <app-copy-clipboard class="shrink-0" [text]="redirectUri" />
+              </div>
+            </div>
+          </div>
+        } @else {
+          <p data-testid="sso-saml-sp-note" class="text-[13px]">
+            The service provider of this instance uses the key pair of SSO_SAML_SP_KEY and SSO_SAML_SP_CERT.
+          </p>
+
+          <div class="flex flex-col gap-2">
+            <span [id]="id('idp-source')">Identity provider</span>
+            <app-radio-group
+              data-testid="sso-idp-source"
+              name="idpSource"
+              [labelledBy]="id('idp-source')"
+              [options]="idpSources"
+              [selectedValue]="draft.idpSource"
+              (valueChange)="draft.idpSource = $event"
+            />
+          </div>
+
+          @if (draft.idpSource === 'url') {
+            <div class="flex flex-col gap-2">
+              <label [for]="id('idp-metadata-url')">Metadata URL</label>
+              <input
+                data-testid="sso-idp-metadata-url"
+                name="idpMetadataUrl"
+                type="url"
+                maxlength="512"
+                [id]="id('idp-metadata-url')"
+                class="input-text-secondary w-full"
+                placeholder="https://login.example.com/app/saml/metadata"
+                [(ngModel)]="draft.idpMetadataUrl"
+              />
+            </div>
+          } @else {
+            <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <div class="flex flex-col gap-2">
+                <label [for]="id('idp-entity-id')">Identity provider entity ID</label>
+                <input
+                  data-testid="sso-idp-entity-id"
+                  name="idpEntityId"
+                  maxlength="512"
+                  [id]="id('idp-entity-id')"
+                  class="input-text-secondary w-full"
+                  [(ngModel)]="draft.idpEntityId"
+                />
+              </div>
+              <div class="flex flex-col gap-2">
+                <label [for]="id('idp-sso-url')">Sign-in URL</label>
+                <input
+                  data-testid="sso-idp-sso-url"
+                  name="idpSsoUrl"
+                  type="url"
+                  maxlength="512"
+                  [id]="id('idp-sso-url')"
+                  class="input-text-secondary w-full"
+                  [(ngModel)]="draft.idpSsoUrl"
+                />
+              </div>
+              <div class="flex flex-col gap-2 md:col-span-2">
+                <label [for]="id('idp-certificates')">Signing certificates (PEM)</label>
+                <textarea
+                  data-testid="sso-idp-certificates"
+                  name="idpCertificates"
+                  rows="5"
+                  [id]="id('idp-certificates')"
+                  class="input-text-secondary w-full font-mono text-[12px]"
+                  placeholder="-----BEGIN CERTIFICATE-----"
+                  [(ngModel)]="draft.idpCertificates"
+                ></textarea>
+              </div>
+            </div>
+          }
+
+          <div class="flex flex-col gap-2 md:w-1/2">
+            <label [for]="id('groups-attribute')">Groups attribute</label>
+            <input
+              data-testid="sso-groups-attribute"
+              name="groupsAttribute"
+              maxlength="255"
+              [id]="id('groups-attribute')"
+              class="input-text-secondary w-full"
+              placeholder="groups"
+              [(ngModel)]="draft.groupsAttribute"
+            />
+          </div>
+        }
+
+        <fieldset data-testid="sso-domains" class="flex flex-col gap-3">
+          <legend class="mb-2 text-[#FDFDFD]">Allowed e-mail domains</legend>
+          <p [id]="id('domains-help')">
+            Only people whose e-mail is on one of these domains may sign in. Leave the list empty to let in everyone
+            your identity provider lets through; its application assignment then decides who gets in.
+          </p>
+          <div class="flex flex-col gap-2 sm:flex-row">
+            <label class="sr-only" [for]="id('new-domain')">Domain</label>
+            <input
+              data-testid="sso-domain-input"
+              name="newDomain"
+              maxlength="253"
+              [id]="id('new-domain')"
+              class="input-text-secondary w-full sm:max-w-[320px]"
+              placeholder="example.com"
+              [attr.aria-describedby]="id('domains-help')"
+              [(ngModel)]="newDomain"
+              (keydown.enter)="$event.preventDefault(); addDomain()"
+            />
+            <button
+              data-testid="sso-domain-add"
+              type="button"
+              class="repsy-btn-confirm h-[50px] w-full rounded-xl sm:w-auto"
+              [disabled]="!canAddDomain"
+              (click)="addDomain()"
+            >
+              Add domain
+            </button>
+          </div>
+          @if (draft.allowedDomains.length >= maxAllowedDomains) {
+            <p data-testid="sso-domains-full" class="text-[12px]">
+              A connection has at most {{ maxAllowedDomains }} domains.
+            </p>
+          }
+
+          <ul data-testid="sso-domain-list" class="flex flex-wrap gap-2" aria-label="Allowed e-mail domains">
+            @for (domain of draft.allowedDomains; track domain) {
+              <li
+                data-testid="sso-domain-chip"
+                class="flex items-center gap-2 rounded-full border px-3 py-1 text-[13px]"
+                [class.border-[#404141]]="!isFreeMail(domain)"
+                [class.text-[#FDFDFD]]="!isFreeMail(domain)"
+                [class.border-warning-500]="isFreeMail(domain)"
+                [class.text-warning-500]="isFreeMail(domain)"
+              >
+                <span data-testid="sso-domain-name">{{ domain }}</span>
+                <button
+                  data-testid="sso-domain-remove"
+                  type="button"
+                  class="flex h-5 w-5 items-center justify-center rounded-full text-[#9FA0A0] hover:text-[#FDFDFD]"
+                  [attr.aria-label]="'Remove ' + domain"
+                  (click)="removeDomain(domain)"
+                >
+                  <i class="ri-close-line text-[16px] leading-none" aria-hidden="true"></i>
+                </button>
+              </li>
+            } @empty {
+              <li data-testid="sso-domains-empty" class="text-[13px]">
+                No domain: everyone the identity provider lets through may sign in.
+              </li>
+            }
+          </ul>
+          @if (freeMailDomains.length) {
+            <p data-testid="sso-domains-free-mail" role="alert" class="text-warning-500 text-[12px]">
+              {{ freeMailDomains.join(', ') }}
+              {{ freeMailDomains.length === 1 ? 'is a public mail service' : 'are public mail services' }}: anyone can
+              get an address there, so the identity provider alone decides who signs in.
+            </p>
+          }
+        </fieldset>
+
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          @if (connection) {
+            <p data-testid="sso-updated-at" class="text-[12px]">
+              Last changed {{ connection.updatedAt | date: 'medium' }}
+            </p>
+          } @else {
+            <span></span>
+          }
+          <button data-testid="sso-save" type="submit" class="repsy-btn-confirm w-full sm:w-auto" [disabled]="isSaving">
+            Save
+          </button>
+        </div>
+      </form>
+    </section>
+
+    @if (connection) {
+      <section data-testid="sso-danger">
+        <div class="flex w-full justify-between rounded-t-[12px] border border-[#404141] bg-[#101112] p-4 sm:p-6">
+          <h3 class="font-medium text-[#FDFDFD]">Danger zone</h3>
+        </div>
+        <div
+          class="flex w-full flex-col items-start justify-between gap-4 rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-4 sm:flex-row sm:items-center sm:p-6"
+        >
+          <div>
+            <p class="text-[14px] text-[#FDFDFD]">Remove the connection</p>
+            <p class="text-[14px] text-[#9FA0A0]">Its allowed domains are removed with it.</p>
+          </div>
+          <button data-testid="sso-remove" class="repsy-btn-danger w-full sm:w-auto" (click)="removeConnection()">
+            Remove connection
+          </button>
+        </div>
+      </section>
+    }
+  }
+
+  @if (hasLoadFailed) {
+    <div data-testid="sso-load-failed" class="flex flex-col items-start gap-3 text-[14px] text-[#9FA0A0]">
+      <p>The single sign-on settings could not be loaded.</p>
+      <button data-testid="sso-retry" type="button" class="repsy-btn-secondary" (click)="load()">Try again</button>
+    </div>
+  }
+</div>
