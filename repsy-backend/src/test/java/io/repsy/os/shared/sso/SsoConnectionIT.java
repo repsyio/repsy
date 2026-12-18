@@ -16,6 +16,7 @@
 package io.repsy.os.shared.sso;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -100,7 +101,7 @@ class SsoConnectionIT extends AbstractIT {
         .andExpect(jsonPath("$.issuer").value("https://idp.example.com"))
         .andExpect(jsonPath("$.clientSecretSet").value(true))
         .andExpect(jsonPath("$.clientSecret").doesNotExist())
-        .andExpect(jsonPath("$.allowedDomains").value(List.of("example.com", "corp.example.org")));
+        .andExpect(jsonPath("$.allowedDomains", contains("example.com", "corp.example.org")));
 
     final var stored = this.storedSecret();
 
