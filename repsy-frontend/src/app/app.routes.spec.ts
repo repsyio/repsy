@@ -22,6 +22,8 @@ import { adminGuard } from './auth/guards/admin.guard';
 import { AuthGuard } from './auth/guards/auth.guard';
 import { AuthRedirectGuard } from './auth/guards/auth-redirect.guard';
 import { LoginComponent } from './auth/pages/login/login.component';
+import { SsoCallbackComponent } from './auth/pages/sso/sso-callback/sso-callback.component';
+import { SsoLinkComponent } from './auth/pages/sso/sso-link/sso-link.component';
 import { AuditLogPageComponent } from './panel/pages/audit-log/audit-log-page.component';
 import { CliAuthComponent } from './panel/pages/cli-auth/cli-auth.component';
 import { ConnectorAuthComponent } from './panel/pages/connector-auth/connector-auth.component';
@@ -44,6 +46,7 @@ describe('app routes', () => {
   it('declares the login page, the root redirect component, the panel layout and the wildcard, in this order', () => {
     expect(routes.map((route) => [route.path, route.component])).toEqual([
       ['login', LoginComponent],
+      ['sso/callback', SsoCallbackComponent],
       ['', AuthRedirectComponent],
       ['', PanelLayoutComponent],
       ['**', undefined],
@@ -56,7 +59,15 @@ describe('app routes', () => {
     expect(login.pathMatch).toBe('full');
     expect(login.canActivate).toEqual([AuthRedirectGuard]);
     expect(login.title).toBe('repsy | Login');
-    expect(routes[1].pathMatch).toBe('full');
+    expect(routes[2].pathMatch).toBe('full');
+  });
+
+  it('opens the SSO callback to everyone, outside the panel layout (RPS-2935)', () => {
+    const callback = routes[1];
+
+    expect(callback.pathMatch).toBe('full');
+    expect(callback.canActivate).toBeUndefined();
+    expect(callback.title).toBe('repsy | Single Sign-On');
   });
 
   it('sends any unknown URL to the not-found page, which lives inside the panel layout', () => {
@@ -79,6 +90,7 @@ describe('app routes', () => {
         'security/components',
         'audit-log',
         'cli/auth',
+        'sso/link',
         'connector/auth',
         'not-found',
         ':repoName',
@@ -95,6 +107,7 @@ describe('app routes', () => {
         ['audit-log', AuditLogPageComponent, 'repsy | Audit Log'],
         ['users/sso', SsoSettingsComponent, 'repsy | Single Sign-On'],
         ['cli/auth', CliAuthComponent, 'repsy | CLI Sign In'],
+        ['sso/link', SsoLinkComponent, 'repsy | Link Single Sign-On'],
         ['connector/auth', ConnectorAuthComponent, 'repsy | Connect an Application'],
         ['not-found', NotFoundComponent, 'repsy | Not Found'],
       ];
@@ -114,6 +127,7 @@ describe('app routes', () => {
       expect(child('audit-log').canActivate).toEqual([AuthGuard, adminGuard]);
       expect(child('users/sso').canActivate).toEqual([AuthGuard, adminGuard]);
       expect(child('cli/auth').canActivate).toEqual([AuthGuard]);
+      expect(child('sso/link').canActivate).toEqual([AuthGuard]);
       expect(child('connector/auth').canActivate).toEqual([AuthGuard]);
       expect(child('not-found').canActivate).toBeUndefined();
     });

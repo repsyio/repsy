@@ -1,0 +1,9 @@
+<section data-testid="sso-link" class="mx-auto flex max-w-[440px] flex-col items-center gap-4 p-8 text-center">
+  @if (message) {
+    <h2 data-testid="sso-link-error-title" class="text-h2 text-secondary-500">{{ message.title }}</h2>
+    <p data-testid="sso-link-error" class="text-body1 text-neutral-200" role="alert">{{ message.text }}</p>
+    <a data-testid="sso-link-home" [routerLink]="['/']" class="repsy-btn-base w-full">Go to the dashboard</a>
+  } @else {
+    <p data-testid="sso-link-working" class="text-body1 text-neutral-200" role="status">Linking your account…</p>
+  }
+</section>
