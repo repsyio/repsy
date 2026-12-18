@@ -27,6 +27,8 @@ import io.repsy.os.shared.configs.AppCorsProperties;
 import io.repsy.os.shared.configs.AppHstsProperties;
 import io.repsy.os.shared.configs.ContentSecurityPolicyProperties;
 import io.repsy.os.shared.connector.configs.ConnectorProperties;
+import io.repsy.os.shared.crypto.CryptoProperties;
+import io.repsy.os.shared.sso.configs.SsoSamlProperties;
 import io.repsy.os.shared.user.PasswordResetMarkerProperties;
 import io.repsy.protocols.shared.auth.AuthThrottleProperties;
 import io.repsy.protocols.shared.auth.BasicAuthCacheProperties;
@@ -57,6 +59,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
   PasswordResetMarkerProperties.class,
   ConnectorProperties.class,
   RetentionProperties.class,
+  CryptoProperties.class,
+  SsoSamlProperties.class,
 })
 @EnableAsync
 @EnableRetry

@@ -86,6 +86,11 @@ public final class AuditActions {
   /** A team's permission on every repository taken away (RPS-2916). */
   public static final String TEAM_ALL_REPOS_REVOKE = "team.all-repos-revoke";
 
+  // RPS-2930: the SSO connection of the instance (the same codes as Repsy Cloud's).
+  public static final String SSO_CONNECTION_CREATE = "sso.connection.create";
+  public static final String SSO_CONNECTION_UPDATE = "sso.connection.update";
+  public static final String SSO_CONNECTION_DELETE = "sso.connection.delete";
+
   /** The refused credentials of one client on one repo's protocol routes, in one window. */
   public static final String AUTH_PROTOCOL_LOGIN = "auth.protocol-login";
 

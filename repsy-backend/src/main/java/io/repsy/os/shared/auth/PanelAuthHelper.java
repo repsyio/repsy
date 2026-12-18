@@ -257,6 +257,24 @@ public final class PanelAuthHelper implements AdminAuthenticator {
     }
   }
 
+  /**
+   * Authenticates an ADMIN with a login, and refuses every personal access token with {@code 403
+   * accessDenied} whatever its scopes (RPS-2930): a route that configures how the instance signs
+   * people in is not one a token may reach. A token that is unknown or expired is still a 401.
+   */
+  public void authenticateAdminLogin(final String authHeader) {
+
+    final var secret = AuthUtils.personalAccessTokenSecretOf(authHeader);
+
+    if (secret != null) {
+      this.liveToken(secret);
+
+      throw new AccessNotAllowedException(ProtocolErrorCodes.ACCESS_DENIED);
+    }
+
+    this.authenticateAdmin(authHeader);
+  }
+
   @Override
   public void authenticateAdmin(final String authHeader) {
     this.requireAdmin(this.authenticate(authHeader));

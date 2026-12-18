@@ -80,6 +80,10 @@ class AuditCoverageTest {
           Map.entry("TeamController#revokeTeamRepo", "team.repo-revoke"),
           Map.entry("TeamController#grantTeamAllRepos", "team.all-repos-grant"),
           Map.entry("TeamController#revokeTeamAllRepos", "team.all-repos-revoke"),
+          Map.entry(
+              "SsoConnectionController#saveSsoConnection",
+              "sso.connection.create or sso.connection.update"),
+          Map.entry("SsoConnectionController#deleteSsoConnection", "sso.connection.delete"),
           Map.entry("KeyStoreController#create", "key-store.create"),
           Map.entry("KeyStoreController#delete", "key-store.delete"),
           Map.entry("KeyStoreController#createPublicKey", "key-store.public-key-add"),

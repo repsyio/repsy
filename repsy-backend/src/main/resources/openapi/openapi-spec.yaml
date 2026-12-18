@@ -690,6 +690,97 @@ paths:
           "$ref": "#/components/responses/Forbidden"
         '404':
           "$ref": "#/components/responses/NotFound"
+  # region: sso
+  "/api/sso/connection":
+    get:
+      tags:
+        - sso
+      operationId: getSsoConnection
+      summary: Get the SSO connection
+      description: >-
+        The single sign-on connection of the instance (RPS-2930), with its allowed e-mail domains.
+        The OIDC client secret is never returned: `clientSecretSet` says whether one is stored.
+        ADMIN only, with a login: a personal access token is refused with 403 whatever its scopes.
+        404 `ssoConnectionNotFound` while none is set up.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SsoConnectionInfo"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+    put:
+      tags:
+        - sso
+      operationId: saveSsoConnection
+      summary: Set up or change the SSO connection
+      description: >-
+        Sets up the instance's one SSO connection (201), or changes it (200). The fields of the other
+        protocol are cleared. ADMIN only, with a login. A missing or malformed field, or an invalid
+        allowed domain, is 400 `validationError`; OIDC while `SSO_ENCRYPT_KEY` is unset is 400
+        `ssoEncryptKeyNotConfigured`, SAML while `SSO_SAML_SP_KEY` or `SSO_SAML_SP_CERT` is unset
+        is 400 `ssoSamlNotConfigured`. A first set-up that loses the race to another is 409
+        `ssoConnectionExists`.
+      x-forbidden-by: [role, token-scope]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SsoConnectionForm"
+        required: true
+      responses:
+        '200':
+          description: The connection changed.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SsoConnectionInfo"
+        '201':
+          description: The connection set up. The `Location` header is `/api/sso/connection`.
+          headers:
+            Location:
+              description: URI of the connection
+              schema:
+                type: string
+                format: uri
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SsoConnectionInfo"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+    delete:
+      tags:
+        - sso
+      operationId: deleteSsoConnection
+      summary: Delete the SSO connection
+      description: >-
+        Removes the SSO connection with its allowed domains. ADMIN only, with a login. 404
+        `ssoConnectionNotFound` while none is set up.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '204':
+          "$ref": "#/components/responses/NoContent"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+  # endregion: sso
   # region: profile
   "/api/profile/username":
     patch:
@@ -7542,7 +7633,7 @@ components:
       description: >-
         The thing the request names does not exist: a repository (`repoNotFound`), a repository
         type, a user, a token, a team (`teamNotFound`), a member of a team
-        (`teamMemberNotFound`), a team's grant (`teamGrantNotFound`) or an item in the repository
+        (`teamMemberNotFound`), a team's grant (`teamGrantNotFound`), the SSO connection (`ssoConnectionNotFound`) or an item in the repository
         (`itemNotFound`). A caller who may not
         use the repository is answered 401 or 403 instead, so this does not reveal that it exists.
       content:
@@ -7553,7 +7644,7 @@ components:
       description: >-
         The request collides with something that exists (`itemAlreadyExists`, `repoExists`,
         `keyStoreAlreadyExists`, `pgpPublicKeyAlreadyExists`, `scanAlreadyRunning`,
-        `accessTokenNameInUse`, `teamExists`), or with another
+        `accessTokenNameInUse`, `teamExists`, `ssoConnectionExists`), or with another
         request that changed the same item at the same moment (`concurrentModification`): read the
         item again and repeat the request.
       content:
@@ -7733,6 +7824,9 @@ components:
         - team.repo-revoke
         - team.all-repos-grant
         - team.all-repos-revoke
+        - sso.connection.create
+        - sso.connection.update
+        - sso.connection.delete
     AuditActorType:
       type: string
       enum:
@@ -7787,8 +7881,8 @@ components:
           type: string
           description: >-
             What was acted on: `session`, `user`, `access-token`, `deploy-token`, `repo`,
-            `key-store`, `public-key`, `retention-policy`, `cleanup-policy`, `package` or
-            `package-version`.
+            `key-store`, `public-key`, `retention-policy`, `cleanup-policy`, `team`,
+            `sso-connection`, `package` or `package-version`.
         targetName:
           type: string
         repoName:
@@ -8089,6 +8183,10 @@ components:
             - sha256DigestMissing
             - sha256Mismatch
             - snapshotVersionsAreProhibited
+            - ssoConnectionExists
+            - ssoConnectionNotFound
+            - ssoEncryptKeyNotConfigured
+            - ssoSamlNotConfigured
             - tagNotFound
             - teamExists
             - teamGrantNotFound
@@ -8480,6 +8578,122 @@ components:
         - content
         - page
     # endregion: teams
+    # region: sso
+    SsoProtocol:
+      type: string
+      enum:
+        - OIDC
+        - SAML
+    SsoConnectionForm:
+      type: object
+      properties:
+        protocol:
+          "$ref": "#/components/schemas/SsoProtocol"
+        enabled:
+          type: boolean
+        requireSso:
+          type: boolean
+          description: >-
+            Whether the users other than the ADMINs with a password sign in only with SSO (stored
+            now, applied with the sign-in). Left out, the stored value is kept (off for a new
+            connection).
+        issuer:
+          type: string
+          maxLength: 512
+        clientId:
+          type: string
+          maxLength: 255
+        clientSecret:
+          type: string
+          maxLength: 512
+          description: Write only, stored encrypted. Left out of a change, the stored secret is kept.
+        scopes:
+          type: string
+          maxLength: 255
+        groupsClaim:
+          type: string
+          maxLength: 128
+        idpEntityId:
+          type: string
+          maxLength: 512
+        idpSsoUrl:
+          type: string
+          maxLength: 512
+        idpCertificates:
+          type: string
+          maxLength: 65536
+          description: One or more X.509 certificates in PEM.
+        idpMetadataUrl:
+          type: string
+          maxLength: 512
+          description: The IdP's SAML metadata URL (https).
+        groupsAttribute:
+          type: string
+          maxLength: 255
+        allowedDomains:
+          type: array
+          maxItems: 50
+          description: >-
+            The e-mail domains whose users may sign in with SSO, in any case (stored in lower case,
+            without duplicates). Not verified by DNS. Empty or left out, every user of the IdP may.
+          items:
+            type: string
+            maxLength: 253
+      required:
+        - protocol
+        - enabled
+    SsoConnectionInfo:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        protocol:
+          "$ref": "#/components/schemas/SsoProtocol"
+        enabled:
+          type: boolean
+        requireSso:
+          type: boolean
+        issuer:
+          type: string
+        clientId:
+          type: string
+        clientSecretSet:
+          type: boolean
+        scopes:
+          type: string
+        groupsClaim:
+          type: string
+        idpEntityId:
+          type: string
+        idpSsoUrl:
+          type: string
+        idpCertificates:
+          type: string
+        idpMetadataUrl:
+          type: string
+        groupsAttribute:
+          type: string
+        allowedDomains:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - protocol
+        - enabled
+        - requireSso
+        - clientSecretSet
+        - allowedDomains
+        - createdAt
+        - updatedAt
+    # endregion: sso
     # region: profile
     UpdateUsernameForm:
       type: object

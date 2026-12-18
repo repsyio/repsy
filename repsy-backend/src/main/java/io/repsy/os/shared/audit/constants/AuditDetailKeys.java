@@ -72,6 +72,9 @@ public final class AuditDetailKeys {
   /** The permission a team had on a repo before a grant changed or revoked it (RPS-2877). */
   public static final String PREVIOUS_PERMISSION = "previousPermission";
 
+  /** The protocol of an SSO connection, {@code oidc} or {@code saml} (RPS-2930). */
+  public static final String METHOD = "method";
+
   /** Every allowed key. */
   public static final Set<String> ALL =
       Set.of(
@@ -104,7 +107,8 @@ public final class AuditDetailKeys {
           ORPHAN_LAYERS,
           IMAGE,
           MEMBER,
-          PREVIOUS_PERMISSION);
+          PREVIOUS_PERMISSION,
+          METHOD);
 
   private AuditDetailKeys() {}
 }
