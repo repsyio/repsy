@@ -81,6 +81,9 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<AuditAction, string>> = {
   'team.repo-revoke': 'Revoked team repository access',
   'team.all-repos-grant': 'Granted team access to all repositories',
   'team.all-repos-revoke': 'Revoked team access to all repositories',
+  'sso.connection.create': 'Set up single sign-on',
+  'sso.connection.update': 'Changed single sign-on',
+  'sso.connection.delete': 'Removed single sign-on',
 };
 
 /** A filter choice of the audit log: a group of actions by what they act on. */
@@ -95,6 +98,7 @@ export const AUDIT_ACTION_GROUPS: readonly AuditActionGroup[] = [
   { label: 'Sign-ins', prefixes: ['auth.'] },
   { label: 'Users', prefixes: ['user.'] },
   { label: 'Teams', prefixes: ['team.'] },
+  { label: 'Single sign-on', prefixes: ['sso.'] },
   { label: 'Tokens and applications', prefixes: ['access-token.', 'deploy-token.', 'connector.'] },
   { label: 'Repositories', prefixes: ['repo.', 'key-store.'] },
   { label: 'Policies and runs', prefixes: ['retention-', 'cleanup-'] },

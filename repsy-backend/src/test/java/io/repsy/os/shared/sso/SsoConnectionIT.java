@@ -52,8 +52,8 @@ class SsoConnectionIT extends AbstractIT {
   private static final String OIDC =
       """
       {"protocol":"OIDC","enabled":true,"issuer":"https://idp.example.com",
-       "clientId":"repsy","clientSecret":"s3cret","scopes":"openid email",
-       "allowedDomains":[" Example.COM ","example.com","corp.example.org"]}
+        "clientId":"repsy","clientSecret":"s3cret","scopes":"openid email",
+        "allowedDomains":[" Example.COM ","example.com","corp.example.org"]}
       """;
 
   @Autowired private PersonalAccessTokenService tokenService;
@@ -125,7 +125,7 @@ class SsoConnectionIT extends AbstractIT {
     this.save(
             """
             {"protocol":"OIDC","enabled":false,"requireSso":true,
-             "issuer":"https://idp.example.com","clientId":"repsy-2"}
+              "issuer":"https://idp.example.com","clientId":"repsy-2"}
             """)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.enabled").value(false))
@@ -219,7 +219,7 @@ class SsoConnectionIT extends AbstractIT {
     this.save(
             """
             {"protocol":"SAML","enabled":true,"idpEntityId":"https://idp.example.com/saml",
-             "idpSsoUrl":"https://idp.example.com/sso","idpCertificates":"%s"}
+              "idpSsoUrl":"https://idp.example.com/sso","idpCertificates":"%s"}
             """
                 .formatted(SsoTestCertificates.IDP_CERTIFICATE.replace("\n", "\\n")))
         .andExpect(status().isBadRequest())
