@@ -166,6 +166,16 @@ class SsoEnforcementIT extends AbstractIT {
   }
 
   @Test
+  @DisplayName("the same Basic password works once the user is no longer held to SSO")
+  void basicPasswordWorksWhenNotRequired() throws Exception {
+    final var basic = basicAuth(this.managed.getUsername(), VALID_PASSWORD);
+    this.connection.setRequireSso(false);
+    this.connectionRepository.saveAndFlush(this.connection);
+
+    assertThat(this.protocolStatus("/v2/token", basic)).isEqualTo(200);
+  }
+
+  @Test
   @DisplayName("a personal access token of a managed user keeps working on the protocols")
   void personalAccessTokenStillWorks() throws Exception {
     final var maven = this.seedRepo(RepoType.MAVEN, uniqueRepoName("sso"), true, null).getName();
