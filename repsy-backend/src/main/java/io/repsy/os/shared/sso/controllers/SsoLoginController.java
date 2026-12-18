@@ -32,7 +32,9 @@ import java.io.IOException;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -52,7 +54,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 @RequiredArgsConstructor
 public class SsoLoginController {
 
-  private static final String OIDC_CALLBACK = "/api/auth/sso/oidc/callback";
+  private static final String SAML_METADATA = "application/samlmetadata+xml";
 
   private final SsoLoginService loginService;
   private final SsoSessionService sessionService;
@@ -68,13 +70,26 @@ public class SsoLoginController {
       @RequestParam(required = false) final @Nullable String returnUrl,
       final HttpServletResponse response)
       throws IOException {
-    // The address the browser reached Repsy at (behind a proxy, its X-Forwarded-* headers): the
-    // IdP sends the browser back there, and the token request names the same URI.
-    final var redirectUri =
-        ServletUriComponentsBuilder.fromCurrentContextPath().path(OIDC_CALLBACK).build().toUri();
-
     NoStore.apply(response);
-    response.sendRedirect(this.loginService.start(redirectUri, returnUrl).toString());
+    response.sendRedirect(this.loginService.start(baseUrl(), returnUrl).toString());
+  }
+
+  @GetMapping(value = "/saml/metadata", produces = SAML_METADATA)
+  public ResponseEntity<String> getSamlMetadata() {
+    return ResponseEntity.ok()
+        .contentType(MediaType.parseMediaType(SAML_METADATA))
+        .body(this.loginService.samlMetadata(baseUrl()));
+  }
+
+  @PostMapping(value = "/saml/acs", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+  public void acs(
+      @RequestParam final MultiValueMap<String, String> form, final HttpServletResponse response)
+      throws IOException {
+    NoStore.apply(response);
+    response.sendRedirect(
+        this.loginService
+            .acs(form.getFirst("SAMLResponse"), form.getFirst("RelayState"))
+            .toString());
   }
 
   @GetMapping("/oidc/callback")
@@ -101,5 +116,13 @@ public class SsoLoginController {
       @RequestBody @Valid final SsoLinkForm form) {
     this.sessionService.link(this.panelAuth.authenticate(authHeader).getId(), form.getToken());
     return ResponseEntities.noContent();
+  }
+
+  /**
+   * The address the browser reached Repsy at (behind a proxy, its X-Forwarded-* headers): the IdP
+   * sends the browser back there, and the OIDC token request and the SAML entity id name it.
+   */
+  private static String baseUrl() {
+    return ServletUriComponentsBuilder.fromCurrentContextPath().build().toUriString();
   }
 }

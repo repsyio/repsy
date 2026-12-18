@@ -88,6 +88,7 @@ class AuditCoverageTest {
           Map.entry("SsoMemberController#suspendUser", "sso.member.suspend"),
           Map.entry("SsoMemberController#reactivateUser", "sso.member.reactivate"),
           Map.entry("SsoMemberController#releaseUser", "sso.member.release"),
+          Map.entry("SsoLoginController#acs", "auth.login"),
           Map.entry("KeyStoreController#create", "key-store.create"),
           Map.entry("KeyStoreController#delete", "key-store.delete"),
           Map.entry("KeyStoreController#createPublicKey", "key-store.public-key-add"),

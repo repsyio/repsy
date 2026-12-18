@@ -990,7 +990,10 @@ paths:
         protocol are cleared. ADMIN only, with a login. A missing or malformed field, or an invalid
         allowed domain, is 400 `validationError`; OIDC while `SSO_ENCRYPT_KEY` is unset is 400
         `ssoEncryptKeyNotConfigured`, SAML while `SSO_SAML_SP_KEY` or `SSO_SAML_SP_CERT` is unset
-        is 400 `ssoSamlNotConfigured`. A first set-up that loses the race to another is 409
+        is 400 `ssoSamlNotConfigured`. A SAML connection takes the IdP's entity id, sign-in URL and
+        certificates by hand, from `idpMetadataXml` or from `idpMetadataUrl` (fetched on save
+        through the SSRF-safe client and again every day); metadata that cannot be read is 400
+        `ssoIdpMetadataInvalid`. A first set-up that loses the race to another is 409
         `ssoConnectionExists`. `requireSso` on an enabled connection holds the users it manages to
         SSO (RPS-2933): their password sign-in, password change and reset and the password of the
         protocol clients are 403 `ssoRequired`; tokens keep working. It needs an ADMIN with a
@@ -8957,10 +8960,18 @@ components:
         idpMetadataUrl:
           type: string
           maxLength: 512
-          description: The IdP's SAML metadata URL (https).
+          description: >-
+            The IdP's SAML metadata URL (https). When given, the entity id, the sign-in URL and the
+            certificates are read from it on save and again every day (RPS-2932).
         groupsAttribute:
           type: string
           maxLength: 255
+        idpMetadataXml:
+          type: string
+          maxLength: 1048576
+          description: >-
+            The IdP's SAML metadata document, read on save in place of the three IdP fields and not
+            kept (RPS-2932).
         allowedDomains:
           type: array
           maxItems: 50

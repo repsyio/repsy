@@ -34,6 +34,7 @@ import {
 } from '../../../shared/validators/credentials.validators';
 import { RETURN_URL_PARAM, safeReturnUrl } from '../../utils/return-url';
 import { AuthService } from '../services/auth.service';
+import { SsoAuthService } from '../sso/services/sso-auth.service';
 
 @Component({
   selector: 'app-login',
@@ -53,6 +54,8 @@ export class LoginComponent implements OnInit {
   inputType = 'password';
   visible = false;
   loading = false;
+  /** Whether the instance's SSO connection is on (RPS-2935): the form then offers "Sign in with SSO". */
+  isSsoEnabled = false;
 
   images: string[] = ['hipopotam.png'];
   randomImage = '';
@@ -64,6 +67,7 @@ export class LoginComponent implements OnInit {
     private readonly authService: AuthService,
     private readonly toastService: ToastService,
     private readonly changeDetector: ChangeDetectorRef,
+    private readonly ssoAuth: SsoAuthService,
   ) {}
 
   ngOnInit(): void {
@@ -75,6 +79,16 @@ export class LoginComponent implements OnInit {
       // Only the shape: the complexity rule is for a password that is set, not one that exists (RPS-1308).
       password: ['', loginPasswordValidators()],
     });
+
+    void this.ssoAuth.fetchStatus().then((status) => {
+      this.isSsoEnabled = status.enabled;
+      this.changeDetector.markForCheck();
+    });
+  }
+
+  /** Leaves for the identity provider; the page asked for before the form comes back with the session. */
+  signInWithSso(): void {
+    this.ssoAuth.start(this.returnUrl());
   }
 
   login(): void {

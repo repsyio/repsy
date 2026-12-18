@@ -25,6 +25,7 @@ import { of, Subject, throwError } from 'rxjs';
 import { ToastService } from '../../../panel/shared/components/toast/toast.service';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { AuthService } from '../services/auth.service';
+import { SsoAuthService } from '../sso/services/sso-auth.service';
 import { LoginComponent } from './login.component';
 
 const INVALID_CREDENTIALS_TEXT = 'Username or password is incorrect.';
@@ -36,6 +37,7 @@ describe('LoginComponent', () => {
   let navigateByUrl: jasmine.Spy;
   let toastService: jasmine.SpyObj<ToastService>;
   let changeDetector: jasmine.SpyObj<ChangeDetectorRef>;
+  let ssoAuth: jasmine.SpyObj<SsoAuthService>;
 
   beforeEach(() => {
     authService = jasmine.createSpyObj<AuthService>('AuthService', ['logIn']);
@@ -46,7 +48,10 @@ describe('LoginComponent', () => {
 
     changeDetector = jasmine.createSpyObj<ChangeDetectorRef>('ChangeDetectorRef', ['markForCheck']);
 
-    component = new LoginComponent(router, new FormBuilder(), authService, toastService, changeDetector);
+    ssoAuth = jasmine.createSpyObj<SsoAuthService>('SsoAuthService', ['fetchStatus', 'start']);
+    ssoAuth.fetchStatus.and.resolveTo({ enabled: false });
+
+    component = new LoginComponent(router, new FormBuilder(), authService, toastService, changeDetector, ssoAuth);
     component.ngOnInit();
     component.form.setValue({ username: 'someone', password: 'Passw0rd' });
   });
@@ -117,6 +122,34 @@ describe('LoginComponent', () => {
     });
   });
 
+  describe('single sign-on (RPS-2935)', () => {
+    it('offers SSO only while the connection is on, and refreshes the OnPush view when it knows', async () => {
+      expect(component.isSsoEnabled).toBeFalse();
+
+      ssoAuth.fetchStatus.and.resolveTo({ enabled: true, protocol: 'OIDC' });
+      component.ngOnInit();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(component.isSsoEnabled).toBeTrue();
+      expect(changeDetector.markForCheck).toHaveBeenCalled();
+    });
+
+    it('starts the sign-in with the page AuthGuard remembered, so /cli/auth continues', () => {
+      spyOnProperty(router, 'url', 'get').and.returnValue('/?returnUrl=%2Fcli%2Fauth%3Fport%3D4242');
+
+      component.signInWithSso();
+
+      expect(ssoAuth.start).toHaveBeenCalledOnceWith('/cli/auth?port=4242');
+    });
+
+    it('starts the sign-in towards the dashboard without a return URL', () => {
+      component.signInWithSso();
+
+      expect(ssoAuth.start).toHaveBeenCalledOnceWith('/');
+    });
+  });
+
   it('shows the invalidCredentials text on a 401, which errorHandlerInterceptor leaves to the caller', () => {
     failLogin(401, { code: ERROR_CODES.INVALID_CREDENTIALS, detail: INVALID_CREDENTIALS_TEXT });
 
@@ -160,6 +193,8 @@ class OnPushHostComponent {}
 describe('LoginComponent in an OnPush host (RPS-1459)', () => {
   let fixture: ComponentFixture<OnPushHostComponent>;
   let answer: Subject<unknown>;
+  let ssoStatus: Promise<{ enabled: boolean }>;
+  let resolveSsoStatus: (status: { enabled: boolean }) => void;
 
   const query = <T extends HTMLElement>(testId: string): T =>
     fixture.nativeElement.querySelector(`[data-testid="${testId}"]`) as T;
@@ -171,12 +206,14 @@ describe('LoginComponent in an OnPush host (RPS-1459)', () => {
 
   beforeEach(() => {
     answer = new Subject();
+    ssoStatus = new Promise((resolve) => (resolveSsoStatus = resolve));
     TestBed.configureTestingModule({
       imports: [OnPushHostComponent],
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: { logIn: () => answer.asObservable() } },
         { provide: ToastService, useValue: { show: jasmine.createSpy('show') } },
+        { provide: SsoAuthService, useValue: { fetchStatus: () => ssoStatus, start: jasmine.createSpy('start') } },
       ],
     });
     fixture = TestBed.createComponent(OnPushHostComponent);
@@ -214,5 +251,15 @@ describe('LoginComponent in an OnPush host (RPS-1459)', () => {
 
     expect(login.form.enable).toHaveBeenCalled();
     expect(query<HTMLButtonElement>('login-submit').disabled).toBeFalse();
+  });
+
+  it('shows "Sign in with SSO" when the status arrives, without another event', async () => {
+    expect(query('login-sso')).toBeNull();
+
+    resolveSsoStatus({ enabled: true });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(query('login-sso')?.textContent).toContain('Sign in with SSO');
   });
 });

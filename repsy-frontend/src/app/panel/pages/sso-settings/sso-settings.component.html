@@ -293,9 +293,26 @@
 
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           @if (connection) {
-            <p data-testid="sso-updated-at" class="text-[12px]">
-              Last changed {{ connection.updatedAt | date: 'medium' }}
-            </p>
+            <div class="flex min-w-0 flex-col gap-1">
+              @if (canTestSignIn) {
+                <span [id]="id('test-sign-in')">Test sign-in: open this link in a private window</span>
+                <div class="flex items-center gap-3">
+                  <span
+                    data-testid="sso-test-sign-in"
+                    class="block min-w-0 flex-1 truncate font-mono text-[13px] text-[#FDFDFD]"
+                    [attr.aria-describedby]="id('test-sign-in')"
+                    >{{ testSignInUrl }}</span
+                  >
+                  <app-copy-clipboard [text]="testSignInUrl" />
+                </div>
+                <p class="text-[12px]">
+                  In this window the sign-in would replace your session. Save your changes before you test them.
+                </p>
+              }
+              <p data-testid="sso-updated-at" class="text-[12px]">
+                Last changed {{ connection.updatedAt | date: 'medium' }}
+              </p>
+            </div>
           } @else {
             <span></span>
           }

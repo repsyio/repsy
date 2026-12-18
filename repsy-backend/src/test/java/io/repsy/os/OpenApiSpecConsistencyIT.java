@@ -1361,7 +1361,9 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
       final var info = entry.getKey();
       final var handler = entry.getValue();
 
-      if (!isOnTheApiPort(handler)) {
+      // A handler deliberately outside the spec (the SAML endpoints) is checked by
+      // everyMappingIsInTheSpecOrAllowListed, not as a panel route.
+      if (!isOnTheApiPort(handler) || OUTSIDE_THE_PANEL_SPEC.containsKey(handlerName(handler))) {
         continue;
       }
 
@@ -1523,6 +1525,11 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
    */
   private static final Map<String, String> KNOWN_RESPONSE_DRIFT = Map.of();
 
+  private static final String SAML_ROUTE =
+      "the SAML 2.0 endpoint of the SSO connection (RPS-2932): SP metadata or the HTTP-POST"
+          + " assertion consumer service, whose names (SAMLResponse, RelayState) the SAML bindings"
+          + " fix; as in Cloud";
+
   /**
    * RPS-1886: mappings that are deliberately in no panel spec, by {@code Controller.method}: the
    * wire protocols, the SPA forwarding and the framework's own endpoints. The protocol routes keep
@@ -1541,7 +1548,9 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "SwaggerWelcomeWebMvc.redirectToUi", "springdoc's redirect to the Swagger UI",
           "ProtocolRouterController.route",
               "the catch-all of every wire protocol (npm, Maven, OCI, ...), which has its own"
-                  + " formats and is not part of the panel spec");
+                  + " formats and is not part of the panel spec",
+          "SsoLoginController.getSamlMetadata", SAML_ROUTE,
+          "SsoLoginController.acs", SAML_ROUTE);
 
   @Test
   @DisplayName("the success responses of an operation match what its handler returns")

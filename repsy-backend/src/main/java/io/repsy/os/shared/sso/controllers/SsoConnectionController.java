@@ -23,6 +23,7 @@ import io.repsy.os.generated.model.SsoConnectionForm;
 import io.repsy.os.generated.model.SsoConnectionInfo;
 import io.repsy.os.shared.auth.PanelAuthHelper;
 import io.repsy.os.shared.sso.services.SsoConnectionService;
+import io.repsy.os.shared.sso.services.SsoSamlMetadataService;
 import io.repsy.os.shared.utils.MultiPortNames;
 import jakarta.validation.Valid;
 import java.net.URI;
@@ -50,6 +51,7 @@ public class SsoConnectionController {
 
   private final PanelAuthHelper panelAuth;
   private final SsoConnectionService connectionService;
+  private final SsoSamlMetadataService samlMetadataService;
 
   @GetMapping(CONNECTION)
   public SsoConnectionInfo getSsoConnection(@RequestHeader(AUTHORIZATION) final String authHeader) {
@@ -66,6 +68,7 @@ public class SsoConnectionController {
       @Valid @RequestBody final SsoConnectionForm form) {
 
     this.panelAuth.authenticateAdminLogin(authHeader);
+    this.samlMetadataService.complete(form);
 
     final var result = this.connectionService.save(form);
 

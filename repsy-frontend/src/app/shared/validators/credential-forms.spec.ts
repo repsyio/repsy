@@ -19,6 +19,7 @@ import { Router } from '@angular/router';
 
 import { LoginComponent } from '../../auth/pages/login/login.component';
 import { AuthService } from '../../auth/pages/services/auth.service';
+import { SsoAuthService } from '../../auth/pages/sso/services/sso-auth.service';
 import { AccountInfoComponent } from '../../panel/pages/profile/account-info/account-info.component';
 import { ProfileService } from '../../panel/pages/profile/services/profile.service';
 import { RepoInfoComponent } from '../../panel/pages/repository/repo-settings/repo-info/repo-info.component';
@@ -277,7 +278,8 @@ describe('the password messages of the create-user, profile and login forms', ()
       new FormBuilder(),
       {} as AuthService,
       {} as ToastService,
-      {} as ChangeDetectorRef,
+      { markForCheck: () => undefined } as ChangeDetectorRef,
+      { fetchStatus: () => Promise.resolve({ enabled: false }) } as unknown as SsoAuthService,
     );
     login.ngOnInit();
     const create = new UserCreateModalComponent({} as UserService, new FormBuilder(), {} as ToastService);

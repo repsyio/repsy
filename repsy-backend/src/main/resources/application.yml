@@ -203,6 +203,9 @@ repsy:
       sp-cert: ${SSO_SAML_SP_CERT:}
       sp-key-next: ${SSO_SAML_SP_KEY_NEXT:}
       sp-cert-next: ${SSO_SAML_SP_CERT_NEXT:}
+      # RPS-2932: when the IdP of a SAML connection is read from its metadata URL, the URL is read
+      # again on this schedule (daily), so a rolled IdP certificate is taken.
+      metadata-refresh-cron: ${SSO_SAML_METADATA_REFRESH_CRON:0 17 3 * * *}
 
   ssl:
     api:

@@ -89,6 +89,21 @@
           Sign In
         </button>
       </form>
+
+      <!-- RPS-2935: shown while the instance's SSO connection is on. -->
+      @if (isSsoEnabled) {
+        <div class="flex w-full flex-col items-center gap-4">
+          <div class="text-body2 flex w-full items-center gap-3 text-neutral-200" aria-hidden="true">
+            <span class="h-px flex-1 bg-neutral-400"></span>
+            or
+            <span class="h-px flex-1 bg-neutral-400"></span>
+          </div>
+          <button data-testid="login-sso" type="button" class="repsy-btn-base w-full" (click)="signInWithSso()">
+            <i class="ri-shield-user-line" aria-hidden="true"></i>
+            Sign in with SSO
+          </button>
+        </div>
+      }
     </div>
   </div>
 
