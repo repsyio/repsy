@@ -205,6 +205,9 @@ public abstract class AbstractIT {
     registry.add("repsy.retention.interval", () -> "PT24H");
     // The key of the SSO client secret (SSO_ENCRYPT_KEY, RPS-2930), a test-only value.
     registry.add("repsy.crypto.keys.sso", () -> TEST_SSO_ENCRYPT_KEY);
+    // RPS-2931: the test IdP of SsoOidcLoginIT is plain http on 127.0.0.1; set here, not on the IT,
+    // so it shares the context of the other ITs (ContextBudgetIT).
+    registry.add("repsy.sso.http.allowed-hosts", () -> "127.0.0.1");
   }
 
   @Autowired protected MockMvc mockMvc;

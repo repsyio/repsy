@@ -20,7 +20,6 @@ import static io.repsy.os.shared.user.AdminPasswordResetChecks.RESET_ALL_ADMINS_
 import static io.repsy.os.shared.user.AdminPasswordResetChecks.RESET_ONE_ADMIN_SQL;
 import static io.repsy.os.shared.user.AdminPasswordResetChecks.loggedPasswordOf;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -37,7 +36,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 
 /**
@@ -86,10 +84,14 @@ class AdminUserInitializerIT extends AbstractIT {
   }
 
   @Test
-  @DisplayName("users.hash is NOT NULL, so the recovery cannot use NULL")
-  void nullHashIsRejectedBySchema() {
-    assertThatThrownBy(() -> this.jdbcTemplate.update(NULL_HASH_SQL))
-        .isInstanceOf(DataIntegrityViolationException.class);
+  @DisplayName("a NULL hash, a user without a password (RPS-2931), is not the recovery marker")
+  void nullHashIsNotTheRecoveryMarker() {
+    final var admin = this.seededAdminAsLastAdmin();
+    this.applyOperatorSql(NULL_HASH_SQL);
+
+    this.startApplication();
+
+    assertThat(this.reload(admin.getId()).getHash()).isNull();
   }
 
   @Test

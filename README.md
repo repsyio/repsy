@@ -1321,7 +1321,7 @@ docker exec repsy env | grep ADMIN
   storage tree in the Docker image. Set `PASSWORD_RESET_MARKER_ENABLED=false` if you do not want it.
 
   **Alternative, without the marker directory (older images):** reset the password by setting the
-  hash to an empty string in the database (`hash` is `NOT NULL`, so `NULL` is rejected):
+  hash to an empty string in the database (not `NULL`: a `NULL` hash is a user that single sign-on made, which has no password):
   ```sql
   -- Connect to PostgreSQL
   docker exec -it repsy-postgres psql -U repsy -d repsy

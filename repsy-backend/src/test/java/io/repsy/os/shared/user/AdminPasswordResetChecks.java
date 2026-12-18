@@ -38,7 +38,7 @@ final class AdminPasswordResetChecks {
   static final String RESET_ONE_ADMIN_SQL =
       "UPDATE users SET hash = '' WHERE role = 'ADMIN' AND username = ?";
 
-  /** What an operator must not use: {@code users.hash} is {@code NOT NULL} in both schemas. */
+  /** What an operator must not use: a NULL hash is a user without a password (RPS-2931). */
   static final String NULL_HASH_SQL = "UPDATE users SET hash = NULL WHERE role = 'ADMIN'";
 
   private AdminPasswordResetChecks() {}

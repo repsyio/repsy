@@ -44,7 +44,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -53,7 +52,6 @@ import org.springframework.web.util.UriComponentsBuilder;
  * signs its ID tokens with a test key: JIT users, the repeat sign-in, the link of an existing user,
  * the allowed domains, every refusal of the ID token and the audit rows.
  */
-@TestPropertySource(properties = "repsy.sso.http.allowed-hosts=127.0.0.1")
 @DisplayName("SsoLoginController /api/auth/sso (OIDC)")
 class SsoOidcLoginIT extends AbstractIT {
 
