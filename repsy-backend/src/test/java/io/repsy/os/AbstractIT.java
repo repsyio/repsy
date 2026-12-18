@@ -131,6 +131,10 @@ public abstract class AbstractIT {
 
   protected static final String VALID_PASSWORD = "Password1!";
 
+  /** The {@code SSO_ENCRYPT_KEY} of every context (RPS-2930): base64 of 32 test-only bytes. */
+  protected static final String TEST_SSO_ENCRYPT_KEY =
+      "rvK/9hTFGOLTeYSBALRxl4zjxdlW/NxHacLIN4fGCJM=";
+
   /**
    * The BCrypt hash of {@link #VALID_PASSWORD}, made once per JVM. A BCrypt hash at the production
    * work factor costs about 100 ms of CPU, and before this every test that made a user paid for
@@ -199,6 +203,8 @@ public abstract class AbstractIT {
     // the timer: they call RetentionPolicyFacade.runDuePolicies directly.
     registry.add("repsy.retention.initial-delay", () -> "PT24H");
     registry.add("repsy.retention.interval", () -> "PT24H");
+    // The key of the SSO client secret (SSO_ENCRYPT_KEY, RPS-2930), a test-only value.
+    registry.add("repsy.crypto.keys.sso", () -> TEST_SSO_ENCRYPT_KEY);
   }
 
   @Autowired protected MockMvc mockMvc;
