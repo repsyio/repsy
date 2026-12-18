@@ -94,8 +94,8 @@ class SsoOidcLoginIT extends AbstractIT {
     assertThat(user.get("hash")).isNull();
     assertThat(user).containsEntry("role", "USER");
     assertThat(user.get("sso_connection_id")).isNotNull();
-    assertThat(this.auditRows("user.create")).anyMatch(d -> d.contains("\"oidc\""));
-    assertThat(this.auditRows("auth.login")).anyMatch(d -> d.contains("\"oidc\""));
+    assertThat(this.auditRows("user.create", first)).anyMatch(d -> d.contains("\"oidc\""));
+    assertThat(this.auditRows("auth.login", first)).anyMatch(d -> d.contains("\"oidc\""));
   }
 
   @Test
@@ -135,7 +135,7 @@ class SsoOidcLoginIT extends AbstractIT {
     assertThat(this.signIn("subject-2", email, b -> b)).isEqualTo(person.getUsername());
     assertThat(this.userRow(person.getUsername()).get("sso_connection_id")).isNotNull();
     assertThat(this.userRow(person.getUsername()).get("hash")).isNotNull();
-    assertThat(this.auditRows("sso.identity.link")).isNotEmpty();
+    assertThat(this.auditRows("sso.identity.link", person.getUsername())).isNotEmpty();
   }
 
   @Test
@@ -399,13 +399,15 @@ class SsoOidcLoginIT extends AbstractIT {
         "select count(*) from \"users\" where \"username\" like ?", Integer.class, prefix + "%");
   }
 
-  /** The details of the successful audit rows of {@code action}. */
-  private List<String> auditRows(final String action) {
+  /** The details of the successful audit rows of {@code action} on {@code targetName}. */
+  private List<String> auditRows(final String action, final String targetName) {
     this.entityManager.flush();
     return this.jdbcTemplate.queryForList(
-        "select \"details\" from \"audit_event\" where \"action\" = ? and \"outcome\" = 'SUCCESS'",
+        "select coalesce(\"details\", '') from \"audit_event\" where \"action\" = ?"
+            + " and \"target_name\" = ? and \"outcome\" = 'SUCCESS'",
         String.class,
-        action);
+        action,
+        targetName);
   }
 
   /** The reasons of the refused SSO sign-ins of this test's client address. */
