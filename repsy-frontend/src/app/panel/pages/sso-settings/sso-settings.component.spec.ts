@@ -18,7 +18,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 
-import { SsoApi, SsoConnectionInfo, SsoProtocol } from '../../../../generated/api';
+import { SsoApi, SsoConnectionForm, SsoConnectionInfo, SsoProtocol, TeamsApi } from '../../../../generated/api';
 import { DangerModalService } from '../../shared/components/modals/danger-modal/danger-modal.service';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { saveErrorOf, SsoSettingsComponent } from './sso-settings.component';
@@ -69,7 +69,15 @@ describe('SsoSettingsComponent', () => {
   }
 
   beforeEach(() => {
-    ssoApi = jasmine.createSpyObj<SsoApi>('SsoApi', ['getSsoConnection', 'saveSsoConnection', 'deleteSsoConnection']);
+    ssoApi = jasmine.createSpyObj<SsoApi>('SsoApi', [
+      'getSsoConnection',
+      'saveSsoConnection',
+      'deleteSsoConnection',
+      'listSsoAccessRules',
+    ]);
+    ssoApi.listSsoAccessRules.and.returnValue(of([]) as never);
+    const teamsApi = jasmine.createSpyObj<TeamsApi>('TeamsApi', ['listTeams']);
+    teamsApi.listTeams.and.returnValue(of({ content: [] }) as never);
     ssoApi.getSsoConnection.and.returnValue(of(INFO) as never);
     ssoApi.saveSsoConnection.and.callFake(((form: SsoConnectionInfo) => of({ ...INFO, ...form })) as never);
     ssoApi.deleteSsoConnection.and.returnValue(of(null) as never);
@@ -78,6 +86,7 @@ describe('SsoSettingsComponent', () => {
       imports: [SsoSettingsComponent],
       providers: [
         { provide: SsoApi, useValue: ssoApi },
+        { provide: TeamsApi, useValue: teamsApi },
         { provide: ToastService, useValue: toast },
       ],
     });
@@ -220,7 +229,7 @@ describe('SsoSettingsComponent', () => {
 
     query('sso-remove')!.click();
     expect(ssoApi.deleteSsoConnection).not.toHaveBeenCalled();
-    expect(dangerModal.modal!.title).toBe('Remove the single sign-on of this instance?');
+    expect(dangerModal.modal!.title).toBe('Remove the single sign-on of this instance');
 
     ssoApi.getSsoConnection.and.returnValue(throwError(() => problem(404, 'ssoConnectionNotFound')));
     dangerModal.call();
@@ -252,5 +261,96 @@ describe('SsoSettingsComponent', () => {
     expect(saveErrorOf('ssoEncryptKeyNotConfigured')).toContain('SSO_ENCRYPT_KEY');
     expect(saveErrorOf('ssoSamlNotConfigured')).toContain('SSO_SAML_SP_KEY');
     expect(saveErrorOf('validationError')).toBeNull();
+  });
+
+  it('names the break-glass ADMIN and SSO_DISABLED in their refusals', () => {
+    expect(saveErrorOf('ssoLastLocalAdmin')).toContain('ADMIN with a password');
+    expect(saveErrorOf('ssoDisabledByEnvironment')).toContain('SSO_DISABLED');
+  });
+
+  it('keeps the reason of a refused save on the page', async () => {
+    ssoApi.saveSsoConnection.and.returnValue(throwError(() => problem(409, 'ssoDisabledByEnvironment')));
+    await create();
+
+    query('sso-save')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(query('sso-save-error')!.textContent).toContain('SSO_DISABLED');
+  });
+
+  describe('Require SSO', () => {
+    const sentForm = (): SsoConnectionForm => ssoApi.saveSsoConnection.calls.mostRecent().args[0];
+
+    it('shows the access rules and the Require SSO section only for a saved connection', async () => {
+      ssoApi.getSsoConnection.and.returnValue(throwError(() => problem(404, 'ssoConnectionNotFound')));
+      await create();
+
+      expect(query('sso-require')).toBeNull();
+      expect(query('sso-access-rules')).toBeNull();
+    });
+
+    it('requires SSO only once the confirmation is accepted, sending the stored connection', async () => {
+      await create();
+      expect(query('sso-require-state')!.textContent!.trim()).toBe('Optional');
+      await type('sso-issuer', 'https://unsaved.example.com');
+
+      query('sso-require-on')!.click();
+
+      expect(dangerModal.modal!.message).toContain('break-glass');
+      expect(dangerModal.modal!.message).toContain('SSO_DISABLED=true');
+      expect(ssoApi.saveSsoConnection).not.toHaveBeenCalled();
+
+      dangerModal.call();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(sentForm().requireSso).toBeTrue();
+      expect(sentForm().issuer).toBe('https://idp.example.com');
+      expect(sentForm().clientSecret).toBeUndefined();
+      expect(query('sso-require-state')!.textContent!.trim()).toBe('Required');
+      expect(toast.show).toHaveBeenCalledWith('Single sign-on is now required', 'success');
+    });
+
+    it('stops requiring SSO without a confirmation', async () => {
+      ssoApi.getSsoConnection.and.returnValue(of({ ...INFO, requireSso: true }) as never);
+      await create();
+
+      query('sso-require-off')!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(dangerModal.modal).toBeFalsy();
+      expect(sentForm().requireSso).toBeFalse();
+      expect(query('sso-require-state')!.textContent!.trim()).toBe('Optional');
+    });
+
+    it('explains on the page that it needs an ADMIN with a password', async () => {
+      ssoApi.saveSsoConnection.and.returnValue(throwError(() => problem(409, 'ssoLastLocalAdmin')));
+      await create();
+
+      query('sso-require-on')!.click();
+      dangerModal.call();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(query('sso-require-error')!.textContent).toContain('Give an ADMIN a password first');
+      expect(query('sso-require-state')!.textContent!.trim()).toBe('Optional');
+    });
+
+    it('cannot be required while the connection is off', async () => {
+      ssoApi.getSsoConnection.and.returnValue(of({ ...INFO, enabled: false }) as never);
+      await create();
+
+      expect(query<HTMLButtonElement>('sso-require-on')!.disabled).toBeTrue();
+      expect(query('sso-require-needs-enabled')).not.toBeNull();
+    });
+
+    it('says that a stored Require SSO waits for the connection to be on', async () => {
+      ssoApi.getSsoConnection.and.returnValue(of({ ...INFO, enabled: false, requireSso: true }) as never);
+      await create();
+
+      expect(query('sso-require-inactive')).not.toBeNull();
+    });
   });
 });

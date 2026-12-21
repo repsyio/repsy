@@ -20,7 +20,7 @@ import { of, throwError } from 'rxjs';
 import { AccessTokenCreated, AccessTokensApi, AccessTokenScope, ProfileInfo } from '../../../../../generated/api';
 import { ProfileService } from '../../../pages/profile/services/profile.service';
 import { ToastService } from '../toast/toast.service';
-import { AccessTokenFormComponent } from './access-token-form.component';
+import { AccessTokenFormComponent, SSO_MANAGED_TOKEN_MAX_DAYS } from './access-token-form.component';
 
 describe('AccessTokenFormComponent', () => {
   let api: jasmine.SpyObj<AccessTokensApi>;
@@ -196,6 +196,48 @@ describe('AccessTokenFormComponent', () => {
     expect(component.form.enabled).toBeTrue();
     component.form.get('name')?.setValue('ci-2');
     expect(component.isNameInUse).toBeFalse();
+  });
+
+  describe('the 90-day cap of a user single sign-on manages (RPS-2933)', () => {
+    const tooLate = (): HttpErrorResponse =>
+      new HttpErrorResponse({ status: 400, error: { status: 400, code: 'accessTokenExpirationTooLate' } });
+    const daysAhead = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+    it('lowers the latest date to 90 days and moves a later pick there', () => {
+      api.createAccessToken.and.returnValue(throwError(tooLate) as never);
+      init('cli', ['repo:read']);
+
+      component.submit();
+
+      expect(component.isSsoCapped).toBeTrue();
+      expect(component.maxDate).toBe(daysAhead(SSO_MANAGED_TOKEN_MAX_DAYS));
+      expect(component.form.value.expirationDate).toBe(component.maxDate);
+      expect(component.canSubmit).toBeTrue();
+    });
+
+    it('keeps an earlier pick', () => {
+      api.createAccessToken.and.returnValue(throwError(tooLate) as never);
+      init('cli', ['repo:read']);
+      component.form.patchValue({ expirationDate: daysAhead(30) });
+
+      component.submit();
+
+      expect(component.form.value.expirationDate).toBe(daysAhead(30));
+    });
+
+    it('is not learned from another failure', () => {
+      api.createAccessToken.and.returnValue(
+        throwError(
+          () => new HttpErrorResponse({ status: 500, error: { status: 500, code: 'internalError' } }),
+        ) as never,
+      );
+      init('cli', ['repo:read']);
+
+      component.submit();
+
+      expect(component.isSsoCapped).toBeFalse();
+      expect(component.maxDate).toBe(daysAhead(365));
+    });
   });
 
   it('does not blame the name for another failure', () => {

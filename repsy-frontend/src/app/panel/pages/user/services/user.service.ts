@@ -14,22 +14,30 @@
 /// limitations under the License.
 ///
 
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { map, Observable } from 'rxjs';
+import { catchError, map, Observable, of, throwError } from 'rxjs';
 
 import {
   PagedModelUserResponse,
+  SsoApi,
   UserCreateForm,
   UserResponse,
   UsersApi,
   UserUpdateForm,
 } from '../../../../../generated/api';
+import { ERROR_CODES } from '../../../../shared/constants/error-codes';
+import { problemCode } from '../../../../shared/error-handler/problem.utils';
+import { SILENT_ERROR } from '../../../../shared/interceptors/error-handler.interceptor';
 
 @Injectable({
   providedIn: 'root',
 })
 export class UserService {
-  constructor(private readonly usersApi: UsersApi) {}
+  constructor(
+    private readonly usersApi: UsersApi,
+    private readonly ssoApi: SsoApi,
+  ) {}
 
   listUsers(q?: string, page?: number, size?: number): Observable<PagedModelUserResponse> {
     return this.usersApi.listUsers(q, page, size);
@@ -54,5 +62,32 @@ export class UserService {
 
   resetPassword(userId: string): Observable<string> {
     return this.usersApi.resetPassword(userId);
+  }
+
+  /** Ends the sessions and tokens of a user SSO manages and refuses its sign-in until it is reactivated. */
+  suspendUser(userId: string): Observable<UserResponse> {
+    return this.usersApi.suspendUser(userId);
+  }
+
+  reactivateUser(userId: string): Observable<UserResponse> {
+    return this.usersApi.reactivateUser(userId);
+  }
+
+  /** Turns a user SSO manages back into a local one. */
+  releaseUser(userId: string): Observable<UserResponse> {
+    return this.usersApi.releaseUser(userId);
+  }
+
+  /**
+   * Whether the SSO connection holds the users it manages to single sign-on: it is on and requires SSO. No connection
+   * is false; any other failure is an error, which the caller treats as unknown.
+   */
+  isSsoRequired(): Observable<boolean> {
+    return this.ssoApi.getSsoConnection('body', false, { context: new HttpContext().set(SILENT_ERROR, true) }).pipe(
+      map((info) => info.enabled && info.requireSso),
+      catchError((res: HttpErrorResponse) =>
+        problemCode(res) === ERROR_CODES.SSO_CONNECTION_NOT_FOUND ? of(false) : throwError(() => res),
+      ),
+    );
   }
 }

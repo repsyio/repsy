@@ -67,7 +67,12 @@ describe('UserManagementComponent', () => {
       'countAdmins',
       'deleteUser',
       'resetPassword',
+      'isSsoRequired',
+      'suspendUser',
+      'reactivateUser',
+      'releaseUser',
     ]);
+    userService.isSsoRequired.and.returnValue(of(false));
     userService.listUsers.and.returnValue(of(pageOf([user('1'), user('2', 'ADMIN'), user('3', 'ADMIN')], 3)));
     userService.countAdmins.and.returnValue(of(2));
     userService.deleteUser.and.returnValue(of(undefined));
@@ -601,6 +606,86 @@ describe('UserManagementComponent', () => {
     });
   });
 
+  describe('single sign-on (RPS-2935)', () => {
+    const managed = (id: string, extra: Partial<UserResponse> = {}): UserResponse =>
+      ({ ...user(id), ssoManaged: true, ...extra }) as UserResponse;
+
+    it('asks whether SSO is required on init', () => {
+      userService.isSsoRequired.and.returnValue(of(true));
+
+      component.ngOnInit();
+
+      expect(component.isSsoRequired).toBeTrue();
+    });
+
+    it('keeps SSO as not required when it cannot be read', () => {
+      userService.isSsoRequired.and.returnValue(throwError(() => new Error('down')));
+
+      component.ngOnInit();
+
+      expect(component.isSsoRequired).toBeFalse();
+    });
+
+    it('offers a password reset unless the user is managed while SSO is required', () => {
+      expect(component.canResetPassword(managed('1'))).toBeTrue();
+
+      component.isSsoRequired = true;
+
+      expect(component.canResetPassword(managed('1'))).toBeFalse();
+      expect(component.canResetPassword(user('2'))).toBeTrue();
+    });
+
+    it('suspends only once confirmed, then reloads and toasts', () => {
+      userService.suspendUser.and.returnValue(of(managed('1', { suspendedAt: '2026-12-01T00:00:00Z' })));
+      component.ngOnInit();
+      userService.listUsers.calls.reset();
+
+      component.suspendUser(managed('1'));
+
+      expect(dangerModalService.modal.title).toBe('Suspend User');
+      expect(dangerModalService.modal.message).toContain('revoked');
+      expect(userService.suspendUser).not.toHaveBeenCalled();
+
+      dangerModalService.call();
+
+      expect(userService.suspendUser).toHaveBeenCalledOnceWith('1');
+      expect(userService.listUsers).toHaveBeenCalled();
+      expect(toastService.show).toHaveBeenCalledWith('user-1 suspended', 'success');
+      expect(component.operationLock).toBeFalse();
+    });
+
+    it('reactivates at once, without a confirmation', () => {
+      userService.reactivateUser.and.returnValue(of(managed('1')));
+
+      component.reactivateUser(managed('1', { suspendedAt: '2026-12-01T00:00:00Z' }));
+
+      expect(userService.reactivateUser).toHaveBeenCalledOnceWith('1');
+      expect(toastService.show).toHaveBeenCalledWith('user-1 can sign in again', 'success');
+    });
+
+    it('releases only once confirmed, and says a user SSO created has no password', () => {
+      userService.releaseUser.and.returnValue(of(user('1')));
+
+      component.releaseUser(managed('1'));
+
+      expect(dangerModalService.modal.title).toBe('Release from single sign-on');
+      expect(dangerModalService.modal.message).toContain('no password');
+      dangerModalService.call();
+
+      expect(userService.releaseUser).toHaveBeenCalledOnceWith('1');
+      expect(toastService.show).toHaveBeenCalledWith('user-1 released from SSO', 'success');
+    });
+
+    it('leaves a refused action to the error interceptor and unlocks the page', () => {
+      userService.reactivateUser.and.returnValue(throwError(() => new Error('409')));
+
+      component.reactivateUser(managed('1'));
+
+      expect(toastService.show).not.toHaveBeenCalled();
+      expect(component.operationLock).toBeFalse();
+    });
+  });
+
   describe('helpers', () => {
     it('timeAgo renders a relative time, and nothing for no date', () => {
       expect(component.timeAgo(moment().subtract(3, 'days').toDate())).toBe('3 days ago');
@@ -635,7 +720,12 @@ describe('UserManagementComponent search box', () => {
       'countAdmins',
       'deleteUser',
       'resetPassword',
+      'isSsoRequired',
+      'suspendUser',
+      'reactivateUser',
+      'releaseUser',
     ]);
+    userService.isSsoRequired.and.returnValue(of(false));
     userService.listUsers.and.returnValue(of(pageOf([user('1'), user('2', 'ADMIN')])));
     userService.countAdmins.and.returnValue(of(2));
     TestBed.configureTestingModule({
@@ -703,4 +793,76 @@ describe('UserManagementComponent search box', () => {
     expect(fixture.nativeElement.textContent).toContain('No user matches “nobody”.');
     flush();
   }));
+});
+
+describe('UserManagementComponent single sign-on rows', () => {
+  let fixture: ComponentFixture<UserManagementComponent>;
+  let userService: jasmine.SpyObj<UserService>;
+
+  function rowsOf(username: string): HTMLElement[] {
+    return [
+      fixture.nativeElement.querySelector(`[data-testid="user-row-${username}"]`),
+      fixture.nativeElement.querySelector(`[data-testid="user-card-${username}"]`),
+    ];
+  }
+
+  function build(isSsoRequired: boolean): void {
+    userService = jasmine.createSpyObj<UserService>('UserService', ['listUsers', 'countAdmins', 'isSsoRequired']);
+    userService.listUsers.and.returnValue(
+      of(
+        pageOf([
+          { ...user('1'), ssoManaged: true } as UserResponse,
+          { ...user('2'), ssoManaged: true, suspendedAt: '2026-12-01T00:00:00Z' } as UserResponse,
+          user('3', 'ADMIN'),
+        ]),
+      ),
+    );
+    userService.countAdmins.and.returnValue(of(1));
+    userService.isSsoRequired.and.returnValue(of(isSsoRequired));
+    TestBed.configureTestingModule({
+      imports: [UserManagementComponent],
+      providers: [
+        { provide: ActivatedRoute, useValue: activatedRoute() },
+        { provide: Router, useValue: jasmine.createSpyObj<Router>('Router', ['navigate']) },
+        { provide: UserService, useValue: userService },
+        { provide: ToastService, useValue: jasmine.createSpyObj<ToastService>('ToastService', ['show']) },
+      ],
+    });
+    fixture = TestBed.createComponent(UserManagementComponent);
+    fixture.detectChanges();
+  }
+
+  it('marks the managed and the suspended users, on the desktop row and the card', () => {
+    build(false);
+
+    for (const row of rowsOf('user-1')) {
+      expect(row.querySelector('[data-testid="row-sso"]')).not.toBeNull();
+      expect(row.querySelector('[data-testid="row-suspended"]')).toBeNull();
+    }
+    for (const row of rowsOf('user-2')) {
+      expect(row.querySelector('[data-testid="row-suspended"]')).not.toBeNull();
+    }
+    for (const row of rowsOf('user-3')) {
+      expect(row.querySelector('[data-testid="row-sso"]')).toBeNull();
+    }
+  });
+
+  it('hides the password reset of the managed users only while SSO is required', () => {
+    build(true);
+
+    for (const row of rowsOf('user-1')) {
+      expect(row.querySelector('[data-testid="row-reset-password"]')).toBeNull();
+    }
+    for (const row of rowsOf('user-3')) {
+      expect(row.querySelector('[data-testid="row-reset-password"]')).not.toBeNull();
+    }
+  });
+
+  it('keeps the password reset of the managed users while SSO is optional', () => {
+    build(false);
+
+    for (const row of rowsOf('user-1')) {
+      expect(row.querySelector('[data-testid="row-reset-password"]')).not.toBeNull();
+    }
+  });
 });

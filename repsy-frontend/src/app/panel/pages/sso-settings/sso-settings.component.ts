@@ -32,6 +32,7 @@ import { DangerModalService } from '../../shared/components/modals/danger-modal/
 import { RadioGroupComponent, RadioOption } from '../../shared/components/radio-group/radio-group.component';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { ToggleComponent } from '../../shared/components/toggle/toggle.component';
+import { SsoAccessRulesComponent } from './components/sso-access-rules/sso-access-rules.component';
 import {
   draftOf,
   emptyDraft,
@@ -53,6 +54,16 @@ export function saveErrorOf(code: string | undefined): string | null {
       return 'OpenID Connect needs SSO_ENCRYPT_KEY in the environment of the server, to store the client secret encrypted';
     case ERROR_CODES.SSO_SAML_NOT_CONFIGURED:
       return 'SAML needs SSO_SAML_SP_KEY and SSO_SAML_SP_CERT in the environment of the server';
+    case ERROR_CODES.SSO_LAST_LOCAL_ADMIN:
+      return (
+        'Requiring single sign-on needs an ADMIN with a password, who can still sign in when the identity provider ' +
+        'is down. Give an ADMIN a password first.'
+      );
+    case ERROR_CODES.SSO_DISABLED_BY_ENVIRONMENT:
+      return (
+        'SSO_DISABLED is set in the environment of the server, so the connection cannot be turned on. Unset it and ' +
+        'restart the server first.'
+      );
     default:
       return null;
   }
@@ -66,7 +77,14 @@ export function saveErrorOf(code: string | undefined): string | null {
  */
 @Component({
   selector: 'app-sso-settings',
-  imports: [CopyClipboardComponent, DatePipe, FormsModule, RadioGroupComponent, ToggleComponent],
+  imports: [
+    CopyClipboardComponent,
+    DatePipe,
+    FormsModule,
+    RadioGroupComponent,
+    SsoAccessRulesComponent,
+    ToggleComponent,
+  ],
   templateUrl: './sso-settings.component.html',
 })
 export class SsoSettingsComponent implements OnInit {
@@ -91,6 +109,11 @@ export class SsoSettingsComponent implements OnInit {
   isLoading = true;
   hasLoadFailed = false;
   isSaving = false;
+  isChangingRequire = false;
+  /** Why the last save was refused, kept on the page next to the button. */
+  saveError: string | null = null;
+  /** Why the last change of Require SSO was refused. */
+  requireError: string | null = null;
 
   constructor(
     private readonly ssoApi: SsoApi,
@@ -152,23 +175,67 @@ export class SsoSettingsComponent implements OnInit {
 
   save(): void {
     this.isSaving = true;
+    this.saveError = null;
     firstValueFrom(this.ssoApi.saveSsoConnection(formOf(this.draft), 'body', false, silent()))
       .then((info) => {
         this.show(info);
         this.toastService.show('Single sign-on saved', 'success');
       })
-      .catch((res: HttpErrorResponse) =>
-        this.toastService.show(
-          saveErrorOf(problemCode(res)) ?? problemDetail(res) ?? 'The single sign-on settings could not be saved',
-          'error',
-        ),
-      )
+      .catch((res: HttpErrorResponse) => {
+        this.saveError =
+          saveErrorOf(problemCode(res)) ?? problemDetail(res) ?? 'The single sign-on settings could not be saved';
+        this.toastService.show(this.saveError, 'error');
+      })
       .finally(() => (this.isSaving = false));
+  }
+
+  /**
+   * Holds the users the connection manages to single sign-on, after a confirmation that says who keeps a password;
+   * turning it off needs none. The stored connection is sent as it is, so unsaved edits of the form stay unsaved.
+   */
+  setRequireSso(requireSso: boolean): void {
+    if (!requireSso) {
+      this.saveRequireSso(false);
+      return;
+    }
+    this.dangerModalService.showWithMessage(
+      'Require single sign-on',
+      'Require SSO',
+      'Users the connection manages can then sign in only through the identity provider: their password sign-in, ' +
+        'password change and reset and the password of the package clients stop working; their tokens keep working. ' +
+        'ADMINs with a password keep it, so the instance stays reachable when the identity provider is down (the ' +
+        'break-glass). If nobody can sign in, set SSO_DISABLED=true in the environment of the server and restart it: ' +
+        'it switches the connection off and stops requiring single sign-on.',
+      () => this.saveRequireSso(true),
+    );
+  }
+
+  private saveRequireSso(requireSso: boolean): void {
+    if (!this.connection) {
+      return;
+    }
+    this.isChangingRequire = true;
+    this.requireError = null;
+    const form = { ...formOf(draftOf(this.connection)), requireSso };
+    firstValueFrom(this.ssoApi.saveSsoConnection(form, 'body', false, silent()))
+      .then((info) => {
+        this.show(info);
+        this.toastService.show(
+          requireSso ? 'Single sign-on is now required' : 'Single sign-on is optional again',
+          'success',
+        );
+      })
+      .catch((res: HttpErrorResponse) => {
+        this.requireError =
+          saveErrorOf(problemCode(res)) ?? problemDetail(res) ?? 'The single sign-on settings could not be saved';
+        this.toastService.show(this.requireError, 'error');
+      })
+      .finally(() => (this.isChangingRequire = false));
   }
 
   removeConnection(): void {
     this.dangerModalService.showWithMessage(
-      'Remove the single sign-on of this instance?',
+      'Remove the single sign-on of this instance',
       'Remove',
       'Its allowed domains go with it, and nobody signs in through it any more. Users it created stay, without a ' +
         'password: an ADMIN resets their passwords if they need to sign in.',
@@ -188,5 +255,7 @@ export class SsoSettingsComponent implements OnInit {
     this.draft = draftOf(info);
     this.newDomain = '';
     this.hasLoadFailed = false;
+    this.saveError = null;
+    this.requireError = null;
   }
 }

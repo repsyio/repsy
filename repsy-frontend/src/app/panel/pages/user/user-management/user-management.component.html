@@ -67,7 +67,7 @@
     <div class="text-body1">
       <!-- User Headers (Desktop) -->
       <div
-        class="hidden grid-cols-[minmax(0,1fr)_1fr_1fr_1fr_200px] gap-4 rounded-t-[12px] border-t border-r border-l border-neutral-400 bg-neutral-500 p-4 text-[13px] whitespace-nowrap text-neutral-200 lg:grid"
+        class="hidden grid-cols-[minmax(0,1fr)_1fr_1fr_1fr_200px] gap-4 rounded-t-[12px] border-t border-r border-l border-neutral-400 bg-neutral-500 p-4 text-[13px] text-neutral-200 lg:grid"
         animate.enter="fade-in-up"
       >
         <div>Username</div>
@@ -91,13 +91,16 @@
               class="grid grid-cols-[minmax(0,1fr)_1fr_1fr_1fr_200px] items-center gap-4 p-4 hover:bg-[#1D1C1C]"
             >
               <!-- Username -->
-              <app-tooltip
-                truncate
-                data-testid="row-username"
-                class="text-secondary-500"
-                [text]="user.username"
-                [textHover]="user.username"
-              />
+              <div class="flex min-w-0 items-center gap-2">
+                <app-tooltip
+                  truncate
+                  data-testid="row-username"
+                  class="text-secondary-500 min-w-0"
+                  [text]="user.username"
+                  [textHover]="user.username"
+                />
+                <ng-container *ngTemplateOutlet="ssoBadges; context: { $implicit: user }" />
+              </div>
 
               <!-- Role -->
               <span
@@ -129,78 +132,7 @@
 
               <!-- Actions -->
               <div class="flex items-center justify-end gap-2">
-                <!-- Reset Password Button -->
-                <button
-                  data-testid="row-reset-password"
-                  (click)="resetPassword(user)"
-                  [disabled]="operationLock"
-                  class="hover:text-warning-500 flex items-center gap-1 text-neutral-200"
-                  aria-label="Reset password"
-                  title="Reset password (a new password is shown once)"
-                >
-                  <svg
-                    aria-hidden="true"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    stroke-width="2"
-                  >
-                    <!-- Lock body -->
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                    <!-- Lock shackle -->
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                    <!-- Refresh arrow -->
-                    <path d="M12 15v4m0 0l-2-2m2 2l2-2" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
-                  <span class="text-[13px]">Reset password</span>
-                </button>
-
-                <!-- Dropdown Menu (Edit & Delete) -->
-                <app-dropdown data-testid="row-menu">
-                  <button
-                    data-testid="row-edit"
-                    (click)="editUser(user)"
-                    [disabled]="operationLock"
-                    class="flex w-full items-center gap-2 px-4 py-2 text-neutral-200 hover:bg-[#2D2C2C]"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      width="18"
-                      height="18"
-                      viewBox="0 0 18 18"
-                      fill="none"
-                      stroke="currentColor"
-                      xmlns="http://www.w3.org/2000/svg"
-                    >
-                      <path
-                        d="M8.25 3H3C2.60218 3 2.22064 3.15804 1.93934 3.43934C1.65804 3.72064 1.5 4.10218 1.5 4.5V15C1.5 15.3978 1.65804 15.7794 1.93934 16.0607C2.22064 16.342 2.60218 16.5 3 16.5H13.5C13.8978 16.5 14.2794 16.342 14.5607 16.0607C14.842 15.7794 15 15.3978 15 15V9.75"
-                        stroke-width="1.5"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      />
-                      <path
-                        d="M13.875 1.87502C14.1734 1.57665 14.5791 1.40918 15.0008 1.40918C15.4225 1.40918 15.8282 1.57665 16.1266 1.87502C16.4249 2.17339 16.5924 2.57909 16.5924 3.00077C16.5924 3.42245 16.4249 3.82815 16.1266 4.12652L9.00078 11.2523L6.00078 12.0015L6.75003 9.00152L13.875 1.87502Z"
-                        stroke-width="1.5"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      />
-                    </svg>
-                    Edit
-                  </button>
-
-                  <button
-                    data-testid="row-delete"
-                    (click)="deleteUser(user)"
-                    [disabled]="operationLock"
-                    class="text-error-500 flex w-full items-center gap-2 px-4 py-2 hover:bg-[#2D2C2C]"
-                  >
-                    <img ngSrc="/assets/icons/input/delete.svg" alt="delete" height="18" width="18" />
-                    Delete
-                  </button>
-                </app-dropdown>
+                <ng-container *ngTemplateOutlet="rowActions; context: { $implicit: user }" />
               </div>
             </div>
             @if (i !== users.length - 1) {
@@ -219,84 +151,16 @@
             >
               <!-- Actions (Top Right) -->
               <div class="flex items-center justify-end gap-2">
-                <!-- Reset Password Button -->
-                <button
-                  data-testid="row-reset-password"
-                  (click)="resetPassword(user)"
-                  [disabled]="operationLock"
-                  class="hover:text-warning-500 flex items-center gap-1 text-neutral-200"
-                  aria-label="Reset password"
-                  title="Reset password (a new password is shown once)"
-                >
-                  <svg
-                    aria-hidden="true"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    stroke-width="2"
-                  >
-                    <!-- Lock body -->
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                    <!-- Lock shackle -->
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                    <!-- Refresh arrow -->
-                    <path d="M12 15v4m0 0l-2-2m2 2l2-2" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
-                  <span class="text-[13px]">Reset password</span>
-                </button>
-
-                <!-- Dropdown Menu -->
-                <app-dropdown data-testid="row-menu">
-                  <button
-                    data-testid="row-edit"
-                    (click)="editUser(user)"
-                    [disabled]="operationLock"
-                    class="flex w-full items-center gap-2 px-4 py-2 text-neutral-200 hover:bg-[#2D2C2C]"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      width="18"
-                      height="18"
-                      viewBox="0 0 18 18"
-                      fill="none"
-                      stroke="currentColor"
-                      xmlns="http://www.w3.org/2000/svg"
-                    >
-                      <path
-                        d="M8.25 3H3C2.60218 3 2.22064 3.15804 1.93934 3.43934C1.65804 3.72064 1.5 4.10218 1.5 4.5V15C1.5 15.3978 1.65804 15.7794 1.93934 16.0607C2.22064 16.342 2.60218 16.5 3 16.5H13.5C13.8978 16.5 14.2794 16.342 14.5607 16.0607C14.842 15.7794 15 15.3978 15 15V9.75"
-                        stroke-width="1.5"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      />
-                      <path
-                        d="M13.875 1.87502C14.1734 1.57665 14.5791 1.40918 15.0008 1.40918C15.4225 1.40918 15.8282 1.57665 16.1266 1.87502C16.4249 2.17339 16.5924 2.57909 16.5924 3.00077C16.5924 3.42245 16.4249 3.82815 16.1266 4.12652L9.00078 11.2523L6.00078 12.0015L6.75003 9.00152L13.875 1.87502Z"
-                        stroke-width="1.5"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      />
-                    </svg>
-                    Edit
-                  </button>
-
-                  <button
-                    data-testid="row-delete"
-                    (click)="deleteUser(user)"
-                    [disabled]="operationLock"
-                    class="text-error-500 flex w-full items-center gap-2 px-4 py-2 hover:bg-[#2D2C2C]"
-                  >
-                    <img ngSrc="/assets/icons/input/delete.svg" alt="delete" height="18" width="18" />
-                    Delete
-                  </button>
-                </app-dropdown>
+                <ng-container *ngTemplateOutlet="rowActions; context: { $implicit: user }" />
               </div>
 
               <div class="space-y-2">
                 <div class="flex justify-between gap-2">
                   <span class="text-neutral-200">Username: </span>
-                  <span data-testid="row-username" class="text-secondary-500">{{ user.username }}</span>
+                  <span class="flex items-center gap-2">
+                    <span data-testid="row-username" class="text-secondary-500">{{ user.username }}</span>
+                    <ng-container *ngTemplateOutlet="ssoBadges; context: { $implicit: user }" />
+                  </span>
                 </div>
                 <div class="flex justify-between gap-2">
                   <span class="text-neutral-200">Role: </span>
@@ -365,3 +229,135 @@
   [username]="selectedUser?.username"
   [newPassword]="newPassword"
 />
+
+<!-- RPS-2935: who single sign-on manages (RPS-2933), and who is suspended. -->
+<ng-template #ssoBadges let-user>
+  @if (user.ssoManaged) {
+    <span
+      data-testid="row-sso"
+      class="border-secondary-500 text-secondary-500 shrink-0 rounded-full border px-2 py-[1px] text-[11px]"
+      title="Managed by single sign-on"
+      >SSO</span
+    >
+  }
+  @if (user.suspendedAt) {
+    <span
+      data-testid="row-suspended"
+      class="border-warning-500 text-warning-500 shrink-0 rounded-full border px-2 py-[1px] text-[11px]"
+      [title]="'Suspended ' + (user.suspendedAt | date: 'medium')"
+      >Suspended</span
+    >
+  }
+</ng-template>
+
+<!-- The actions of a user row, shared by the desktop row and the mobile card: reset password and the row menu. -->
+<ng-template #rowActions let-user>
+  <!-- Reset Password Button: a user held to SSO has no password to reset (RPS-2933) -->
+  @if (canResetPassword(user)) {
+    <button
+      data-testid="row-reset-password"
+      (click)="resetPassword(user)"
+      [disabled]="operationLock"
+      class="hover:text-warning-500 flex items-center gap-1 text-neutral-200"
+      aria-label="Reset password"
+      title="Reset password (a new password is shown once)"
+    >
+      <svg
+        aria-hidden="true"
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        stroke-width="2"
+      >
+        <!-- Lock body -->
+        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+        <!-- Lock shackle -->
+        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        <!-- Refresh arrow -->
+        <path d="M12 15v4m0 0l-2-2m2 2l2-2" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <span class="text-[13px]">Reset password</span>
+    </button>
+  }
+
+  <!-- Dropdown Menu (Edit & Delete) -->
+  <app-dropdown data-testid="row-menu">
+    <button
+      data-testid="row-edit"
+      (click)="editUser(user)"
+      [disabled]="operationLock"
+      class="flex w-full items-center gap-2 px-4 py-2 text-neutral-200 hover:bg-[#2D2C2C]"
+    >
+      <svg
+        aria-hidden="true"
+        width="18"
+        height="18"
+        viewBox="0 0 18 18"
+        fill="none"
+        stroke="currentColor"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <path
+          d="M8.25 3H3C2.60218 3 2.22064 3.15804 1.93934 3.43934C1.65804 3.72064 1.5 4.10218 1.5 4.5V15C1.5 15.3978 1.65804 15.7794 1.93934 16.0607C2.22064 16.342 2.60218 16.5 3 16.5H13.5C13.8978 16.5 14.2794 16.342 14.5607 16.0607C14.842 15.7794 15 15.3978 15 15V9.75"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M13.875 1.87502C14.1734 1.57665 14.5791 1.40918 15.0008 1.40918C15.4225 1.40918 15.8282 1.57665 16.1266 1.87502C16.4249 2.17339 16.5924 2.57909 16.5924 3.00077C16.5924 3.42245 16.4249 3.82815 16.1266 4.12652L9.00078 11.2523L6.00078 12.0015L6.75003 9.00152L13.875 1.87502Z"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      Edit
+    </button>
+
+    @if (user.suspendedAt) {
+      <button
+        data-testid="row-reactivate"
+        (click)="reactivateUser(user)"
+        [disabled]="operationLock"
+        class="flex w-full items-center gap-2 px-4 py-2 text-neutral-200 hover:bg-[#2D2C2C]"
+      >
+        <i class="ri-play-circle-line text-[18px]" aria-hidden="true"></i>
+        Reactivate
+      </button>
+    } @else if (user.ssoManaged) {
+      <button
+        data-testid="row-suspend"
+        (click)="suspendUser(user)"
+        [disabled]="operationLock"
+        class="text-warning-500 flex w-full items-center gap-2 px-4 py-2 hover:bg-[#2D2C2C]"
+      >
+        <i class="ri-pause-circle-line text-[18px]" aria-hidden="true"></i>
+        Suspend
+      </button>
+    }
+    @if (user.ssoManaged) {
+      <button
+        data-testid="row-release"
+        title="Release from single sign-on"
+        (click)="releaseUser(user)"
+        [disabled]="operationLock"
+        class="flex w-full items-center gap-2 px-4 py-2 text-neutral-200 hover:bg-[#2D2C2C]"
+      >
+        <i class="ri-logout-box-r-line text-[18px]" aria-hidden="true"></i>
+        Release
+      </button>
+    }
+
+    <button
+      data-testid="row-delete"
+      (click)="deleteUser(user)"
+      [disabled]="operationLock"
+      class="text-error-500 flex w-full items-center gap-2 px-4 py-2 hover:bg-[#2D2C2C]"
+    >
+      <img ngSrc="/assets/icons/input/delete.svg" alt="delete" height="18" width="18" />
+      Delete
+    </button>
+  </app-dropdown>
+</ng-template>

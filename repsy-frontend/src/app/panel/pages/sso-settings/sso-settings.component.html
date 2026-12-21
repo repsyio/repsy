@@ -320,8 +320,82 @@
             Save
           </button>
         </div>
+        @if (saveError) {
+          <p data-testid="sso-save-error" role="alert" class="text-error-500 text-[13px]">{{ saveError }}</p>
+        }
       </form>
     </section>
+
+    @if (connection) {
+      <section data-testid="sso-require">
+        <div
+          class="flex w-full items-center justify-between rounded-t-[12px] border border-[#404141] bg-[#101112] p-4 sm:p-6"
+        >
+          <h3 class="font-medium text-[#FDFDFD]">Require single sign-on</h3>
+          <span
+            data-testid="sso-require-state"
+            class="text-[14px]"
+            [class.text-[#69FFB4]]="connection.requireSso"
+            [class.text-[#9FA0A0]]="!connection.requireSso"
+          >
+            {{ connection.requireSso ? 'Required' : 'Optional' }}
+          </span>
+        </div>
+        <div
+          class="flex w-full flex-col gap-4 rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-4 text-[14px] text-[#9FA0A0] sm:p-6"
+        >
+          <p>
+            When single sign-on is required, the users the connection manages sign in only through the identity
+            provider: their password, also in the package clients, stops working, and their personal access tokens are
+            capped at 90 days. ADMINs with a password keep it as the break-glass, so the instance stays reachable when
+            the identity provider is down.
+          </p>
+          <p data-testid="sso-require-recovery" class="text-[13px]">
+            Locked out? Set <code class="font-mono text-[#FDFDFD]">SSO_DISABLED=true</code> in the environment of the
+            server and restart it: the connection is switched off and single sign-on is no longer required.
+          </p>
+          @if (connection.requireSso && !connection.enabled) {
+            <p data-testid="sso-require-inactive" class="text-warning-500 text-[13px]">
+              The connection is off, so nobody is held to single sign-on until it is switched on again.
+            </p>
+          }
+          @if (requireError) {
+            <p data-testid="sso-require-error" role="alert" class="text-error-500 text-[13px]">{{ requireError }}</p>
+          }
+          <div class="flex sm:justify-end">
+            @if (connection.requireSso) {
+              <button
+                data-testid="sso-require-off"
+                type="button"
+                class="repsy-btn-secondary w-full sm:w-auto"
+                [disabled]="isChangingRequire"
+                (click)="setRequireSso(false)"
+              >
+                Stop requiring SSO
+              </button>
+            } @else {
+              <button
+                data-testid="sso-require-on"
+                type="button"
+                class="repsy-btn-confirm w-full sm:w-auto"
+                [disabled]="isChangingRequire || !connection.enabled"
+                [attr.aria-describedby]="connection.enabled ? null : id('require-needs-enabled')"
+                (click)="setRequireSso(true)"
+              >
+                Require SSO
+              </button>
+            }
+          </div>
+          @if (!connection.requireSso && !connection.enabled) {
+            <p [id]="id('require-needs-enabled')" data-testid="sso-require-needs-enabled" class="text-[12px]">
+              Switch the connection on and save it first.
+            </p>
+          }
+        </div>
+      </section>
+
+      <app-sso-access-rules />
+    }
 
     @if (connection) {
       <section data-testid="sso-danger">

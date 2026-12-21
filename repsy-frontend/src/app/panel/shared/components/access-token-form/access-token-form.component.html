@@ -67,7 +67,15 @@
       />
       <div class="text-body2 text-error min-h-7 pt-1">
         @if (expirationInvalid) {
-          <p data-testid="access-token-expiration-error">• Must be between tomorrow and one year from today</p>
+          <p data-testid="access-token-expiration-error">
+            • Must be between tomorrow and {{ isSsoCapped ? '90 days' : 'one year' }} from today
+          </p>
+        }
+        @if (isSsoCapped) {
+          <p data-testid="access-token-expiration-sso-cap" role="alert">
+            • Your account is managed by single sign-on, so its tokens last at most 90 days. The date is set to the
+            latest allowed: create the token again.
+          </p>
         }
       </div>
     </div>

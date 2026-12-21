@@ -19,7 +19,7 @@ import { Component, ElementRef, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import moment from 'moment';
-import { catchError, EMPTY, filter, finalize, map, Subject, Subscription, switchMap, timer } from 'rxjs';
+import { catchError, EMPTY, filter, finalize, map, Observable, Subject, Subscription, switchMap, timer } from 'rxjs';
 
 import { PagedModelUserResponse, UserResponse } from '../../../../../generated/api';
 import { AuthService } from '../../../../auth/pages/services/auth.service';
@@ -89,6 +89,11 @@ export class UserManagementComponent implements OnInit, OnDestroy {
   newPassword: string;
   /** Admins on the server (not only on the loaded page); null until the first answer arrives. */
   adminCount: number | null = null;
+  /**
+   * Whether the SSO connection is on and requires SSO (RPS-2933): a user it manages then has no password to reset.
+   * False until known, and when it cannot be read: the server still refuses the reset (403 `ssoRequired`).
+   */
+  isSsoRequired = false;
 
   private readonly requests$ = new Subject<ListRequest>();
   private readonly typedSearches$ = new Subject<string>();
@@ -147,6 +152,61 @@ export class UserManagementComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.fetchUsers();
+    this.subscriptions.add(
+      this.userService.isSsoRequired().subscribe({
+        next: (required) => (this.isSsoRequired = required),
+        error: () => {},
+      }),
+    );
+  }
+
+  /** Whether the row offers a password reset: not for a user held to single sign-on. */
+  canResetPassword(user: UserResponse): boolean {
+    return !(this.isSsoRequired && user.ssoManaged);
+  }
+
+  suspendUser(user: UserResponse): void {
+    this.dangerModalService.showWithMessage(
+      'Suspend User',
+      'Suspend',
+      `"${user.username}" is signed out everywhere, and every personal access token, CLI login and connected ` +
+        'application of the account is revoked. It cannot sign in until you reactivate it; the revoked tokens stay ' +
+        'revoked.',
+      () => this.runLifecycleAction(this.userService.suspendUser(user.id), `${user.username} suspended`),
+    );
+  }
+
+  reactivateUser(user: UserResponse): void {
+    this.runLifecycleAction(this.userService.reactivateUser(user.id), `${user.username} can sign in again`);
+  }
+
+  releaseUser(user: UserResponse): void {
+    this.dangerModalService.showWithMessage(
+      'Release from single sign-on',
+      'Release',
+      `"${user.username}" becomes a local user: it is no longer held to single sign-on and its tokens are no longer ` +
+        'capped at 90 days. It can still sign in through SSO. A user ' +
+        'single sign-on created has no password: reset its password to give it one.',
+      () => this.runLifecycleAction(this.userService.releaseUser(user.id), `${user.username} released from SSO`),
+    );
+  }
+
+  private runLifecycleAction(call: Observable<UserResponse>, successMsg: string): void {
+    this.operationLock = true;
+    call
+      .pipe(
+        finalize(() => {
+          this.operationLock = false;
+        }),
+      )
+      .subscribe({
+        next: () => {
+          this.fetchUsers();
+          this.toastService.show(successMsg, 'success');
+        },
+        // The HTTP error interceptor already shows the failure (409 `ssoMemberNotManaged`).
+        error: () => {},
+      });
   }
 
   ngOnDestroy(): void {
