@@ -67,7 +67,7 @@
     <div class="text-body1">
       <!-- User Headers (Desktop) -->
       <div
-        class="hidden grid-cols-[minmax(0,1fr)_1fr_1fr_1fr_200px] gap-4 rounded-t-[12px] border-t border-r border-l border-neutral-400 bg-neutral-500 p-4 text-[13px] whitespace-nowrap text-neutral-200 lg:grid"
+        class="hidden grid-cols-[minmax(0,1fr)_1fr_1fr_1fr_200px] gap-4 rounded-t-[12px] border-t border-r border-l border-neutral-400 bg-neutral-500 p-4 text-[13px] text-neutral-200 lg:grid"
         animate.enter="fade-in-up"
       >
         <div>Username</div>
@@ -220,12 +220,13 @@
                   @if (user.ssoManaged) {
                     <button
                       data-testid="row-release"
+                      title="Release from single sign-on"
                       (click)="releaseUser(user)"
                       [disabled]="operationLock"
                       class="flex w-full items-center gap-2 px-4 py-2 text-neutral-200 hover:bg-[#2D2C2C]"
                     >
                       <i class="ri-logout-box-r-line text-[18px]" aria-hidden="true"></i>
-                      Release from SSO
+                      Release
                     </button>
                   }
 
@@ -345,12 +346,13 @@
                   @if (user.ssoManaged) {
                     <button
                       data-testid="row-release"
+                      title="Release from single sign-on"
                       (click)="releaseUser(user)"
                       [disabled]="operationLock"
                       class="flex w-full items-center gap-2 px-4 py-2 text-neutral-200 hover:bg-[#2D2C2C]"
                     >
                       <i class="ri-logout-box-r-line text-[18px]" aria-hidden="true"></i>
-                      Release from SSO
+                      Release
                     </button>
                   }
 

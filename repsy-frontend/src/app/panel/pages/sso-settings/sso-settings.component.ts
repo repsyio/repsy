@@ -199,7 +199,7 @@ export class SsoSettingsComponent implements OnInit {
       return;
     }
     this.dangerModalService.showWithMessage(
-      'Require single sign-on?',
+      'Require single sign-on',
       'Require SSO',
       'Users the connection manages can then sign in only through the identity provider: their password sign-in, ' +
         'password change and reset and the password of the package clients stop working; their tokens keep working. ' +
@@ -235,7 +235,7 @@ export class SsoSettingsComponent implements OnInit {
 
   removeConnection(): void {
     this.dangerModalService.showWithMessage(
-      'Remove the single sign-on of this instance?',
+      'Remove the single sign-on of this instance',
       'Remove',
       'Its allowed domains go with it, and nobody signs in through it any more. Users it created stay, without a ' +
         'password: an ADMIN resets their passwords if they need to sign in.',

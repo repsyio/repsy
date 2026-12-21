@@ -150,7 +150,7 @@ export class SsoAccessRulesComponent implements OnInit {
 
   remove(rule: SsoAccessRuleInfo): void {
     this.dangerModalService.showWithMessage(
-      'Delete this access rule?',
+      'Delete this access rule',
       'Delete',
       `${rule.group ? `Members of ${rule.group}` : 'SSO users'} no longer get the ${this.targetLabel(rule)} from it ` +
         'at their next sign-in.',

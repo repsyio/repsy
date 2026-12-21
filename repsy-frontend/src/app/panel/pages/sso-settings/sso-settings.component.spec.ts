@@ -229,7 +229,7 @@ describe('SsoSettingsComponent', () => {
 
     query('sso-remove')!.click();
     expect(ssoApi.deleteSsoConnection).not.toHaveBeenCalled();
-    expect(dangerModal.modal!.title).toBe('Remove the single sign-on of this instance?');
+    expect(dangerModal.modal!.title).toBe('Remove the single sign-on of this instance');
 
     ssoApi.getSsoConnection.and.returnValue(throwError(() => problem(404, 'ssoConnectionNotFound')));
     dangerModal.call();
