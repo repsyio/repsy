@@ -128,6 +128,14 @@ describe('RepoInfoComponent rename form error messages', () => {
     expect(element.textContent).not.toContain('might your current projects set up');
   });
 
+  // RPS-2943: Chrome only reveals a focused text field's caret, which left the textarea half below the fold (A11Y-17).
+  it('scrolls the whole description field into view when it takes the focus', () => {
+    const textarea = element.querySelector<HTMLTextAreaElement>('[data-testid="settings-description-input"]');
+    const scroll = spyOn(textarea, 'scrollIntoView');
+    textarea.dispatchEvent(new FocusEvent('focus'));
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
   // RPS-1427: settings.xml is a Maven file; the warning applies to every package format, so it names none.
   it("warns about renaming without naming one format's configuration file (RPS-1427)", () => {
     expect(element.textContent).toContain('update the repository URL in the configuration of your clients');

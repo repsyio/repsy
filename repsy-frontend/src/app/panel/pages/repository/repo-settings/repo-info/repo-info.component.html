@@ -60,6 +60,7 @@
           placeholder="Enter description about your repository"
           rows="5"
           class="input-text-secondary w-full"
+          (focus)="revealWhole($event)"
         ></textarea>
         <div class="text-body2 flex min-h-7 items-start justify-between gap-2 pt-1">
           <div class="text-error">
