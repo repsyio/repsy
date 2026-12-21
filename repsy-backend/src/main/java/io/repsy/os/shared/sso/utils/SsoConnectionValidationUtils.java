@@ -33,7 +33,9 @@ import org.jspecify.annotations.Nullable;
  * validationError}: an OIDC connection needs an https issuer and a client id (and a client secret,
  * unless one is stored already); a SAML connection needs the identity provider's entity id, an
  * https sign-in URL and at least one X.509 certificate in PEM, and an https metadata URL when it
- * has one. The allowed e-mail domains are domain names (no DNS check, decision 3 of RPS-2928).
+ * has one. An IdP URL may be http when its host is one of {@code SSO_HTTP_ALLOWED_HOSTS} (a test
+ * IdP, RPS-2940). The allowed e-mail domains are domain names (no DNS check, decision 3 of
+ * RPS-2928).
  */
 public final class SsoConnectionValidationUtils {
 
@@ -41,10 +43,17 @@ public final class SsoConnectionValidationUtils {
 
   private SsoConnectionValidationUtils() {}
 
-  public static void validate(final SsoConnectionForm form, final boolean secretStored) {
+  /**
+   * Checks {@code form}.
+   *
+   * @param httpHosts the hosts whose IdP URLs may be plain http, lower case ({@code
+   *     repsy.sso.http.allowed-hosts}); empty in production
+   */
+  public static void validate(
+      final SsoConnectionForm form, final boolean secretStored, final Set<String> httpHosts) {
 
     if (form.getProtocol() == SsoProtocol.OIDC) {
-      requireIdpUrl(form.getIssuer(), "issuer");
+      requireIdpUrl(form.getIssuer(), "issuer", httpHosts);
       requireText(form.getClientId(), "clientId");
 
       if (!secretStored) {
@@ -55,7 +64,7 @@ public final class SsoConnectionValidationUtils {
     }
 
     requireText(form.getIdpEntityId(), "idpEntityId");
-    requireIdpUrl(form.getIdpSsoUrl(), "idpSsoUrl");
+    requireIdpUrl(form.getIdpSsoUrl(), "idpSsoUrl", httpHosts);
 
     if (SamlCertificateUtils.parse(requireText(form.getIdpCertificates(), "idpCertificates"))
         .isEmpty()) {
@@ -65,7 +74,7 @@ public final class SsoConnectionValidationUtils {
     final var metadataUrl = form.getIdpMetadataUrl();
 
     if (metadataUrl != null && !metadataUrl.isBlank()) {
-      requireIdpUrl(metadataUrl, "idpMetadataUrl");
+      requireIdpUrl(metadataUrl, "idpMetadataUrl", httpHosts);
     }
   }
 
@@ -135,9 +144,10 @@ public final class SsoConnectionValidationUtils {
     return value;
   }
 
-  private static void requireIdpUrl(final @Nullable String value, final String field) {
+  private static void requireIdpUrl(
+      final @Nullable String value, final String field, final Set<String> httpHosts) {
 
-    if (!SsoUrlUtils.isIdpUrl(requireText(value, field), Set.of())) {
+    if (!SsoUrlUtils.isIdpUrl(requireText(value, field), httpHosts)) {
       throw invalid(field);
     }
   }

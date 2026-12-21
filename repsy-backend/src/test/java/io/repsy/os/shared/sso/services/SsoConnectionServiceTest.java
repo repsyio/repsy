@@ -34,11 +34,13 @@ import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.crypto.CryptoProperties;
 import io.repsy.os.shared.crypto.SecretCipherService;
 import io.repsy.os.shared.sso.SsoTestCertificates;
+import io.repsy.os.shared.sso.configs.SsoHttpProperties;
 import io.repsy.os.shared.sso.entities.SsoConnection;
 import io.repsy.os.shared.sso.repositories.SsoConnectionRepository;
 import io.repsy.os.shared.user.entities.UserRole;
 import io.repsy.os.shared.user.repositories.UserRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -65,7 +67,8 @@ class SsoConnectionServiceTest {
         this.samlKeyService,
         this.auditEventService,
         new SsoEnforcementService(this.repository, this.auditEventService, false),
-        this.userRepository);
+        this.userRepository,
+        new SsoHttpProperties(List.of()));
   }
 
   private static SsoConnectionForm saml() {

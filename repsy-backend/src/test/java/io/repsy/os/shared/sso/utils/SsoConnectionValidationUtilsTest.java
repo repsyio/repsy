@@ -26,6 +26,7 @@ import jakarta.validation.ValidationException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -54,17 +55,19 @@ class SsoConnectionValidationUtilsTest {
   }
 
   private static void assertInvalid(final SsoConnectionForm form, final boolean secretStored) {
-    assertThatThrownBy(() -> SsoConnectionValidationUtils.validate(form, secretStored))
+    assertThatThrownBy(() -> SsoConnectionValidationUtils.validate(form, secretStored, Set.of()))
         .isInstanceOf(ValidationException.class);
   }
 
   @Test
   @DisplayName("an OIDC connection needs an https issuer, a client id and a secret")
   void oidcNeedsItsFields() {
-    assertThatCode(() -> SsoConnectionValidationUtils.validate(oidc().build(), false))
+    assertThatCode(() -> SsoConnectionValidationUtils.validate(oidc().build(), false, Set.of()))
         .doesNotThrowAnyException();
     assertThatCode(
-            () -> SsoConnectionValidationUtils.validate(oidc().clientSecret(null).build(), true))
+            () ->
+                SsoConnectionValidationUtils.validate(
+                    oidc().clientSecret(null).build(), true, Set.of()))
         .doesNotThrowAnyException();
     assertInvalid(oidc().clientSecret(" ").build(), false);
     assertInvalid(oidc().issuer("http://idp.example.com").build(), false);
@@ -75,17 +78,46 @@ class SsoConnectionValidationUtilsTest {
   @Test
   @DisplayName("a SAML connection needs an entity id, an https SSO URL and a certificate")
   void samlNeedsItsFields() {
-    assertThatCode(() -> SsoConnectionValidationUtils.validate(saml().build(), false))
+    assertThatCode(() -> SsoConnectionValidationUtils.validate(saml().build(), false, Set.of()))
         .doesNotThrowAnyException();
     assertThatCode(
             () ->
                 SsoConnectionValidationUtils.validate(
-                    saml().idpMetadataUrl("https://idp.example.com/metadata").build(), false))
+                    saml().idpMetadataUrl("https://idp.example.com/metadata").build(),
+                    false,
+                    Set.of()))
         .doesNotThrowAnyException();
     assertInvalid(saml().idpEntityId(null).build(), false);
     assertInvalid(saml().idpSsoUrl("ftp://idp.example.com").build(), false);
     assertInvalid(saml().idpCertificates("not a certificate").build(), false);
     assertInvalid(saml().idpMetadataUrl("http://idp.example.com/metadata").build(), false);
+  }
+
+  @Test
+  @DisplayName("an IdP URL may be http when its host is allowed, and only then (RPS-2940)")
+  void httpOfAnAllowedHost() {
+    final var hosts = Set.of("keycloak.localhost");
+
+    assertThatCode(
+            () ->
+                SsoConnectionValidationUtils.validate(
+                    oidc().issuer("http://keycloak.localhost:8380/realms/x").build(), false, hosts))
+        .doesNotThrowAnyException();
+    assertThatCode(
+            () ->
+                SsoConnectionValidationUtils.validate(
+                    saml()
+                        .idpSsoUrl("http://keycloak.localhost:8380/sso")
+                        .idpMetadataUrl("http://keycloak.localhost:8380/metadata")
+                        .build(),
+                    false,
+                    hosts))
+        .doesNotThrowAnyException();
+    assertThatThrownBy(
+            () ->
+                SsoConnectionValidationUtils.validate(
+                    oidc().issuer("http://idp.example.com").build(), false, hosts))
+        .isInstanceOf(ValidationException.class);
   }
 
   @Test

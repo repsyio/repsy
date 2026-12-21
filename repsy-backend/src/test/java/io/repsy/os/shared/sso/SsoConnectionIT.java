@@ -213,4 +213,18 @@ class SsoConnectionIT extends AbstractIT {
         .andExpect(jsonPath("$.code").value("validationError"));
     this.asAdmin(get(CONNECTION)).andExpect(status().isNotFound());
   }
+
+  @Test
+  @DisplayName("an http issuer is taken for a host of SSO_HTTP_ALLOWED_HOSTS only (RPS-2940)")
+  void httpIssuerOfAnAllowedHost() throws Exception {
+    // AbstractIT allows 127.0.0.1, the address of the test identity providers.
+    this.save(OIDC.replace("https://idp.example.com", "http://idp.example.com:8380/realms/x"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("validationError"));
+    this.asAdmin(get(CONNECTION)).andExpect(status().isNotFound());
+
+    this.save(OIDC.replace("https://idp.example.com", "http://127.0.0.1:8380/realms/x"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.issuer").value("http://127.0.0.1:8380/realms/x"));
+  }
 }

@@ -18,6 +18,7 @@ package io.repsy.os.shared.sso.services;
 import io.repsy.core.error_handling.exceptions.BadRequestException;
 import io.repsy.core.error_handling.exceptions.ItemAlreadyExistException;
 import io.repsy.core.error_handling.exceptions.ItemNotFoundException;
+import io.repsy.libs.sso.http.SsoUrlUtils;
 import io.repsy.libs.sso.saml.SamlIdpMetadata;
 import io.repsy.libs.sso.saml.SamlKeyService;
 import io.repsy.os.generated.model.SsoConnectionForm;
@@ -31,6 +32,7 @@ import io.repsy.os.shared.audit.dtos.AuditTarget;
 import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.constants.ErrorConstants;
 import io.repsy.os.shared.crypto.SecretCipherService;
+import io.repsy.os.shared.sso.configs.SsoHttpProperties;
 import io.repsy.os.shared.sso.constants.SsoConstants;
 import io.repsy.os.shared.sso.dtos.SsoConnectionSaveResult;
 import io.repsy.os.shared.sso.entities.SsoConnection;
@@ -68,6 +70,7 @@ public class SsoConnectionService {
   private final AuditEventService auditEventService;
   private final SsoEnforcementService enforcementService;
   private final UserRepository userRepository;
+  private final SsoHttpProperties httpProperties;
 
   @Transactional(readOnly = true)
   public SsoConnectionInfo get() {
@@ -82,7 +85,10 @@ public class SsoConnectionService {
 
     final var existing = this.connectionRepository.findFirstBy();
     final var connection = existing.orElseGet(SsoConnection::new);
-    SsoConnectionValidationUtils.validate(form, keepsSecret(connection, form));
+    SsoConnectionValidationUtils.validate(
+        form,
+        keepsSecret(connection, form),
+        SsoUrlUtils.normalize(this.httpProperties.allowedHosts()));
 
     final var domains = SsoConnectionValidationUtils.allowedDomains(form.getAllowedDomains());
     final var wasRequired = connection.isRequireSso();
