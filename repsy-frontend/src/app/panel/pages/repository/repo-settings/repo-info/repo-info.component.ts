@@ -124,6 +124,14 @@ export class RepoInfoComponent implements OnInit {
       });
   }
 
+  /**
+   * RPS-2943: on focus Chrome only scrolls a text field until its caret shows, so a tall textarea whose top
+   * edge is on screen stays half below the fold. Bring the whole field into view (Cloud: RPS-2941).
+   */
+  revealWhole(event: FocusEvent) {
+    (event.target as HTMLElement).scrollIntoView({ block: 'nearest' });
+  }
+
   resetForms() {
     this.resetRenameForm();
     this.resetDescriptionForm();
