@@ -202,35 +202,65 @@ export function parseListing(html: string): string[] {
 export type RepoTree = Record<string, string>;
 
 /**
+ * How many GETs one `repoTree` walk keeps in flight. One GET after another took 15 to 25 s for a
+ * tree of a few versions on a loaded CI runner, most of a UI test's 60 s budget (RPS-2944).
+ */
+const TREE_CONCURRENCY = 8;
+
+/** Runs the tasks given to it with at most `max` of them in flight. */
+function limiter(max: number): <T>(task: () => Promise<T>) => Promise<T> {
+  let active = 0;
+  const waiting: Array<() => void> = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    while (active >= max) {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    }
+    active += 1;
+    try {
+      return await task();
+    } finally {
+      active -= 1;
+      waiting.shift()?.();
+    }
+  };
+}
+
+/**
  * Every file of a repo, found by walking its directory listings from the root, fingerprinted by
  * content. An empty (or never-written) repo is an empty tree. Two trees being equal means a
  * request in between stored nothing and changed nothing, which is what a refused deploy must leave.
+ * Listings and files are read `TREE_CONCURRENCY` at a time; the result is sorted by path.
  */
 export async function repoTree(
   repoName: string,
   credential: MaterializedCredential = adminCredential(),
 ): Promise<RepoTree> {
   const tree: RepoTree = {};
+  const limit = limiter(TREE_CONCURRENCY);
+  const get = (relPath: string): Promise<RawResponse> =>
+    limit(() => rawGet(repoName, credential, relPath));
+
+  async function readFile(path: string): Promise<void> {
+    const file = await get(path);
+    if (file.status !== 200) {
+      throw new Error(`repoTree: GET ${path} of "${repoName}" answered ${file.status}`);
+    }
+    tree[path] = sha256Hex(file.body);
+  }
 
   async function walk(dir: string): Promise<void> {
-    const listing = await rawGet(repoName, credential, dir);
+    const listing = await get(dir);
     if (listing.status === 404) {
       return;
     }
     if (listing.status !== 200) {
       throw new Error(`repoTree: GET ${dir || '/'} of "${repoName}" answered ${listing.status}`);
     }
-    for (const entry of parseListing(listing.body.toString('utf8'))) {
-      if (entry.endsWith('/')) {
-        await walk(`${dir}${entry}`);
-        continue;
-      }
-      const file = await rawGet(repoName, credential, `${dir}${entry}`);
-      if (file.status !== 200) {
-        throw new Error(`repoTree: GET ${dir}${entry} of "${repoName}" answered ${file.status}`);
-      }
-      tree[`${dir}${entry}`] = sha256Hex(file.body);
-    }
+    await Promise.all(
+      parseListing(listing.body.toString('utf8')).map((entry) =>
+        entry.endsWith('/') ? walk(`${dir}${entry}`) : readFile(`${dir}${entry}`),
+      ),
+    );
   }
 
   await walk('');
