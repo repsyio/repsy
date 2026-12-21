@@ -364,11 +364,8 @@ test.describe('SSO-03 single sign-on with Keycloak', { tag: ['@sso', '@cloud-ski
       await waitForPanel(breakGlass, (url) => !url.pathname.startsWith('/login'));
       expect((await readSession(breakGlass)).username).toBe(env.adminUsername);
     } finally {
-      await apiOk(adminSession, 'PUT', CONNECTION, {
-        protocol: 'OIDC',
-        enabled: true,
-        requireSso: false,
-      });
+      // The whole form: a partial one is a validationError that would hide the failure of the test.
+      await oidcConnection(adminSession);
       await api(adminSession, 'DELETE', `/api/teams/${team}`);
     }
   });
