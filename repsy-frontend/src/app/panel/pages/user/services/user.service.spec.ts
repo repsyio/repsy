@@ -13,10 +13,15 @@
 /// See the License for the specific language governing permissions and
 /// limitations under the License.
 
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { firstValueFrom, of, throwError } from 'rxjs';
 
 import {
   PagedModelUserResponse,
+  SsoApi,
+  SsoConnectionInfo,
+  SsoProtocol,
   UserCreateForm,
   UserResponse,
   UsersApi,
@@ -42,6 +47,7 @@ const UPDATE_FORM: UserUpdateForm = { username: 'bobby', role: 'USER' };
 
 describe('UserService', () => {
   let api: jasmine.SpyObj<UsersApi>;
+  let ssoApi: jasmine.SpyObj<SsoApi>;
   let service: UserService;
 
   beforeEach(() => {
@@ -52,9 +58,16 @@ describe('UserService', () => {
       'updateUser',
       'deleteUser',
       'resetPassword',
+      'suspendUser',
+      'reactivateUser',
+      'releaseUser',
     ]);
+    ssoApi = jasmine.createSpyObj<SsoApi>('SsoApi', ['getSsoConnection']);
     TestBed.configureTestingModule({
-      providers: [{ provide: UsersApi, useValue: api }],
+      providers: [
+        { provide: UsersApi, useValue: api },
+        { provide: SsoApi, useValue: ssoApi },
+      ],
     });
     service = TestBed.inject(UserService);
   });
@@ -116,11 +129,72 @@ describe('UserService', () => {
       response: 'generated-password',
       expected: 'generated-password',
     },
+    {
+      name: 'suspendUser',
+      invoke: (s) => s.suspendUser('user-1'),
+      api: () => api.suspendUser,
+      args: ['user-1'],
+      response: USER,
+      expected: USER,
+    },
+    {
+      name: 'reactivateUser',
+      invoke: (s) => s.reactivateUser('user-1'),
+      api: () => api.reactivateUser,
+      args: ['user-1'],
+      response: USER,
+      expected: USER,
+    },
+    {
+      name: 'releaseUser',
+      invoke: (s) => s.releaseUser('user-1'),
+      api: () => api.releaseUser,
+      args: ['user-1'],
+      response: USER,
+      expected: USER,
+    },
   ];
   describeCalls(() => service, cases);
 
   describeNoAuthorizationHeader({
     api: () => api.listUsers,
     invoke: () => service.listUsers(),
+  });
+
+  describe('isSsoRequired', () => {
+    const connection = (enabled: boolean, requireSso: boolean): SsoConnectionInfo =>
+      ({
+        protocol: SsoProtocol.Oidc,
+        enabled,
+        requireSso,
+        clientSecretSet: true,
+        allowedDomains: [],
+      }) as unknown as SsoConnectionInfo;
+    const problem = (status: number, code: string): HttpErrorResponse =>
+      new HttpErrorResponse({ status, error: { status, code } });
+
+    it('is true for a connection that is on and requires SSO', async () => {
+      ssoApi.getSsoConnection.and.returnValue(of(connection(true, true)) as never);
+
+      expect(await firstValueFrom(service.isSsoRequired())).toBeTrue();
+    });
+
+    it('is false while the connection is off, even with Require SSO stored', async () => {
+      ssoApi.getSsoConnection.and.returnValue(of(connection(false, true)) as never);
+
+      expect(await firstValueFrom(service.isSsoRequired())).toBeFalse();
+    });
+
+    it('is false without a connection', async () => {
+      ssoApi.getSsoConnection.and.returnValue(throwError(() => problem(404, 'ssoConnectionNotFound')));
+
+      expect(await firstValueFrom(service.isSsoRequired())).toBeFalse();
+    });
+
+    it('fails on any other error, so the caller keeps it unknown', async () => {
+      ssoApi.getSsoConnection.and.returnValue(throwError(() => problem(500, 'internalError')));
+
+      await expectAsync(firstValueFrom(service.isSsoRequired())).toBeRejected();
+    });
   });
 });
