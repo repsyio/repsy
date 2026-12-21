@@ -328,6 +328,8 @@ pnpm gen:api            # (re)generates src/api/generated from ../repsy-backend'
 | `REPSY_E2E_SCANNER`           | _(unset)_                                   | `1` makes `local up\|down` include the stub-scanner overlay (same as `--scanner`) and `test` add `scanner` to `REPSY_E2E_OPT_IN`, see "Scanner stack"                                                                                                                                                                                                                                                                                    |
 | `REPSY_E2E_THROTTLE`          | _(unset)_                                   | `1` makes `local up\|down` include the auth-throttle overlay (same as `--throttle`) and `test` add `throttle` to `REPSY_E2E_OPT_IN`, see "Auth-throttle leg"                                                                                                                                                                                                                                                                             |
 | `REPSY_E2E_PROBE_BAN`         | _(unset)_                                   | `1` makes `local up\|down` include the strict probe-ban overlay (same as `--probe-ban`) and `test` add `probe-ban` to `REPSY_E2E_OPT_IN`, see "Probe-ban leg"                                                                                                                                                                                                                                                                            |
+| `REPSY_E2E_SSO`               | _(unset)_                                   | `1` makes `local up\|down` include the SSO overlay (same as `--sso`: Keycloak beside Repsy) and `test` add `sso` to `REPSY_E2E_OPT_IN`, see "SSO leg"                                                                                                                                                                                                                                                                                    |
+| `REPSY_E2E_KEYCLOAK_PORT`     | `8380` + offset                             | Set by `run.sh` from the port offset: the host port of the SSO overlay's Keycloak, the same inside its container; forwarded to every runner, see "SSO leg"                                                                                                                                                                                                                                                                               |
 | `REPSY_E2E_LIMITS`            | _(unset)_                                   | `1` makes `local up\|down` include the tiny-upload-limit overlay (same as `--limits`) and `test` add `limits` to `REPSY_E2E_OPT_IN`, see "Size-limit leg"                                                                                                                                                                                                                                                                                |
 | `REPSY_E2E_TRIVY`             | _(unset)_                                   | `1` makes `local up\|down` include the real-scanner overlay (same as `--trivy`) and `test` add `trivy` to `REPSY_E2E_OPT_IN`, see "Real scanner stack"                                                                                                                                                                                                                                                                                   |
 | `REPSY_E2E_SCANNER_PORT`      | `8090` + offset                             | host port (loopback) the stub scanner's `/control` API is published on; the ui runner reaches it there                                                                                                                                                                                                                                                                                                                                   |
@@ -4844,16 +4846,17 @@ differently, so each of them is an **opt-in overlay**: a compose file layered on
 PostgreSQL one or the H2 one) with one more `-f`, that changes what Repsy runs with for one nightly leg
 and is never part of the default stack.
 
-| Overlay     | Flag (`local up\|down`) | Switch (env)            | Compose file                         | Opt-in name | What it changes                                            | Specs                                                                   |
-| ----------- | ----------------------- | ----------------------- | ------------------------------------ | ----------- | ---------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `scanner`   | `--scanner`             | `REPSY_E2E_SCANNER=1`   | `docker-compose.stack-scanner.yml`   | `scanner`   | stub scanner, `SECURITY_SCANNER=enabled`                   | `@scanner` (ui, npm-clients, docker, maven, pypi), "Scanner stack"      |
-| `throttle`  | `--throttle`            | `REPSY_E2E_THROTTLE=1`  | `docker-compose.stack-throttle.yml`  | `throttle`  | 3 failed password checks per 10 s per client               | `@throttle` (stack, ui), "Auth-throttle leg"                            |
-| `probe-ban` | `--probe-ban`           | `REPSY_E2E_PROBE_BAN=1` | `docker-compose.stack-probe-ban.yml` | `probe-ban` | the probe ban in enforce, one strike bans a client         | `@probe-ban` (stack), "Probe-ban leg"; nightly `@smoke` of all clients  |
-| `tls`       | `--tls`                 | `REPSY_E2E_TLS=1`       | `docker-compose.stack-tls.yml`       | `tls`       | Repsy's own https listeners 8443/9443                      | `@tls` (skeleton, go, ui), "TLS stack"; nightly `@smoke` of all clients |
-| `limits`    | `--limits`              | `REPSY_E2E_LIMITS=1`    | `docker-compose.stack-limits.yml`    | `limits`    | every configurable upload limit at 64 KiB                  | `@limits` (7 runners), "Size-limit leg"                                 |
-| `proxy`     | `--proxy`               | `REPSY_E2E_PROXY=1`     | `docker-compose.stack-proxy.yml`     | `proxy`     | an nginx in front of Repsy, TLS terminated there           | `@proxy` (ui, api), "Reverse proxy stack"                               |
-| `upgrade`   | `--upgrade`             | `REPSY_E2E_UPGRADE=1`   | `docker-compose.stack-upgrade.yml`   | `upgrade`   | the PREVIOUS release's image and its old-style environment | `@upgrade` (stack), "Upgrade path"                                      |
-| `trivy`     | `--trivy`               | `REPSY_E2E_TRIVY=1`     | `docker-compose.stack-trivy.yml`     | `trivy`     | the REAL repsy-scanner-trivy, `SECURITY_SCANNER=enabled`   | `@trivy` (api), "Real scanner stack"                                    |
+| Overlay     | Flag (`local up\|down`) | Switch (env)            | Compose file                         | Opt-in name | What it changes                                               | Specs                                                                   |
+| ----------- | ----------------------- | ----------------------- | ------------------------------------ | ----------- | ------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `scanner`   | `--scanner`             | `REPSY_E2E_SCANNER=1`   | `docker-compose.stack-scanner.yml`   | `scanner`   | stub scanner, `SECURITY_SCANNER=enabled`                      | `@scanner` (ui, npm-clients, docker, maven, pypi), "Scanner stack"      |
+| `throttle`  | `--throttle`            | `REPSY_E2E_THROTTLE=1`  | `docker-compose.stack-throttle.yml`  | `throttle`  | 3 failed password checks per 10 s per client                  | `@throttle` (stack, ui), "Auth-throttle leg"                            |
+| `probe-ban` | `--probe-ban`           | `REPSY_E2E_PROBE_BAN=1` | `docker-compose.stack-probe-ban.yml` | `probe-ban` | the probe ban in enforce, one strike bans a client            | `@probe-ban` (stack), "Probe-ban leg"; nightly `@smoke` of all clients  |
+| `sso`       | `--sso`                 | `REPSY_E2E_SSO=1`       | `docker-compose.stack-sso.yml`       | `sso`       | Keycloak beside Repsy, with the SSO keys and allowed IdP host | `@sso` (ui), "SSO leg"                                                  |
+| `tls`       | `--tls`                 | `REPSY_E2E_TLS=1`       | `docker-compose.stack-tls.yml`       | `tls`       | Repsy's own https listeners 8443/9443                         | `@tls` (skeleton, go, ui), "TLS stack"; nightly `@smoke` of all clients |
+| `limits`    | `--limits`              | `REPSY_E2E_LIMITS=1`    | `docker-compose.stack-limits.yml`    | `limits`    | every configurable upload limit at 64 KiB                     | `@limits` (7 runners), "Size-limit leg"                                 |
+| `proxy`     | `--proxy`               | `REPSY_E2E_PROXY=1`     | `docker-compose.stack-proxy.yml`     | `proxy`     | an nginx in front of Repsy, TLS terminated there              | `@proxy` (ui, api), "Reverse proxy stack"                               |
+| `upgrade`   | `--upgrade`             | `REPSY_E2E_UPGRADE=1`   | `docker-compose.stack-upgrade.yml`   | `upgrade`   | the PREVIOUS release's image and its old-style environment    | `@upgrade` (stack), "Upgrade path"                                      |
+| `trivy`     | `--trivy`               | `REPSY_E2E_TRIVY=1`     | `docker-compose.stack-trivy.yml`     | `trivy`     | the REAL repsy-scanner-trivy, `SECURITY_SCANNER=enabled`      | `@trivy` (api), "Real scanner stack"                                    |
 
 How it fits together, so a later overlay is one row:
 
@@ -5177,6 +5180,57 @@ Adding a client to the matrix means adding its `@smoke` test to its runner; ther
 When a spec fails on this stack with 429, read `./run.sh local logs --probe-ban | grep 'suspicious request'`
 for the signal families and the request, then fix the classifier (`SuspiciousRequestClassifier`), never the
 client.
+
+### SSO leg (RPS-2936)
+
+Single sign-on of the instance (RPS-2930 to RPS-2935) against a real identity provider. The other SSO specs of the
+UI suite (`tests/ui/sso/sso-settings.spec.ts`, `sso-sign-in.spec.ts`, `sso-users.spec.ts`) stub the API; this leg
+signs in through Keycloak's own form, over OIDC and SAML. `./run.sh local up --sso` (or `REPSY_E2E_SSO=1`) adds
+`docker-compose.stack-sso.yml`:
+
+- **Keycloak** (`quay.io/keycloak/keycloak`, pinned to the release Repsy Cloud's SSO leg uses; admin `admin`/`admin`)
+  with the realm `sso/realm-repsy-e2e.json` imported at start: the confidential OIDC client `repsy` (secret
+  `repsy-e2e-oidc-secret`, a `groups` claim) and the groups `dev` and `ops`. The realm, the Keycloak service and the
+  helpers are Repsy Cloud's (RPS-2865, `repsy/repsy-cloud/e2e/harness/sso/` and `src/ui-cloud/sso/` of repsy-mono),
+  without its DNS stub: Repsy OS checks a list of allowed e-mail domains, not a TXT record.
+- **One address for the browser and Repsy.** Keycloak listens on `8380 + offset` (`REPSY_E2E_KEYCLOAK_PORT`) inside its
+  container as well, and is the network alias `keycloak.localhost`. The browser resolves every `*.localhost` name to
+  the loopback, where the port is published (the runners have the host network), so `http://keycloak.localhost:<port>`
+  is the issuer both see and no token is refused for its issuer. Node does not resolve `*.localhost`, so the admin API
+  is called at `localhost:<port>` (`src/ui/sso/keycloak.ts`).
+- **Offset stacks need nothing more.** Repsy builds its OIDC callback, SAML entity id and ACS, and the panel address it
+  sends the browser back to, from the request the browser made (`localhost:<8080 + offset>`), so the lesson of
+  Repsy Cloud's RPS-2926 (a redirect to a fixed port) cannot happen here.
+- **Repsy's settings.** A one-shot `sso-init` (the JRE image of the TLS and proxy overlays) generates
+  `SSO_ENCRYPT_KEY` and a throwaway SAML service provider pair (`SSO_SAML_SP_KEY`, `SSO_SAML_SP_CERT`) into
+  `e2e/.sso/<project>` (git-ignored; nothing is committed), and reuses them on the next `up`. Each file is named after
+  its variable and Repsy reads the directory as a Spring config tree (`SPRING_CONFIG_IMPORT=optional:configtree:...`),
+  so the PEM keeps its line breaks. `SSO_HTTP_ALLOWED_HOSTS=keycloak.localhost` lets Repsy call a plain-http IdP on a
+  private address, which it refuses for any other host.
+
+```bash
+./run.sh local up --sso                                     # (or REPSY_E2E_SSO=1) add --h2 for H2
+REPSY_E2E_SSO=1 ./run.sh test --protocol ui --grep @sso
+./run.sh local down --sso
+```
+
+`tests/ui/sso/sso-keycloak.spec.ts` (`@sso`, `@cloud-skip`: Cloud's own Keycloak specs are `ui-cloud/sso/`) skips
+without the opt-in. The instance has one connection, so its tests run serially, each writes the connection it needs
+through the API (the first through the page) and the last one removes it. Every Keycloak user is named after a username
+the seeder reserved, so the user Repsy makes for it is adopted by the seeder and deleted with the test; teams and access
+rules are deleted by the test that made them, and Keycloak users and SAML clients after each test.
+
+| Case     | Asserted                                                                                                                                                                                                                                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SSO-03-A | an ADMIN sets up OIDC with an allowed domain on `/users/sso`; a Keycloak user of the domain signs in with "Sign in with SSO" and gets a USER account the connection manages; the audit log says `oidc`                                                                                                         |
+| SSO-03-B | a user outside the allowed domains ends on `/sso/callback` with `ssoDomainNotAllowed`; no user is made                                                                                                                                                                                                         |
+| SSO-03-C | rules map the group `dev` to a team and `ops` to ADMIN: the first sign-in adds both (the session's token is an ADMIN's); out of the groups in Keycloak, the next sign-in removes both                                                                                                                          |
+| SSO-03-D | `/cli/auth` signed out: the login page, "Sign in with SSO", Keycloak, and the authorize screen of the same link opens for the SSO user                                                                                                                                                                         |
+| SSO-03-E | a password user the IdP names is linked after its password sign-in; once an ADMIN requires SSO on the page, its panel login is 403 `ssoRequired` and its Basic password is refused, its personal access token still reads and answers the panel, and the local password ADMIN still signs in on the login form |
+| SSO-03-F | suspending an SSO user ends its session (the access token is 401, the refresh token too) and the next SSO sign-in ends with `ssoAccountSuspended`                                                                                                                                                              |
+| SSO-03-G | the same sign-in over SAML (a Keycloak SAML client named after the SP entity id, the connection from the realm's metadata URL): a USER account, a team from the `groups` attribute, `saml` in the audit log                                                                                                    |
+
+Repsy Cloud runs its own SSO specs against its own Keycloak overlay (RPS-2865); this leg has no Cloud counterpart.
 
 ## TLS stack (RPS-1474)
 
@@ -7384,6 +7438,7 @@ says; without it the leg takes tonight's runner of the rotation and `protocol` f
 | `scanner`           | PostgreSQL + the stub scanner overlay       | `REPSY_E2E_OPT_IN=scanner`, `--grep @scanner` only, on the `ui` (20 tests, "Scanner stack" above), `npm-clients`, `docker`, `maven` and `pypi` ("Wire clients on the scanner stack") runners, never the whole `ui` suite                                                                                                               | 60 min                                                                     |
 | `throttle`          | PostgreSQL + the auth-throttle overlay      | `REPSY_E2E_OPT_IN=throttle`, `--grep @throttle` on `stack` then `ui` (last), 9 tests, "Auth-throttle leg"                                                                                                                                                                                                                              | 30 min                                                                     |
 | `probe-ban`         | PostgreSQL + the strict probe-ban overlay   | `REPSY_E2E_OPT_IN=probe-ban`, `--grep @smoke` on every protocol runner but `stack` and `api`, and on `ui`, then `--grep @probe-ban` on `stack` (last), "Probe-ban leg": a client the probe ban counts bans the gateway and fails the leg                                                                                               |
+| `sso`               | PostgreSQL + the SSO overlay (Keycloak)     | `REPSY_E2E_OPT_IN=sso`, `--grep @sso` on `ui`, 7 tests, "SSO leg"                                                                                                                                                                                                                                                                      | 30 min                                                                     |
 | `limits`            | PostgreSQL + the tiny-upload-limit overlay  | `REPSY_E2E_OPT_IN=limits`, `--grep @limits` on `pypi`, `helm`, `nuget`, `ruby`, `cargo`, `go` and `api`, 16 tests, "Size-limit leg"                                                                                                                                                                                                    | 60 min                                                                     |
 | `upgrade`           | PostgreSQL + the upgrade overlay            | `REPSY_E2E_OPT_IN=upgrade`, `--grep @upgrade` on `stack`: the previous release, populated, recreated on this image (5 tests, "Upgrade path")                                                                                                                                                                                           | 30 min                                                                     |
 | `upgrade-h2`        | embedded H2 + the upgrade overlay           | the same on the H2 stack                                                                                                                                                                                                                                                                                                               | 30 min                                                                     |
@@ -7430,6 +7485,9 @@ The `probe-ban` leg is the same with `./run.sh local up --probe-ban`: `@smoke` o
 of the workflow does not apply to this leg (the stack runner takes a pattern of its own). The step "Check the
 opt-in specs ran" only demands that `probe-ban.spec.ts` did not skip, as in the `tls` leg (the runners skip
 cases of their own).
+
+The `sso` leg is the same with `./run.sh local up --sso` and `--grep @sso` on the `ui` runner alone (the `grep` input
+is ignored): the specs change the one SSO connection of the instance, so nothing else runs on that stack.
 
 The `limits` leg is the same with `./run.sh local up --limits` and `--grep @limits` (the `grep` input is ignored)
 on seven runners, one `run.sh test` each; the step "Check the opt-in specs ran" fails it when any of them skipped.

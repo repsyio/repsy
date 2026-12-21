@@ -54,6 +54,9 @@ x-runner-environment: &runner-environment
   # Comma list of opt-in suites (e.g. "throttle,scanner"): run.sh adds the name of every stack overlay
   # that is on (README.md "Stack overlays"). Read by optedIn() in src/stack-overlays.ts.
   REPSY_E2E_OPT_IN: ${REPSY_E2E_OPT_IN:-}
+  # The port of the SSO overlay's Keycloak (README.md "SSO leg"), which run.sh derives from the port offset: the
+  # @sso specs reach it as keycloak.localhost (the browser) and localhost (its admin API) on that port.
+  REPSY_E2E_KEYCLOAK_PORT: ${REPSY_E2E_KEYCLOAK_PORT:-8380}
   # Forwarded to EVERY runner (RPS-1595): playwright.config.ts's isCI gives each one `forbidOnly` (a stray
   # `test.only` fails the run instead of silently narrowing it) and the ui runner its trace mode. Whether
   # a project also retries is decided per project in that file (ui and maven, the trivy contract spec,

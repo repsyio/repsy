@@ -1,0 +1,98 @@
+# Copyright 2026 the original author or authors.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# OPT-IN overlay of the SSO e2e (RPS-2936): a real identity provider (Keycloak) beside Repsy, so the @sso specs of
+# the ui runner sign in over OIDC and SAML end to end. The Keycloak service and its realm are those of Repsy Cloud's
+# SSO leg (RPS-2865), which has no DNS stub here: Repsy OS checks an allowed e-mail domain list, not a TXT record.
+#
+# It changes nothing unless it is passed as a further -f, which `./run.sh local up --sso` (or REPSY_E2E_SSO=1) does,
+# on top of either stack file. Give "down" the same flags as "up". See README.md "SSO leg".
+#
+# Keycloak is reached by ONE name from the browser and from Repsy: keycloak.localhost, on the same port inside and
+# outside. A browser resolves every *.localhost name to the loopback, where the port is published (the runners have
+# the host network); on the compose network the name is an alias of the container. So the issuer the browser is sent
+# to is the issuer Repsy reads the discovery document, the keys and the SAML metadata from (KC_HOSTNAME), and no token
+# is refused for its issuer. Repsy builds its own callback and SAML addresses from the request the browser makes
+# (`localhost:<8080 + offset>`), so an offset stack needs nothing more (the lesson of Cloud's RPS-2926).
+#
+# Nothing secret is committed: a one-shot `sso-init` service generates the key of the stored SSO secrets and a
+# throwaway SAML service provider key pair (openssl, from the JRE image the TLS and proxy overlays use) into
+# REPSY_E2E_SSO_DIR (e2e/.sso/<project>, git-ignored, which run.sh creates as the invoking user). Each file is named
+# after the variable it stands for, and Repsy reads the directory as a Spring config tree, so `${SSO_SAML_SP_KEY:}`
+# of application.yml resolves to the file's content with its line breaks.
+services:
+  sso-init:
+    image: eclipse-temurin:25-jre
+    user: '${HOST_UID:-1000}:${HOST_GID:-1000}'
+    volumes:
+      - ${REPSY_E2E_SSO_DIR:?run.sh sets REPSY_E2E_SSO_DIR; start the stack with ./run.sh local up --sso}:/sso
+    working_dir: /sso
+    entrypoint: ['/bin/sh', '-ec']
+    command:
+      - |
+        if [ -s SSO_ENCRYPT_KEY ] && [ -s SSO_SAML_SP_KEY ] && [ -s SSO_SAML_SP_CERT ]; then
+          echo "sso-init: reusing the keys in /sso"
+        else
+          rm -f SSO_ENCRYPT_KEY SSO_SAML_SP_KEY SSO_SAML_SP_CERT
+          openssl rand -base64 32 > SSO_ENCRYPT_KEY
+          openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout SSO_SAML_SP_KEY -out SSO_SAML_SP_CERT \
+            -subj "/CN=repsy-e2e-saml-sp/O=Repsy e2e"
+          chmod a+r SSO_ENCRYPT_KEY SSO_SAML_SP_KEY SSO_SAML_SP_CERT
+          echo "sso-init: generated SSO_ENCRYPT_KEY, SSO_SAML_SP_KEY and SSO_SAML_SP_CERT in /sso"
+        fi
+
+  keycloak:
+    # A tag, not `latest`: the same release as Repsy Cloud's SSO leg. Bump them together.
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: ['start-dev', '--import-realm']
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_PORT: '${REPSY_E2E_KEYCLOAK_PORT:-8380}'
+      KC_HOSTNAME: 'http://keycloak.localhost:${REPSY_E2E_KEYCLOAK_PORT:-8380}'
+      KC_HEALTH_ENABLED: 'true'
+      KC_LOG_LEVEL: warn
+    volumes:
+      - ./sso/realm-repsy-e2e.json:/opt/keycloak/data/import/realm-repsy-e2e.json:ro
+    ports:
+      - '${REPSY_E2E_KEYCLOAK_PORT:-8380}:${REPSY_E2E_KEYCLOAK_PORT:-8380}'
+    networks:
+      default:
+        aliases:
+          - keycloak.localhost
+    healthcheck:
+      # The image has no curl or wget: ask the management port's readiness with bash.
+      test:
+        [
+          'CMD-SHELL',
+          "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 10s
+
+  repsy:
+    depends_on:
+      sso-init:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+    volumes:
+      - ${REPSY_E2E_SSO_DIR:?run.sh sets REPSY_E2E_SSO_DIR; start the stack with ./run.sh local up --sso}:/run/repsy-sso:ro
+    environment:
+      # SSO_ENCRYPT_KEY, SSO_SAML_SP_KEY and SSO_SAML_SP_CERT, from the files sso-init wrote (see the header).
+      SPRING_CONFIG_IMPORT: 'optional:configtree:/run/repsy-sso/'
+      # HARNESS ONLY: Keycloak is plain http on a private address, which Repsy refuses for any other IdP host.
+      SSO_HTTP_ALLOWED_HOSTS: keycloak.localhost
