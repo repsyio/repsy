@@ -5,6 +5,7 @@ src/api/generated/
 .env
 .tls/
 .proxy/
+.sso/
 src/api/generated.lock
 src/api/generated.tmp.*/
 src/api/generated.old.*/

@@ -63,8 +63,8 @@ fi
 usage() {
   cat <<'EOF'
 Usage:
-  run.sh local up|down [--h2] [--scanner] [--throttle] [--tls] [--limits] [--upgrade] [--trivy] [--proxy] [--probe-ban] [--force]
-  run.sh local logs|ps [--h2] [--scanner] [--throttle] [--tls] [--limits] [--upgrade] [--trivy] [--proxy] [--probe-ban]
+  run.sh local up|down [--h2] [--scanner] [--throttle] [--tls] [--limits] [--upgrade] [--trivy] [--proxy] [--probe-ban] [--sso] [--force]
+  run.sh local logs|ps [--h2] [--scanner] [--throttle] [--tls] [--limits] [--upgrade] [--trivy] [--proxy] [--probe-ban] [--sso]
   run.sh test [--target local|remote|ci] [--protocol a,b] [--grep PATTERN] [--grep-invert PATTERN] [--workers N] [--update-snapshots] [-b]
   run.sh sweep [--hours N] [--all] [--dry-run]
 
@@ -122,6 +122,12 @@ also takes a name directly, e.g. REPSY_E2E_OPT_IN=a11y-report). See README.md "S
 bans) for the real clients of the protocol runners and the panel, which must never be counted as probes; the
 @probe-ban spec of the stack runner goes last. See README.md "Probe-ban leg".
 
+--sso (or REPSY_E2E_SSO=1) adds a real identity provider (docker-compose.stack-sso.yml, RPS-2936): Keycloak with
+the realm sso/realm-repsy-e2e.json on http://keycloak.localhost:<8380 + offset> (admin/admin), and Repsy with
+the SSO settings it needs (an encryption key and a SAML service provider key pair generated into e2e/.sso/<project>,
+and SSO_HTTP_ALLOWED_HOSTS=keycloak.localhost). For the @sso specs of the ui runner; nothing else runs there (they
+change the one SSO connection of the instance). See README.md "SSO leg".
+
 --tls (or REPSY_E2E_TLS=1) is the third overlay: Repsy's own HTTPS listeners (8443 next to the panel API, 9443
 next to the repo protocols, moved by the port offset; HTTP stays open) with a throwaway CA and certificate
 generated into e2e/.tls/<project> (docker-compose.stack-tls.yml). With the switch set, "run.sh test" and
@@ -172,6 +178,7 @@ OVERLAYS=(
   "trivy|--trivy|REPSY_E2E_TRIVY|docker-compose.stack-trivy.yml"
   "proxy|--proxy|REPSY_E2E_PROXY|docker-compose.stack-proxy.yml"
   "probe-ban|--probe-ban|REPSY_E2E_PROBE_BAN|docker-compose.stack-probe-ban.yml"
+  "sso|--sso|REPSY_E2E_SSO|docker-compose.stack-sso.yml"
 )
 
 # Field $2 (1 name, 2 flag, 3 env switch, 4 file) of the overlay row $1.
@@ -285,6 +292,9 @@ extract_global_options() {
 #   REPSY_E2E_API_TLS_PORT / _REPO_TLS_PORT    host ports of the TLS overlay's https listeners (8443/9443 + offset)
 #   REPSY_E2E_PROXY_API_PORT / _REPO_PORT / _HOSTPORT_PORT
 #                                              host ports of the proxy overlay's listeners (8480/9490/9491 + offset)
+#   REPSY_E2E_KEYCLOAK_PORT                    host port of the SSO overlay's Keycloak (8380 + offset), the same
+#                                              inside its container, so keycloak.localhost:<port> is one address
+#   REPSY_E2E_SSO_DIR                          where the SSO overlay keeps its generated keys (e2e/.sso/<project>)
 #   REPSY_API_BASE_URL / REPSY_REPO_BASE_URL   what the runners call; the stack also prints the latter
 #                                              in the panel's client snippets (REPO_BASE_URL)
 #   REPSY_E2E_STACK_PROJECT                    the project the stack runner docker-execs into
@@ -324,6 +334,8 @@ derive_stack_env() {
   REPSY_E2E_PROXY_API_PORT=$((8480 + PORT_OFFSET))
   REPSY_E2E_PROXY_REPO_PORT=$((9490 + PORT_OFFSET))
   REPSY_E2E_PROXY_HOSTPORT_PORT=$((9491 + PORT_OFFSET))
+  REPSY_E2E_KEYCLOAK_PORT=$((8380 + PORT_OFFSET))
+  REPSY_E2E_SSO_DIR="$SCRIPT_DIR/.sso/$PROJECT"
   # Whether the user chose the base URLs, which apply_tls_env then leaves alone.
   API_URL_EXPLICIT="${REPSY_API_BASE_URL:+true}"
   REPO_URL_EXPLICIT="${REPSY_REPO_BASE_URL:+true}"
@@ -358,6 +370,7 @@ derive_stack_env() {
   export REPSY_E2E_API_PORT REPSY_E2E_REPO_PORT REPSY_E2E_SCANNER_PORT
   export REPSY_E2E_API_TLS_PORT REPSY_E2E_REPO_TLS_PORT
   export REPSY_E2E_PROXY_API_PORT REPSY_E2E_PROXY_REPO_PORT REPSY_E2E_PROXY_HOSTPORT_PORT
+  export REPSY_E2E_KEYCLOAK_PORT REPSY_E2E_SSO_DIR
   export REPSY_API_BASE_URL REPSY_REPO_BASE_URL REPSY_E2E_STACK_PROJECT REPSY_E2E_IMAGE_TAG
 }
 
@@ -476,6 +489,7 @@ guard_stack_owner() {
   overlay_active trivy && ports+=("$REPSY_E2E_SCANNER_PORT")
   overlay_active tls && ports+=("$REPSY_E2E_API_TLS_PORT" "$REPSY_E2E_REPO_TLS_PORT")
   overlay_active proxy && ports+=("$REPSY_E2E_PROXY_API_PORT" "$REPSY_E2E_PROXY_REPO_PORT" "$REPSY_E2E_PROXY_HOSTPORT_PORT")
+  overlay_active sso && ports+=("$REPSY_E2E_KEYCLOAK_PORT")
   local port line name project
   for port in "${ports[@]}"; do
     while IFS= read -r line; do
@@ -590,6 +604,10 @@ cmd_local_up() {
     apply_proxy_env
     mkdir -p "$PROXY_DIR"
   fi
+  # The SSO overlay's one-shot sso-init writes its keys there as the invoking user (as tls-init and proxy-init do).
+  if overlay_active sso; then
+    mkdir -p "$REPSY_E2E_SSO_DIR"
+  fi
   stack_args
   guard_stack_owner up
   local db_label="postgres" overlay_label="" name
@@ -628,6 +646,9 @@ cmd_local_up() {
   fi
   if overlay_active probe-ban; then
     echo "Probe overlay on: one strike bans a client; run REPSY_E2E_PROBE_BAN=1 ./run.sh test --protocol skeleton,maven,npm,npm-clients,cargo,nuget,docker,helm,pypi,go,ruby,ui --grep @smoke, then REPSY_E2E_PROBE_BAN=1 ./run.sh test --protocol stack --grep @probe-ban last (it reads the whole log); never the api runner"
+  fi
+  if overlay_active sso; then
+    echo "SSO overlay on: Keycloak on http://keycloak.localhost:$REPSY_E2E_KEYCLOAK_PORT (admin/admin, realm repsy-e2e); run REPSY_E2E_SSO=1 ./run.sh test --protocol ui --grep @sso, nothing else"
   fi
   if overlay_active limits; then
     echo "Limits overlay on: uploads over 64 KiB are refused (413); run REPSY_E2E_LIMITS=1 ./run.sh test --protocol pypi,helm,nuget,ruby,cargo,go,api --grep @limits, one runner per call"
