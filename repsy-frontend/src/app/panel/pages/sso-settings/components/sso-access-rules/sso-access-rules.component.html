@@ -1,0 +1,144 @@
+<!-- RPS-2935: the access rules of the SSO connection (RPS-2934), in the card layout of the connection section. -->
+<section data-testid="sso-access-rules">
+  <div
+    class="flex w-full items-center justify-between rounded-t-[12px] border border-[#404141] bg-[#101112] p-4 sm:p-6"
+  >
+    <h3 class="font-medium text-[#FDFDFD]">Access rules</h3>
+    @if (!isLoading && !hasLoadFailed) {
+      <span data-testid="sso-access-rules-count" class="text-[14px] text-[#9FA0A0]">
+        {{ rules.length }} / {{ maxRules }}
+      </span>
+    }
+  </div>
+  <div
+    class="flex w-full flex-col gap-6 rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-4 text-[14px] text-[#9FA0A0] sm:p-6"
+  >
+    <p>
+      A rule puts the members of an identity provider group, or every SSO user, into a team or makes them ADMINs. It
+      takes effect at each user's next SSO sign-in, and a user who leaves the group loses what the rule gave.
+    </p>
+
+    @if (hasLoadFailed) {
+      <div data-testid="sso-access-rules-load-failed" class="flex flex-col items-start gap-3">
+        <p>The access rules could not be loaded.</p>
+        <button data-testid="sso-access-rules-retry" type="button" class="repsy-btn-secondary" (click)="load()">
+          Try again
+        </button>
+      </div>
+    } @else if (!isLoading) {
+      <ul data-testid="sso-access-rule-list" class="flex flex-col divide-y divide-[#404141]" aria-label="Access rules">
+        @for (rule of rules; track rule.id) {
+          <li
+            data-testid="sso-access-rule"
+            class="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              @if (rule.group) {
+                <span data-testid="sso-access-rule-group" class="truncate font-mono text-[13px] text-[#FDFDFD]">{{
+                  rule.group
+                }}</span>
+              } @else {
+                <span data-testid="sso-access-rule-group" class="text-[#FDFDFD]">Every SSO user</span>
+              }
+              <i class="ri-arrow-right-line" aria-hidden="true"></i>
+              <span class="sr-only">gets</span>
+              <span data-testid="sso-access-rule-target" [class.text-warning-500]="!rule.team">{{
+                targetLabel(rule)
+              }}</span>
+            </div>
+            <div class="flex gap-2">
+              <button
+                data-testid="sso-access-rule-edit"
+                type="button"
+                class="repsy-btn-secondary"
+                [attr.aria-label]="'Edit the rule of ' + (rule.group ?? 'every SSO user')"
+                (click)="edit(rule)"
+              >
+                Edit
+              </button>
+              <button
+                data-testid="sso-access-rule-delete"
+                type="button"
+                class="repsy-btn-danger"
+                [attr.aria-label]="'Delete the rule of ' + (rule.group ?? 'every SSO user')"
+                (click)="remove(rule)"
+              >
+                Delete
+              </button>
+            </div>
+          </li>
+        } @empty {
+          <li data-testid="sso-access-rules-empty" class="py-3 text-[13px]">
+            No rule: SSO users get no team and no role from their groups.
+          </li>
+        }
+      </ul>
+
+      <form data-testid="sso-access-rule-form" class="flex flex-col gap-3" (ngSubmit)="save()">
+        <p class="text-[#FDFDFD]">{{ editingId ? 'Change the rule' : 'Add a rule' }}</p>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div class="flex flex-col gap-2">
+            <label [for]="id('group')">Identity provider group</label>
+            <input
+              data-testid="sso-access-rule-group-input"
+              name="group"
+              maxlength="255"
+              [id]="id('group')"
+              class="input-text-secondary w-full"
+              placeholder="engineering"
+              [attr.aria-describedby]="id('group-help')"
+              [(ngModel)]="group"
+            />
+            <p [id]="id('group-help')" class="text-[12px]">Leave it empty for every SSO user.</p>
+          </div>
+          <div class="flex flex-col gap-2">
+            <label [for]="id('target')">Gives</label>
+            <select
+              data-testid="sso-access-rule-target-select"
+              name="target"
+              [id]="id('target')"
+              class="input-text-secondary w-full pr-10"
+              [(ngModel)]="target"
+            >
+              <option [value]="adminTarget">ADMIN role</option>
+              @if (isUnlistedTeam) {
+                <option [value]="target">Team {{ target.slice(5) }}</option>
+              }
+              @for (team of teams; track team.slug) {
+                <option [value]="teamTarget(team.slug)">Team {{ team.name }}</option>
+              }
+            </select>
+          </div>
+        </div>
+        @if (target === adminTarget) {
+          <p data-testid="sso-access-rule-admin-warning" class="text-warning-500 text-[12px]">
+            The members of the group become ADMINs of the instance at their next sign-in.
+          </p>
+        }
+        @if (isFull) {
+          <p data-testid="sso-access-rules-full" class="text-[12px]">
+            The connection has {{ maxRules }} rules, the most it holds. Delete one to add another.
+          </p>
+        }
+        @if (error) {
+          <p data-testid="sso-access-rule-error" role="alert" class="text-error-500 text-[12px]">{{ error }}</p>
+        }
+        <div class="flex flex-col gap-2 sm:flex-row sm:justify-end">
+          @if (editingId) {
+            <button data-testid="sso-access-rule-cancel" type="button" class="repsy-btn-secondary" (click)="cancel()">
+              Cancel
+            </button>
+          }
+          <button
+            data-testid="sso-access-rule-save"
+            type="submit"
+            class="repsy-btn-confirm w-full sm:w-auto"
+            [disabled]="isSaving || isFull"
+          >
+            {{ editingId ? 'Save rule' : 'Add rule' }}
+          </button>
+        </div>
+      </form>
+    }
+  </div>
+</section>

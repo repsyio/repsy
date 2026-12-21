@@ -33,6 +33,9 @@ import { ToastService } from '../toast/toast.service';
  * The create form of an access token, shared by the create modal of the profile page and the
  * `/cli/auth` page. It creates the token and hands it over once through `created`.
  */
+/** The longest life of a token of a user single sign-on manages (RPS-2933). */
+export const SSO_MANAGED_TOKEN_MAX_DAYS = 90;
+
 @Component({
   selector: 'app-access-token-form',
   imports: [ReactiveFormsModule],
@@ -68,6 +71,12 @@ export class AccessTokenFormComponent implements OnInit {
   selectedScopes = new Set<AccessTokenScope>();
   minDate: string;
   maxDate: string;
+  /**
+   * Whether the server capped the tokens of this user at 90 days, as it does for a user single sign-on manages
+   * (`accessTokenExpirationTooLate` for a date within a year, RPS-2933). The profile does not say it beforehand, so the
+   * form learns it from the first refusal, then offers 90 days at most.
+   */
+  isSsoCapped = false;
 
   constructor(
     private readonly accessTokensApi: AccessTokensApi,
@@ -180,8 +189,21 @@ export class AccessTokenFormComponent implements OnInit {
           this.toastService.show('Access token created successfully.', 'success');
         },
         error: (error: HttpErrorResponse) => {
-          this.refusedName = problemCode(error) === ERROR_CODES.ACCESS_TOKEN_NAME_IN_USE ? payload.name : null;
+          const code = problemCode(error);
+          this.refusedName = code === ERROR_CODES.ACCESS_TOKEN_NAME_IN_USE ? payload.name : null;
+          if (code === ERROR_CODES.ACCESS_TOKEN_EXPIRATION_TOO_LATE && !this.isSsoCapped && !this.expirationInvalid) {
+            this.capToSsoLimit();
+          }
         },
       });
+  }
+
+  /** Lowers the latest date to the 90 days of a user single sign-on manages, and moves a later pick to it. */
+  private capToSsoLimit(): void {
+    this.isSsoCapped = true;
+    this.maxDate = moment.utc().add(SSO_MANAGED_TOKEN_MAX_DAYS, 'days').format('YYYY-MM-DD');
+    if (this.form.value.expirationDate > this.maxDate) {
+      this.form.patchValue({ expirationDate: this.maxDate });
+    }
   }
 }
