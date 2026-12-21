@@ -86,7 +86,9 @@ test.skip(!optedIn('sso'), 'needs the SSO overlay: ./run.sh local up --sso (REPS
 test.describe('SSO-03 single sign-on with Keycloak', { tag: ['@sso', '@cloud-skip'] }, () => {
   test.describe.configure({ mode: 'serial' });
 
-  const keycloak = new KeycloakAdmin();
+  // Built on first use, never while Playwright collects the file (a run without the overlay must still list it).
+  let admin: KeycloakAdmin | undefined;
+  const keycloak = (): KeycloakAdmin => (admin ??= new KeycloakAdmin());
   const keycloakUsers: KeycloakUser[] = [];
   const samlClients: string[] = [];
 
@@ -97,7 +99,7 @@ test.describe('SSO-03 single sign-on with Keycloak', { tag: ['@sso', '@cloud-ski
     domain = ALLOWED_DOMAIN,
     username = seeder.reserveUsername(),
   ): Promise<KeycloakUser> {
-    const user = await keycloak.createUser(
+    const user = await keycloak().createUser(
       username,
       `${username}@${domain}`,
       runPassword(seeder.runId),
@@ -163,10 +165,10 @@ test.describe('SSO-03 single sign-on with Keycloak', { tag: ['@sso', '@cloud-ski
 
   test.afterEach(async () => {
     for (const user of keycloakUsers.splice(0)) {
-      await keycloak.deleteUser(user.id);
+      await keycloak().deleteUser(user.id);
     }
     for (const client of samlClients.splice(0)) {
-      await keycloak.deleteClient(client);
+      await keycloak().deleteClient(client);
     }
   });
 
@@ -247,8 +249,8 @@ test.describe('SSO-03 single sign-on with Keycloak', { tag: ['@sso', '@cloud-ski
       // The tokens of that sign-in carry the role: the user list is an ADMIN route.
       expect((await api(first, 'GET', '/api/users?size=1')).status).toBe(200);
 
-      await keycloak.removeFromGroup(user.id, KEYCLOAK_GROUP_DEV);
-      await keycloak.removeFromGroup(user.id, KEYCLOAK_GROUP_OPS);
+      await keycloak().removeFromGroup(user.id, KEYCLOAK_GROUP_DEV);
+      await keycloak().removeFromGroup(user.id, KEYCLOAK_GROUP_OPS);
       const second = await signInWithSso(await openUiPage(), user);
       expect(second.username).toBe(user.username);
       expect(await teamMembers(adminSession, team)).not.toContain(user.username);
@@ -410,7 +412,7 @@ test.describe('SSO-03 single sign-on with Keycloak', { tag: ['@sso', '@cloud-ski
   test('SSO-03-G the same sign-in over SAML', async ({ adminSession, openUiPage, seeder }) => {
     // The SP's entity id and ACS are built from the address the browser reaches Repsy at.
     const baseUrl = new URL(target.ui.frontendBaseUrl()).origin;
-    samlClients.push(await keycloak.createSamlClient(baseUrl));
+    samlClients.push(await keycloak().createSamlClient(baseUrl));
     await apiOk(adminSession, 'PUT', CONNECTION, {
       protocol: 'SAML',
       enabled: true,
