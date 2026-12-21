@@ -278,7 +278,7 @@ class SsoOidcLoginIT extends AbstractIT {
 
   // ---------------------------------------------------------------------------------------------
 
-  /** Sets up the connection (https issuer, as the API takes), then points it at the test IdP. */
+  /** Sets up the connection with the test IdP, plain http on 127.0.0.1 (an allowed host). */
   private void connection(final boolean enabled, final List<String> allowedDomains)
       throws Exception {
     final var domains =
@@ -290,16 +290,11 @@ class SsoOidcLoginIT extends AbstractIT {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"protocol":"OIDC","enabled":%s,"issuer":"https://idp.example.test",
+                    {"protocol":"OIDC","enabled":%s,"issuer":"%s",
                       "clientId":"repsy","clientSecret":"s3cret","allowedDomains":[%s]}
                     """
-                        .formatted(enabled, domains)))
+                        .formatted(enabled, IDP.issuer(), domains)))
         .andExpect(status().isCreated());
-
-    // The connection API takes https issuers only; the test IdP is plain http on 127.0.0.1.
-    this.entityManager.flush();
-    this.jdbcTemplate.update("update \"sso_connection\" set \"issuer\" = ?", IDP.issuer());
-    this.entityManager.clear();
   }
 
   private Started start(final @Nullable String returnUrl) throws Exception {

@@ -315,7 +315,7 @@ class SsoSamlLoginIT extends AbstractIT {
 
     try {
       this.connection(List.of());
-      // The connection API takes https metadata URLs only; the test server is plain http.
+      // Set in the database, so the connection keeps the IdP fields the refresh must replace.
       this.entityManager.flush();
       this.jdbcTemplate.update(
           "update \"sso_connection\" set \"idp_metadata_url\" = ?",

@@ -74,14 +74,11 @@ class SsoAccessRuleIT extends AbstractIT {
             this.asAdmin(put("/api/sso/connection"))
                 .content(
                     """
-                    {"protocol":"OIDC","enabled":true,"issuer":"https://idp.example.test",
+                    {"protocol":"OIDC","enabled":true,"issuer":"%s",
                       "clientId":"repsy","clientSecret":"s3cret","groupsClaim":"groups"}
-                    """))
+                    """
+                        .formatted(IDP.issuer())))
         .andExpect(status().isCreated());
-    // The connection API takes https issuers only; the test IdP is plain http on 127.0.0.1.
-    this.entityManager.flush();
-    this.jdbcTemplate.update("update \"sso_connection\" set \"issuer\" = ?", IDP.issuer());
-    this.entityManager.clear();
 
     this.team = this.createTeam();
   }
