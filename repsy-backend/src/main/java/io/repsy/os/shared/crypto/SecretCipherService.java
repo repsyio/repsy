@@ -44,6 +44,12 @@ public class SecretCipherService {
   /** The key id of the OIDC client secret of the SSO connection ({@code SSO_ENCRYPT_KEY}). */
   public static final String SSO_KEY_ID = "sso";
 
+  /**
+   * The key id of the master key of the storage encryption ({@code STORAGE_ENCRYPT_KEY}), which
+   * wraps the data key of every repository (RPS-2950).
+   */
+  public static final String STORAGE_KEY_ID = "storage";
+
   private static final String PREFIX = "v1:";
   private static final String ALGORITHM = "AES/GCM/NoPadding";
   private static final String HMAC_ALGORITHM = "HmacSHA256";

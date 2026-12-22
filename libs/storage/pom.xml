@@ -38,5 +38,6 @@
   <modules>
     <module>storage-gateway</module>
     <module>storage-gateway-fs</module>
+    <module>storage-gateway-encryption</module>
   </modules>
 </project>

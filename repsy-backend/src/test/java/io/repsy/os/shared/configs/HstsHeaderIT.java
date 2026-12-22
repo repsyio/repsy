@@ -28,7 +28,11 @@ import org.springframework.test.context.TestPropertySource;
  * Strict-Transport-Security} is sent on a secure request of either port and never on a plain one.
  * See {@link SecurityHeadersIT} for the default (off) case.
  */
-@TestPropertySource(properties = "APP_HSTS_MAX_AGE=31536000")
+// The encryption of stored objects is on as well, the same properties as StorageEncryptionIT, so
+// the
+// two classes share one context (ContextBudgetIT); it does not change the headers.
+@TestPropertySource(
+    properties = {"APP_HSTS_MAX_AGE=31536000", "repsy.storage.encryption.enabled=true"})
 @DisplayName("Strict-Transport-Security, app.hsts-max-age set (RPS-1514)")
 class HstsHeaderIT extends AbstractIT {
 

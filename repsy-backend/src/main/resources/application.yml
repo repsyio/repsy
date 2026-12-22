@@ -188,6 +188,11 @@ repsy:
       # random bytes (openssl rand -base64 32). While unset, an OIDC connection cannot be saved.
       # Losing it makes the stored secret unreadable: back it up, or enter the secret again.
       sso: ${SSO_ENCRYPT_KEY:}
+      # RPS-2950: the master key of the storage encryption (storage.encryption below), base64 of at
+      # least 16 random bytes (openssl rand -base64 32). It wraps the data key of every repository;
+      # losing it makes every encrypted artifact unreadable: back it up. Required while the
+      # encryption is on.
+      storage: ${STORAGE_ENCRYPT_KEY:}
   sso:
     # RPS-2933: the recovery switch of a locked-out instance, read at startup. True switches the
     # SSO connection off and stops requiring SSO; the ADMINs with a password sign in as always.
@@ -357,6 +362,12 @@ repsy:
       interval: ${DOCKER_MANIFEST_LAYOUT_REPAIR_INTERVAL:PT24H}
 
   storage:
+    # RPS-2950: stores the content of every artifact encrypted (AES-256-GCM, Tink streaming AEAD,
+    # 1 MiB segments), with one data key per repository wrapped by crypto.keys.storage. Off by
+    # default. Turning it on does not encrypt what is already stored, and such files are not served
+    # while it is on: enable it on an empty storage.
+    encryption:
+      enabled: ${STORAGE_ENCRYPTION_ENABLED:false}
     # Deletes the Docker layer and Helm OCI blob uploads that were started and never finalized, and
     # releases the disk usage they were charged for. An upload counts as abandoned once its temp
     # file has not been written to for `ttl`. Durations are ISO-8601 (PT24H = 24 hours).

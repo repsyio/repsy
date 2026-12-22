@@ -152,6 +152,12 @@
         </dependency>
 
         <dependency>
+            <groupId>io.repsy.libs</groupId>
+            <artifactId>storage-gateway-encryption</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-webmvc</artifactId>
         </dependency>

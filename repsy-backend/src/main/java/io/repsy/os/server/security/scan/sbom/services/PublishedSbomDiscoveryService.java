@@ -147,7 +147,12 @@ public class PublishedSbomDiscoveryService {
         .filter(path -> path.toLowerCase(Locale.ROOT).endsWith(WHEEL_SUFFIX));
   }
 
-  /** The SBOM files of a wheel (PEP 770), at most one of each name. */
+  /**
+   * The SBOM files of a wheel (PEP 770), at most one of each name. Only a plain file on disk is
+   * opened as a file; anything else is read through its stream. With the storage encryption on
+   * (RPS-2950) the storage answers a resource that is not a file, so the stored ciphertext is never
+   * opened past the decryption.
+   */
   static List<PublishedSbomCandidate> wheelSboms(final Resource wheel, final String origin) {
     try {
       if (wheel.isFile()) {

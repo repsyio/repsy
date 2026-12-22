@@ -22,12 +22,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.repsy.libs.storage.core.dtos.StoragePath;
 import io.repsy.libs.storage.core.services.StorageStrategy;
+import io.repsy.libs.storage.gateway.encryption.contracts.RepoKeyProvider;
+import io.repsy.libs.storage.gateway.encryption.dtos.RepoKey;
+import io.repsy.libs.storage.gateway.encryption.strategies.EncryptedStorageStrategy;
+import io.repsy.libs.storage.gateway.filesystem.services.FileSystemStorageStrategy;
 import io.repsy.os.server.security.scan.sbom.dtos.PublishedSbomCandidate;
 import io.repsy.os.server.security.scan.sbom.dtos.PublishedSbomUpload;
 import io.repsy.os.server.security.scan.sbom.dtos.SbomTarget;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import io.repsy.protocols.shared.storage.StorageStrategyRegistry;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -151,6 +157,38 @@ class PublishedSbomDiscoveryServiceTest {
         PublishedSbomDiscoveryService.wheelSboms(new FileSystemResource(file), "demo.whl");
 
     assertThat(candidates)
+        .singleElement()
+        .satisfies(c -> assertThat(c.origin()).isEqualTo("demo.whl!" + SBOM_ENTRY));
+  }
+
+  @Test
+  @DisplayName("reads the SBOMs of an encrypted wheel through the decrypting stream")
+  void pypiWheelEncrypted(@TempDir final Path dir) throws IOException {
+    final var repoId = UUID.randomUUID();
+    final var key = new RepoKey(UUID.randomUUID(), new byte[RepoKey.KEY_LENGTH]);
+    final var keys =
+        new RepoKeyProvider() {
+          @Override
+          public RepoKey getCurrentKey(final UUID id) {
+            return key;
+          }
+
+          @Override
+          public RepoKey getKey(final UUID keyId) {
+            return key;
+          }
+        };
+    final var encrypted =
+        new EncryptedStorageStrategy(
+            new FileSystemStorageStrategy(dir.toString(), dir.resolve("trash").toString()), keys);
+    final var path = StoragePath.of(repoId, "demo/demo-1.0-py3-none-any.whl");
+    encrypted.write(
+        "pypi", path, new ByteArrayInputStream(wheel(SBOM_ENTRY, "demo-1.0.dist-info/METADATA")));
+
+    final var wheel = encrypted.get(path, "pypi").orElseThrow();
+
+    assertThat(wheel.isFile()).isFalse();
+    assertThat(PublishedSbomDiscoveryService.wheelSboms(wheel, "demo.whl"))
         .singleElement()
         .satisfies(c -> assertThat(c.origin()).isEqualTo("demo.whl!" + SBOM_ENTRY));
   }
