@@ -98,11 +98,11 @@ public enum EncryptionAlgorithm {
 
   /** The stored size of an object whose content is {@code plaintextSize} bytes. */
   public static long objectSize(final long plaintextSize) {
-    final long firstSegment = SEGMENT_SIZE - TINK_HEADER_LENGTH - TAG_LENGTH;
+    final long firstSegment = (long) SEGMENT_SIZE - TINK_HEADER_LENGTH - TAG_LENGTH;
     final long segments =
         plaintextSize <= firstSegment
             ? 1
-            : 1 + Math.ceilDiv(plaintextSize - firstSegment, SEGMENT_SIZE - TAG_LENGTH);
+            : 1 + Math.ceilDiv(plaintextSize - firstSegment, (long) SEGMENT_SIZE - TAG_LENGTH);
 
     return ObjectHeader.LENGTH + TINK_HEADER_LENGTH + plaintextSize + TAG_LENGTH * segments;
   }

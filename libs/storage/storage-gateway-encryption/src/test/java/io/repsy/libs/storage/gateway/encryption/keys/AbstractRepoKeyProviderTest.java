@@ -85,8 +85,8 @@ class AbstractRepoKeyProviderTest {
     assertThat(provider.getKey(key.keyId())).isEqualTo(key);
     assertThat(provider.getKey(key.keyId())).isEqualTo(key);
     assertThat(provider.lookups).hasValue(1);
-    assertThatThrownBy(() -> provider.getKey(UUID.randomUUID()))
-        .isInstanceOf(NoSuchElementException.class);
+    final var unknownId = UUID.randomUUID();
+    assertThatThrownBy(() -> provider.getKey(unknownId)).isInstanceOf(NoSuchElementException.class);
   }
 
   @Test
@@ -100,7 +100,9 @@ class AbstractRepoKeyProviderTest {
     assertThat(key.key()).containsOnly(0);
     assertThat(key.toString()).doesNotContain("[0").contains(key.keyId().toString());
     assertThat(key).isNotEqualTo(new RepoKey(key.keyId(), bytes)).hasSameHashCodeAs(key);
-    assertThatThrownBy(() -> new RepoKey(UUID.randomUUID(), new byte[16]))
+    final var keyId = UUID.randomUUID();
+    final var shortKey = new byte[16];
+    assertThatThrownBy(() -> new RepoKey(keyId, shortKey))
         .isInstanceOf(IllegalArgumentException.class);
   }
 }

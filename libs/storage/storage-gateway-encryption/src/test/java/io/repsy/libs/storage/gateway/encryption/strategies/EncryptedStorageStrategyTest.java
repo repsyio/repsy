@@ -366,7 +366,8 @@ class EncryptedStorageStrategyTest {
           }
         };
 
-    assertThatThrownBy(() -> this.storage.write(REPO, StoragePath.ofPath("loose/file"), source))
+    final var loose = StoragePath.ofPath("loose/file");
+    assertThatThrownBy(() -> this.storage.write(REPO, loose, source))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("names no repository");
     assertThat(closed[0]).isTrue();
@@ -378,7 +379,9 @@ class EncryptedStorageStrategyTest {
     Files.createDirectories(this.stored("p").getParent());
     Files.writeString(this.stored("p"), "plain content of a file written before encryption");
 
-    assertThatThrownBy(() -> this.storage.append(REPO, this.path("p"), new byte[] {1}))
+    final var path = this.path("p");
+    final var data = new byte[] {1};
+    assertThatThrownBy(() -> this.storage.append(REPO, path, data))
         .isInstanceOf(UncheckedIOException.class);
     assertThat(Files.readString(this.stored("p"))).startsWith("plain content");
   }

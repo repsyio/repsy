@@ -178,14 +178,14 @@ class PublishedSbomDiscoveryServiceTest {
             return key;
           }
         };
-    final var storage =
+    final var encrypted =
         new EncryptedStorageStrategy(
             new FileSystemStorageStrategy(dir.toString(), dir.resolve("trash").toString()), keys);
     final var path = StoragePath.of(repoId, "demo/demo-1.0-py3-none-any.whl");
-    storage.write(
+    encrypted.write(
         "pypi", path, new ByteArrayInputStream(wheel(SBOM_ENTRY, "demo-1.0.dist-info/METADATA")));
 
-    final var wheel = storage.get(path, "pypi").orElseThrow();
+    final var wheel = encrypted.get(path, "pypi").orElseThrow();
 
     assertThat(wheel.isFile()).isFalse();
     assertThat(PublishedSbomDiscoveryService.wheelSboms(wheel, "demo.whl"))

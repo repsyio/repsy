@@ -23,29 +23,22 @@ import java.util.UUID;
  * the key encrypts, so the object names the key that reads it. The key bytes are copied in and out
  * and never printed.
  */
-public final class RepoKey {
+public record RepoKey(UUID keyId, byte[] key) {
 
   /** The length of a data key: AES-256. */
   public static final int KEY_LENGTH = 32;
 
-  private final UUID keyId;
-  private final byte[] key;
-
-  public RepoKey(final UUID keyId, final byte[] key) {
+  public RepoKey {
     if (key.length != KEY_LENGTH) {
       throw new IllegalArgumentException(
           "A repository key is %d bytes, not %d".formatted(KEY_LENGTH, key.length));
     }
 
-    this.keyId = keyId;
-    this.key = key.clone();
-  }
-
-  public UUID keyId() {
-    return this.keyId;
+    key = key.clone();
   }
 
   /** A copy of the key bytes. */
+  @Override
   public byte[] key() {
     return this.key.clone();
   }
