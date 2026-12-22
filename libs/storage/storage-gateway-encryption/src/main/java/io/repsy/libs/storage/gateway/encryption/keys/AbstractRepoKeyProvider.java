@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.libs.storage.gateway.encryption.services;
+package io.repsy.libs.storage.gateway.encryption.keys;
 
 import io.repsy.libs.storage.gateway.encryption.contracts.RepoKeyProvider;
 import io.repsy.libs.storage.gateway.encryption.dtos.RepoKey;

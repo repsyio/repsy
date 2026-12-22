@@ -13,12 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.os.shared.storage.services;
+package io.repsy.os.shared.storage.keys;
 
 import io.repsy.libs.storage.gateway.encryption.dtos.RepoKey;
-import io.repsy.libs.storage.gateway.encryption.services.AbstractRepoKeyProvider;
+import io.repsy.libs.storage.gateway.encryption.keys.AbstractRepoKeyProvider;
 import io.repsy.os.shared.crypto.SecretCipherService;
 import io.repsy.os.shared.storage.entities.RepoStorageKey;
+import io.repsy.os.shared.storage.services.RepoStorageKeyTxService;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Objects;

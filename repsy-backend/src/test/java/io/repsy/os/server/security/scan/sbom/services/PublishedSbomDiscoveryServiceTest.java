@@ -26,7 +26,7 @@ import io.repsy.libs.storage.core.dtos.StoragePath;
 import io.repsy.libs.storage.core.services.StorageStrategy;
 import io.repsy.libs.storage.gateway.encryption.contracts.RepoKeyProvider;
 import io.repsy.libs.storage.gateway.encryption.dtos.RepoKey;
-import io.repsy.libs.storage.gateway.encryption.services.EncryptedStorageStrategy;
+import io.repsy.libs.storage.gateway.encryption.strategies.EncryptedStorageStrategy;
 import io.repsy.libs.storage.gateway.filesystem.services.FileSystemStorageStrategy;
 import io.repsy.os.server.security.scan.sbom.dtos.PublishedSbomCandidate;
 import io.repsy.os.server.security.scan.sbom.dtos.PublishedSbomUpload;

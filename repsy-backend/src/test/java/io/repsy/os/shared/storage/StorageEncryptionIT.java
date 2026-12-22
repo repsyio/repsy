@@ -24,7 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import io.repsy.libs.storage.gateway.encryption.format.EncryptionAlgorithm;
 import io.repsy.libs.storage.gateway.encryption.format.ObjectHeader;
-import io.repsy.libs.storage.gateway.encryption.services.EncryptedStorageStrategy;
+import io.repsy.libs.storage.gateway.encryption.strategies.EncryptedStorageStrategy;
 import io.repsy.os.AbstractIT;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.os.shared.storage.repositories.RepoStorageKeyRepository;

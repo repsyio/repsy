@@ -16,9 +16,9 @@
 package io.repsy.os.shared.storage.configs;
 
 import io.repsy.libs.storage.core.services.StorageStrategy;
-import io.repsy.libs.storage.gateway.encryption.services.EncryptedStorageStrategy;
+import io.repsy.libs.storage.gateway.encryption.strategies.EncryptedStorageStrategy;
 import io.repsy.os.shared.crypto.SecretCipherService;
-import io.repsy.os.shared.storage.services.RepoKeyProvider;
+import io.repsy.os.shared.storage.keys.RepoKeyProvider;
 import io.repsy.os.shared.storage.services.RepoStorageKeyTxService;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import io.repsy.protocols.shared.storage.StorageStrategyRegistry;

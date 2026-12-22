@@ -14,6 +14,6 @@
  * limitations under the License.
  */
 @NullMarked
-package io.repsy.libs.storage.gateway.encryption.services;
+package io.repsy.libs.storage.gateway.encryption.strategies;
 
 import org.jspecify.annotations.NullMarked;
