@@ -1,0 +1,69 @@
+/*
+ * Copyright 2026 the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.repsy.libs.storage.gateway.encryption.services;
+
+import io.repsy.libs.storage.gateway.encryption.contracts.RepoKeyProvider;
+import io.repsy.libs.storage.gateway.encryption.dtos.RepoKey;
+import java.security.SecureRandom;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** Keys held in memory: one per repository, created on first use. */
+public final class InMemoryRepoKeyProvider implements RepoKeyProvider {
+
+  private static final SecureRandom RANDOM = new SecureRandom();
+
+  private final Map<UUID, RepoKey> currentByRepo = new ConcurrentHashMap<>();
+  private final Map<UUID, RepoKey> byKeyId = new ConcurrentHashMap<>();
+
+  @Override
+  public RepoKey getCurrentKey(final UUID repoId) {
+    return this.currentByRepo.computeIfAbsent(repoId, _ -> this.newKey());
+  }
+
+  @Override
+  public RepoKey getKey(final UUID keyId) {
+    final var key = this.byKeyId.get(keyId);
+
+    if (key == null) {
+      throw new NoSuchElementException("No key " + keyId);
+    }
+
+    return key;
+  }
+
+  /** Gives the repository a new current key; objects written before keep the old one. */
+  public RepoKey rotate(final UUID repoId) {
+    final var key = this.newKey();
+    this.currentByRepo.put(repoId, key);
+    return key;
+  }
+
+  /** Forgets every key of the repository, as a purge does (crypto-shredding). */
+  public void forget(final UUID keyId) {
+    this.byKeyId.remove(keyId);
+  }
+
+  private RepoKey newKey() {
+    final var bytes = new byte[RepoKey.KEY_LENGTH];
+    RANDOM.nextBytes(bytes);
+    final var key = new RepoKey(UUID.randomUUID(), bytes);
+    this.byKeyId.put(key.keyId(), key);
+    return key;
+  }
+}

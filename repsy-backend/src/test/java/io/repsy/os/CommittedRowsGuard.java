@@ -33,9 +33,11 @@ public final class CommittedRowsGuard extends AbstractCommittedRowsGuard {
   /**
    * The audit log is append-only, and a refused sign-in is recorded in a transaction of its own
    * that a test's rollback does not undo (RPS-2846). {@code AuditEventIT} deletes its own rows.
+   * With the storage encryption on, the first write of a repository commits its data key in a
+   * transaction of its own (RPS-2950), whatever the test's transaction does afterwards.
    */
   @Override
   protected Set<String> ignoredTables() {
-    return Set.of("audit_event");
+    return Set.of("audit_event", "repo_storage_key");
   }
 }
