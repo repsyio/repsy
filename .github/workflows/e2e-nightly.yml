@@ -117,7 +117,9 @@ jobs:
               # suite, so `suite=wire` still runs them together, and each has its own stack, so they run in parallel.
               "wire": ("wire", "", [r for r in WIRE if r not in ("maven", "stack")], "", 60, "", True),
               # Maven is split by spec file in two halves that take about the same time (RPS-1857; SPLIT below): the
-              # Gradle Kotlin family and the Groovy locking spec against everything else. 75% of the runner is Gradle.
+              # Gradle Kotlin family, the Groovy locking spec and sbt 1.x against everything else. 75% of the runner is
+              # Gradle. RPS-2962 moved sbt 1.x over: the rest had grown to about 54 minutes of tests on a runner (19,500
+              # test-seconds on 6 workers) against 25 for the Kotlin half, and was cancelled at its 60-minute timeout.
               "wire-maven-kotlin": ("wire", "", ["maven"], "", 60, "", True),
               "wire-maven-rest": ("wire", "", ["maven"], "", 60, "", True),
               "wire-stack": ("wire", "", ["stack"], "", 30, "", True),
@@ -197,7 +199,7 @@ jobs:
           # --grep and --grep-invert with the same pattern cover the catalog exactly, with no gap and no overlap; the pattern
           # matches the title path, which starts with the project and the spec file. One --grep cannot carry both the split
           # and the person's pattern, so with the grep input the first half runs the whole runner as `wire-maven`.
-          MAVEN_KOTLIN = r"maven/gradle-([a-z-]+-)?kotlin\.spec|maven/gradle-locking-groovy\.spec"
+          MAVEN_KOTLIN = r"maven/gradle-([a-z-]+-)?kotlin\.spec|maven/gradle-locking-groovy\.spec|maven/sbt\.spec"
           SPLIT = {
               "wire-maven-kotlin": ("--grep", MAVEN_KOTLIN, "wire-maven"),
               "wire-maven-rest": ("--grep-invert", MAVEN_KOTLIN, None),
