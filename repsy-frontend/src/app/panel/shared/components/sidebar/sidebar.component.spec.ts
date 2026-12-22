@@ -15,7 +15,8 @@
 ///
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { By } from '@angular/platform-browser';
+import { provideRouter, Router } from '@angular/router';
 import { Subject, throwError } from 'rxjs';
 
 import { ProfileInfo } from '../../../../../generated/api';
@@ -88,4 +89,33 @@ describe('SidebarComponent (RPS-1456)', () => {
     expect(link('sidebar-link-security')).toBeNull();
     expect(console.error).toHaveBeenCalled();
   });
+});
+
+describe('SidebarComponent: the Repositories link (RPS-2961)', () => {
+  const sidebarAt = (url: string): SidebarComponent => {
+    TestBed.configureTestingModule({
+      imports: [OnPushHostComponent],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { logOut: jasmine.createSpy('logOut') } },
+        { provide: ProfileService, useValue: { get: () => new Subject() } },
+      ],
+    });
+    spyOnProperty(TestBed.inject(Router), 'url', 'get').and.returnValue(url);
+    const fixture = TestBed.createComponent(OnPushHostComponent);
+    fixture.detectChanges();
+    return fixture.debugElement.query(By.directive(SidebarComponent)).componentInstance as SidebarComponent;
+  };
+
+  for (const url of ['/repositories', '/repositories?q=abc', '/repositories?type=NPM&page=2']) {
+    it(`is active at ${url}: the list keeps its search, type and page in the query string`, () => {
+      expect(sidebarAt(url).isActive()).toBeTrue();
+    });
+  }
+
+  for (const url of ['/repositories-x', '/users?q=repositories', '/users/teams']) {
+    it(`is not active at ${url}`, () => {
+      expect(sidebarAt(url).isActive()).toBeFalse();
+    });
+  }
 });
