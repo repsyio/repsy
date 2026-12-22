@@ -108,7 +108,8 @@ export const SETTING_TOGGLES: readonly SettingToggle[] = [
   {
     name: 'scanning',
     title: 'Vulnerability Scanning',
-    appliesTo: () => true,
+    // A type whose scan UI the panel hides has no section, whatever the scanner supports (RPS-2823).
+    appliesTo: (type) => !target.ui.scanUiHiddenRepoTypes.includes(type),
     // The e2e default has no scanner, so the section is hidden: stub the gate, the settings stay real.
     prepare: async (page, type) => {
       await stubSupportedRepoTypes(page, [type]);
