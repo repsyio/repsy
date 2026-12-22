@@ -111,6 +111,13 @@ export interface UiCapabilities {
   profileApiUrl: RegExp | null;
   /** The panel has an admin-only Users page (`/users`, the sidebar's Users entry): Repsy OS only. */
   hasUsersPage: boolean;
+  /**
+   * The repo types whose scan UI the panel hides even when the scanner lists them (badges, the scan
+   * section, the Vulnerability Scanning setting). Repsy OS hides Helm (`HIDDEN_SCAN_REPO_TYPES`,
+   * RPS-2823: Trivy has no Helm analyser, so every chart read as scanned and clean); Repsy Cloud
+   * hides none.
+   */
+  scanUiHiddenRepoTypes: readonly RepoType[];
   /** The login form's identifier field: see `UiLoginField`. */
   loginField: UiLoginField;
   /** The accessible label of the login form's identifier field: `Username` (Repsy OS), `Username or Email` (Repsy Cloud). */
@@ -175,6 +182,7 @@ const OS_UI: UiCapabilities = {
   accessTokensPath: '/profile/settings',
   profileApiUrl: /\/api\/profile(\?|$)/,
   hasUsersPage: true,
+  scanUiHiddenRepoTypes: ['HELM'],
   loginField: 'username',
   loginFieldLabel: 'Username',
   sessionStorageKeys: { username: 'username', token: 'token', refreshToken: 'refresh-token' },
@@ -218,6 +226,7 @@ const CLOUD_UI: UiCapabilities = {
   accessTokensPath: '/settings',
   profileApiUrl: null,
   hasUsersPage: false,
+  scanUiHiddenRepoTypes: [],
   loginField: 'usernameOrEmail',
   loginFieldLabel: 'Username or Email',
   sessionStorageKeys: {

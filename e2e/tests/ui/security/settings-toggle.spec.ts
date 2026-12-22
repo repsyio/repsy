@@ -28,6 +28,7 @@ import { RepoSettingsPage } from '../../../src/ui/pages/repo-settings/page.js';
 import { expect, test } from '../../../src/ui/security-fixtures.js';
 import { repoApiPath } from '../../../src/ui/routes.js';
 import { stubSupportedRepoTypes } from '../../../src/ui/security-stubs.js';
+import { target } from '../../../src/target.js';
 
 const MOCKED = '@mocked';
 
@@ -38,6 +39,30 @@ function otherType(type: RepoType): RepoType {
 
 test.describe('SEC-02c Vulnerability Scanning setting', { tag: MOCKED }, () => {
   for (const { type, label } of UI_REPO_TYPES) {
+    if (target.ui.scanUiHiddenRepoTypes.includes(type)) {
+      // RPS-2823: the panel hides the scan UI of this type, so a scanner that lists it changes nothing.
+      test(`${label}: the section stays hidden even while the scanner lists ${label}`, async ({
+        adminPage,
+        seeder,
+      }) => {
+        const repo = await seeder.createRepo(type);
+        const settings = new RepoSettingsPage(adminPage, repo.name);
+        const scanning = new VulnerabilityScanningSection(adminPage);
+
+        await stubSupportedRepoTypes(adminPage, [type]);
+        // Wait for the panel to have read the list, so the absence below is not just "not yet rendered".
+        const listed = adminPage.waitForResponse((response) =>
+          new URL(response.url()).pathname.endsWith('/api/security/supported-repo-types'),
+        );
+        await settings.goto();
+        await listed;
+        await expect(settings.visibility.root).toBeVisible();
+        await expect(scanning.root).toHaveCount(0);
+      });
+
+      continue;
+    }
+
     test(`${label}: the section shows only while ${label} has a scanner`, async ({
       adminPage,
       seeder,
