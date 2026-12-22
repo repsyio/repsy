@@ -1,0 +1,125 @@
+/*
+ * Copyright 2026 the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.repsy.os.shared.storage;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.http.HttpHeaders.AUTHORIZATION;
+import static org.springframework.http.HttpHeaders.CONTENT_LENGTH;
+import static org.springframework.http.HttpHeaders.RANGE;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+
+import io.repsy.libs.storage.gateway.encryption.format.EncryptionAlgorithm;
+import io.repsy.libs.storage.gateway.encryption.format.ObjectHeader;
+import io.repsy.libs.storage.gateway.encryption.services.EncryptedStorageStrategy;
+import io.repsy.os.AbstractIT;
+import io.repsy.os.shared.repo.entities.Repo;
+import io.repsy.os.shared.storage.repositories.RepoStorageKeyRepository;
+import io.repsy.protocols.shared.repo.dtos.RepoType;
+import io.repsy.protocols.shared.storage.StorageStrategyRegistry;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.Random;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.TestPropertySource;
+
+/**
+ * RPS-2950: with the storage encryption on, a Maven deploy stores only ciphertext, a download and a
+ * range download answer the plaintext, and the usage counts plaintext bytes.
+ */
+@DisplayName("Storage encryption")
+@TestPropertySource(
+    properties = {
+      "repsy.storage.encryption.enabled=true",
+      "repsy.crypto.keys.storage=c3RvcmFnZS1lbmNyeXB0aW9uLWl0LW1hc3Rlci1rZXk="
+    })
+class StorageEncryptionIT extends AbstractIT {
+
+  private static final String JAR = "com/example/enc/1.0/enc-1.0.jar";
+  private static final int SIZE = 3 * 1024 * 1024 + 123;
+
+  @Autowired private StorageStrategyRegistry storageStrategyRegistry;
+  @Autowired private RepoStorageKeyRepository repoStorageKeyRepository;
+
+  private Repo repo;
+
+  @AfterEach
+  void deleteKeys() {
+    if (this.repo != null) {
+      this.repoStorageKeyRepository.deleteAll(
+          this.repoStorageKeyRepository.findAll().stream()
+              .filter(key -> key.getRepoId().equals(this.repo.getId()))
+              .toList());
+    }
+  }
+
+  @Test
+  @DisplayName("every strategy of the registry encrypts")
+  void everyStrategyEncrypts() {
+    assertThat(this.storageStrategyRegistry.asMap().values())
+        .hasSize(RepoType.values().length)
+        .allSatisfy(strategy -> assertThat(strategy).isInstanceOf(EncryptedStorageStrategy.class));
+  }
+
+  @Test
+  @DisplayName("a deploy stores ciphertext and a download answers the plaintext, also by range")
+  void deployStoresCiphertext() throws Exception {
+    this.repo = this.seedRepo(RepoType.MAVEN, uniqueRepoName("enc-mvn"));
+    final var content = new byte[SIZE];
+    new Random(7).nextBytes(content);
+
+    this.mockMvc
+        .perform(
+            put("/{repo}/{path}", this.repo.getName(), JAR)
+                .header(AUTHORIZATION, this.adminProtocolBearerToken())
+                .content(content)
+                .with(protocolPort()))
+        .andReturn();
+
+    final var stored = Files.readAllBytes(storageDirOf(this.repo).resolve(JAR));
+    assertThat(stored).hasSize((int) EncryptionAlgorithm.objectSize(SIZE));
+    final var header = ObjectHeader.parse(stored);
+    assertThat(this.repoStorageKeyRepository.findById(header.keyId()))
+        .hasValueSatisfying(key -> assertThat(key.getRepoId()).isEqualTo(this.repo.getId()));
+
+    final var download =
+        this.mockMvc
+            .perform(get("/{repo}/{path}", this.repo.getName(), JAR).with(protocolPort()))
+            .andReturn()
+            .getResponse();
+    assertThat(download.getStatus()).isEqualTo(200);
+    assertThat(download.getHeader(CONTENT_LENGTH)).isEqualTo(String.valueOf(SIZE));
+    assertThat(download.getContentAsByteArray()).isEqualTo(content);
+
+    final long start = 2L * 1024 * 1024 + 5;
+    final var range =
+        this.mockMvc
+            .perform(
+                get("/{repo}/{path}", this.repo.getName(), JAR)
+                    .header(RANGE, "bytes=" + start + "-" + (start + 999))
+                    .with(protocolPort()))
+            .andReturn()
+            .getResponse();
+    assertThat(range.getStatus()).isEqualTo(206);
+    assertThat(range.getContentAsByteArray())
+        .isEqualTo(Arrays.copyOfRange(content, (int) start, (int) start + 1000));
+
+    assertThat(this.reloadRepo(this.repo.getName()).getDiskUsage()).isEqualTo(SIZE);
+  }
+}
