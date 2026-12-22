@@ -178,7 +178,7 @@ export const NO_SUCH_UUID = '00000000-0000-4000-8000-000000000000';
 /** A repository name that is valid (`^[a-zA-Z0-9_][a-zA-Z0-9_-]*$`) and never created. */
 export const NO_SUCH_REPO = 'e2e-sweep-no-such-repo';
 
-const ID_PARAMS = new Set(['userId', 'tokenId', 'keyStoreId', 'publicKeyId', 'scanId']);
+const ID_PARAMS = new Set(['userId', 'tokenId', 'keyStoreId', 'publicKeyId', 'scanId', 'ruleId']);
 
 /** The value a path or required-query parameter takes when the request must not depend on any data. */
 export function placeholderFor(name: string): string {

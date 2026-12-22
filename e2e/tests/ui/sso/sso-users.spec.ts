@@ -156,7 +156,13 @@ async function stubSettings(
 test.describe('SSO-03 require SSO, access rules and SSO users', { tag: ['@cloud-skip'] }, () => {
   test('an ADMIN requires SSO after the break-glass confirmation, and is told when no ADMIN keeps a password', async ({
     adminPage,
+    pageErrors,
   }) => {
+    pageErrors.allowToast(
+      'Requiring single sign-on needs an ADMIN with a password, who can still sign in when the identity provider ' +
+        'is down. Give an ADMIN a password first.',
+      'by design: the case is the refusal of the last local ADMIN (RPS-2963)',
+    );
     const connection = new ConnectionStub();
     await stubSettings(adminPage, connection, new AccessRulesStub());
     connection.refuseRequire = true;
