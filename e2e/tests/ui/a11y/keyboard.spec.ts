@@ -118,6 +118,9 @@ test.describe('Keyboard walkthrough', { tag: '@a11y' }, () => {
     const settings = new RepoSettingsPage(page, repoName);
     const tokens = settings.tokens;
     await expect(settings.root).toBeVisible();
+    // RPS-2964: a disabled button is no tab stop, and the Cloud panel keeps Create Token disabled
+    // until the repository's usage has loaded; Tab pressed before that walks past it.
+    await expect(tokens.createButton).toBeEnabled();
     await tabTo(page, tokens.createButton);
     await page.keyboard.press('Enter');
     await tokens.createModal.expectOpen();
