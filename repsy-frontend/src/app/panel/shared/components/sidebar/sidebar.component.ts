@@ -91,10 +91,15 @@ export class SidebarComponent implements OnInit {
     this.closeModal.emit();
   }
 
+  /**
+   * Whether Repositories is the current page. The list keeps its search, type and page in the query string
+   * (RPS-1668), so the path is compared without it (RPS-2961, as Repsy Cloud does since RPS-2885).
+   */
   isActive(): boolean {
-    const segments = this.router.url.split('/');
+    const url = this.router.url.split(/[?#]/)[0];
+    const segments = url.split('/');
     const valid = ['maven', 'npm', 'docker', 'pypi', 'cargo', 'golang', 'helm', 'nuget', 'ruby'];
 
-    return valid.includes(segments[1]) || this.router.url === '/repositories';
+    return valid.includes(segments[1]) || url === '/repositories';
   }
 }
