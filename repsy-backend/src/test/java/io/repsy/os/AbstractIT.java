@@ -136,6 +136,10 @@ public abstract class AbstractIT {
   protected static final String TEST_SSO_ENCRYPT_KEY =
       "rvK/9hTFGOLTeYSBALRxl4zjxdlW/NxHacLIN4fGCJM=";
 
+  /** The master key of the storage encryption in the integration tests (RPS-2950). */
+  protected static final String TEST_STORAGE_ENCRYPT_KEY =
+      "Y46AJg70Nm44GAjdhEXlL/E7XqeJjEG/GqQ7gBX4oVc=";
+
   /**
    * The BCrypt hash of {@link #VALID_PASSWORD}, made once per JVM. A BCrypt hash at the production
    * work factor costs about 100 ms of CPU, and before this every test that made a user paid for
@@ -206,6 +210,9 @@ public abstract class AbstractIT {
     registry.add("repsy.retention.interval", () -> "PT24H");
     // The key of the SSO client secret (SSO_ENCRYPT_KEY, RPS-2930), a test-only value.
     registry.add("repsy.crypto.keys.sso", () -> TEST_SSO_ENCRYPT_KEY);
+    // The master key of the storage encryption (STORAGE_ENCRYPT_KEY, RPS-2950), a test-only value.
+    // Set for every IT, so the classes that turn the encryption on need no context of their own.
+    registry.add("repsy.crypto.keys.storage", () -> TEST_STORAGE_ENCRYPT_KEY);
     // RPS-2931: the test IdP of SsoOidcLoginIT is plain http on 127.0.0.1; set here, not on the IT,
     // so it shares the context of the other ITs (ContextBudgetIT).
     registry.add("repsy.sso.http.allowed-hosts", () -> "127.0.0.1");

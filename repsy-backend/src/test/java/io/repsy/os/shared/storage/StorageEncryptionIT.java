@@ -22,6 +22,7 @@ import static org.springframework.http.HttpHeaders.RANGE;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import io.repsy.libs.storage.core.dtos.StoragePath;
 import io.repsy.libs.storage.gateway.encryption.format.EncryptionAlgorithm;
 import io.repsy.libs.storage.gateway.encryption.format.ObjectHeader;
 import io.repsy.libs.storage.gateway.encryption.strategies.EncryptedStorageStrategy;
@@ -44,11 +45,10 @@ import org.springframework.test.context.TestPropertySource;
  * range download answer the plaintext, and the usage counts plaintext bytes.
  */
 @DisplayName("Storage encryption")
+// The same properties as HstsHeaderIT, so the two classes share one context (ContextBudgetIT); the
+// master key (repsy.crypto.keys.storage) is set for every IT in AbstractIT.
 @TestPropertySource(
-    properties = {
-      "repsy.storage.encryption.enabled=true",
-      "repsy.crypto.keys.storage=c3RvcmFnZS1lbmNyeXB0aW9uLWl0LW1hc3Rlci1rZXk="
-    })
+    properties = {"APP_HSTS_MAX_AGE=31536000", "repsy.storage.encryption.enabled=true"})
 class StorageEncryptionIT extends AbstractIT {
 
   private static final String JAR = "com/example/enc/1.0/enc-1.0.jar";
@@ -120,6 +120,12 @@ class StorageEncryptionIT extends AbstractIT {
     assertThat(range.getContentAsByteArray())
         .isEqualTo(Arrays.copyOfRange(content, (int) start, (int) start + 1000));
 
-    assertThat(this.reloadRepo(this.repo.getName()).getDiskUsage()).isEqualTo(SIZE);
+    // The repo's disk_usage column is updated by an @Async listener that cannot see this test's
+    // uncommitted repo, so the usage is read where it is computed: the storage strategy.
+    assertThat(
+            this.storageStrategyRegistry
+                .get(RepoType.MAVEN)
+                .calculatePathUsage(StoragePath.of(this.repo.getId(), JAR)))
+        .isEqualTo(SIZE);
   }
 }
