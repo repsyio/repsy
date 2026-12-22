@@ -186,6 +186,14 @@ export function bodyFor(operationId: string, world: Pick<SweepWorld, 'fresh'>): 
       return { name: 'e2e-sweep-token' };
     case 'createMavenKeyStore':
       return { allowedKeyserverId: 'none' };
+    // The bodies of OpenApiOperationRoleSweepIT: the ADMIN routes validate the body before they check the role.
+    case 'createTeam':
+      return { name: 'e2e-sweep-team' };
+    case 'grantTeamRepo':
+    case 'grantTeamAllRepos':
+      return { permission: 'READ' };
+    case 'saveSsoConnection':
+      return { protocol: 'OIDC', enabled: false };
     default:
       return {};
   }
