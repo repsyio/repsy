@@ -43,10 +43,17 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
  * (RPS-2951, {@link EnabledCondition}).
  */
 @Configuration
-@Conditional(StorageEncryptionConfig.EnabledCondition.class)
 public class StorageEncryptionConfig {
 
+  /** The property that names the target of the migration to encrypted storage (RPS-2970). */
+  public static final String MIGRATION_TARGET_PROPERTY = "repsy.storage.migration.target";
+
+  /**
+   * The repository keys: with the encryption on, and for the migration to encrypted storage
+   * (RPS-2970), which encrypts the copies with them while the installation still stores plaintext.
+   */
   @Bean
+  @Conditional(StorageEncryptionConfig.KeysCondition.class)
   public RepoKeyProvider repoKeyProvider(
       final RepoStorageKeyTxService repoStorageKeyTxService,
       final StorageMasterKeyService storageMasterKeyService) {
@@ -58,6 +65,7 @@ public class StorageEncryptionConfig {
    * post-processor is created, so it is an ordinary bean with its transactions.
    */
   @Bean
+  @Conditional(StorageEncryptionConfig.EnabledCondition.class)
   public static BeanPostProcessor storageEncryptionPostProcessor(
       final ObjectProvider<RepoKeyProvider> repoKeyProvider) {
     return new BeanPostProcessor() {
@@ -114,6 +122,25 @@ public class StorageEncryptionConfig {
     /** The same decision from the two settings, for code that is not a condition. */
     public static boolean isOn(final boolean enabled, final String backend) {
       return enabled || REPSY_CLOUD_BACKEND.equals(backend);
+    }
+  }
+
+  /**
+   * Whether the repository keys are needed: the encryption is on, or a migration to encrypted
+   * storage is configured ({@code repsy.storage.migration.target}, RPS-2970).
+   */
+  public static class KeysCondition extends SpringBootCondition {
+
+    @Override
+    public ConditionOutcome getMatchOutcome(
+        final ConditionContext context, final AnnotatedTypeMetadata metadata) {
+      final var target = context.getEnvironment().getProperty(MIGRATION_TARGET_PROPERTY, "");
+
+      if (!target.isBlank()) {
+        return ConditionOutcome.match("a storage migration target is configured");
+      }
+
+      return new EnabledCondition().getMatchOutcome(context, metadata);
     }
   }
 }

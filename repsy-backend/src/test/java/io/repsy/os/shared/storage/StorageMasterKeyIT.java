@@ -31,6 +31,7 @@ import io.repsy.os.AbstractIT;
 import io.repsy.os.shared.crypto.CryptoProperties;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.os.shared.storage.configs.StorageEncryptionProperties;
+import io.repsy.os.shared.storage.configs.StorageMigrationProperties;
 import io.repsy.os.shared.storage.exceptions.StorageEncryptionNotReadyException;
 import io.repsy.os.shared.storage.keys.RepoKeyProvider;
 import io.repsy.os.shared.storage.repositories.RepoStorageKeyRepository;
@@ -102,7 +103,8 @@ class StorageMasterKeyIT extends AbstractIT {
         new StorageEncryptionProperties(true, keyFile),
         new CryptoProperties(
             environmentKey.isEmpty() ? Map.of() : Map.of("storage", environmentKey)),
-        "file-system");
+        "file-system",
+        new StorageMigrationProperties(null));
   }
 
   private int auditEvents(final String action) {

@@ -28,6 +28,7 @@ import io.repsy.core.error_handling.exceptions.ItemAlreadyExistException;
 import io.repsy.os.generated.model.StorageEncryptionState;
 import io.repsy.os.shared.crypto.CryptoProperties;
 import io.repsy.os.shared.storage.configs.StorageEncryptionProperties;
+import io.repsy.os.shared.storage.configs.StorageMigrationProperties;
 import io.repsy.os.shared.storage.entities.RepoStorageKey;
 import io.repsy.os.shared.storage.entities.StorageMasterKey;
 import io.repsy.os.shared.storage.exceptions.StorageEncryptionNotReadyException;
@@ -80,7 +81,8 @@ class StorageMasterKeyServiceTest {
         new StorageEncryptionProperties(enabled, keyFile),
         new CryptoProperties(
             environmentKey.isEmpty() ? Map.of() : Map.of("storage", environmentKey)),
-        "file-system");
+        "file-system",
+        new StorageMigrationProperties(null));
   }
 
   private static StorageMasterKey keyRecord(final byte[] key, final @Nullable Instant confirmed) {

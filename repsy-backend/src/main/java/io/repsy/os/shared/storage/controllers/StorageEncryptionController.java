@@ -23,12 +23,14 @@ import io.repsy.libs.multiport.annotations.RestApiPort;
 import io.repsy.os.generated.model.RepoStorageKeyInfo;
 import io.repsy.os.generated.model.StorageEncryptionDiagnosticsInfo;
 import io.repsy.os.generated.model.StorageEncryptionInfo;
+import io.repsy.os.generated.model.StorageMigrationInfo;
 import io.repsy.os.generated.model.StorageRecoveryConfirmForm;
 import io.repsy.os.shared.auth.PanelAuthHelper;
 import io.repsy.os.shared.storage.services.RepoStorageKeyService;
 import io.repsy.os.shared.storage.services.RepoStorageRekeyService;
 import io.repsy.os.shared.storage.services.StorageEncryptionDiagnosticsService;
 import io.repsy.os.shared.storage.services.StorageMasterKeyService;
+import io.repsy.os.shared.storage.services.StorageMigrationService;
 import io.repsy.os.shared.utils.MultiPortNames;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -49,8 +51,9 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * The key page of the storage encryption (RPS-2951): the state of the master key, its first setup
  * in the panel (generate, download the recovery file, confirm it) and the diagnostics; its
- * rotation, and the storage key and rekey of a repository (RPS-2952). An ADMIN with a login only: a
- * personal access token is refused with 403 whatever its scopes, as is a USER.
+ * rotation, and the storage key and rekey of a repository (RPS-2952); the migration of the
+ * installation to encrypted storage (RPS-2970). An ADMIN with a login only: a personal access token
+ * is refused with 403 whatever its scopes, as is a USER.
  */
 @RestApiPort(MultiPortNames.PORT_API)
 @RestController
@@ -59,12 +62,14 @@ public class StorageEncryptionController {
 
   private static final String ROOT = "/api/storage-encryption";
   private static final String REPO_KEY = "/api/repos/{repoName}/storage-key";
+  private static final String MIGRATION = "/api/storage-migration";
 
   private final PanelAuthHelper panelAuth;
   private final StorageMasterKeyService storageMasterKeyService;
   private final StorageEncryptionDiagnosticsService diagnosticsService;
   private final RepoStorageKeyService repoStorageKeyService;
   private final RepoStorageRekeyService repoStorageRekeyService;
+  private final StorageMigrationService storageMigrationService;
 
   @GetMapping(ROOT)
   public StorageEncryptionInfo getStorageEncryption(
@@ -172,5 +177,33 @@ public class StorageEncryptionController {
 
     return ResponseEntities.accepted(
         URI.create("/api/repos/" + info.getRepoName() + "/storage-key"));
+  }
+
+  @GetMapping(MIGRATION)
+  public StorageMigrationInfo getStorageMigration(
+      @RequestHeader(AUTHORIZATION) final String authHeader) {
+
+    this.panelAuth.authenticateAdminLogin(authHeader);
+
+    return this.storageMigrationService.getInfo();
+  }
+
+  @PostMapping(MIGRATION + "/actions/start")
+  public ResponseEntity<Void> startStorageMigration(
+      @RequestHeader(AUTHORIZATION) final String authHeader) {
+
+    this.panelAuth.authenticateAdminLogin(authHeader);
+    this.storageMigrationService.start();
+
+    return ResponseEntities.accepted(URI.create(MIGRATION));
+  }
+
+  @PostMapping(MIGRATION + "/actions/stop")
+  public StorageMigrationInfo stopStorageMigration(
+      @RequestHeader(AUTHORIZATION) final String authHeader) {
+
+    this.panelAuth.authenticateAdminLogin(authHeader);
+
+    return this.storageMigrationService.stop();
   }
 }
