@@ -33,11 +33,11 @@ public interface RepoStorageRekeyRepository extends JpaRepository<RepoStorageRek
   /** The newest rekey of the repository, for the key page. */
   Optional<RepoStorageRekey> findFirstByRepoIdOrderByStartedAtDescIdDesc(UUID repoId);
 
-  @Modifying
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query("update RepoStorageRekey r set r.movedObjects = r.movedObjects + :count where r.id = :id")
   int addMovedObjects(@Param("id") UUID id, @Param("count") long count);
 
-  @Modifying
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query("delete from RepoStorageRekey r where r.repoId = :repoId")
   int deleteAllByRepoId(@Param("repoId") UUID repoId);
 }

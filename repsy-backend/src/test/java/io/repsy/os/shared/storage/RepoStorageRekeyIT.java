@@ -189,7 +189,7 @@ class RepoStorageRekeyIT extends AbstractIT {
     this.assertReadable(PATHS);
     assertThat(this.strategy().listDirectoryContents(this.pathOf("com/example/rekey/")))
         .extracting(item -> item.getName())
-        .containsExactly("1.0", "2.0");
+        .containsExactly("1.0/", "2.0/");
     this.write(WRITTEN_DURING);
     this.assertReadable(List.of(WRITTEN_DURING));
     this.mockMvc
@@ -239,6 +239,8 @@ class RepoStorageRekeyIT extends AbstractIT {
   @DisplayName("a repository that has stored nothing has no key to replace")
   void repositoryWithoutKey() throws Exception {
     this.repo = this.seedRepo(RepoType.MAVEN, uniqueRepoName("rekey-empty"));
+    // No key: the repository has stored nothing encrypted (rolled back with the test).
+    this.jdbcTemplate.update("delete from repo_storage_key where repo_id = ?", this.repo.getId());
 
     this.mockMvc
         .perform(

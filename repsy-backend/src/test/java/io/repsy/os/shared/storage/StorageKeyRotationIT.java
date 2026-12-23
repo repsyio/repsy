@@ -153,15 +153,27 @@ class StorageKeyRotationIT extends AbstractIT {
     }
   }
 
+  /** The wrapped keys of the repository as stored now; the entities themselves are rewrapped. */
+  private List<String> wrappedKeys() {
+    return this.repoStorageKeyRepository
+        .findAllByRepoIdOrderByCreatedAtAscIdAsc(this.repo.getId())
+        .stream()
+        .map(RepoStorageKey::getWrappedKey)
+        .toList();
+  }
+
   private void assertRotated(
-      final String oldKeyId, final String newKeyId, final List<RepoStorageKey> before) {
+      final String oldKeyId, final String newKeyId, final List<String> before) {
     this.entityManager.flush();
     this.entityManager.clear();
     final var after =
         this.repoStorageKeyRepository.findAllByRepoIdOrderByCreatedAtAscIdAsc(this.repo.getId());
 
-    assertThat(after).isNotEmpty().hasSameSizeAs(before).allMatch(key -> newKeyId.equals(key.getMasterKeyId()));
-    assertThat(after.getFirst().getWrappedKey()).isNotEqualTo(before.getFirst().getWrappedKey());
+    assertThat(after)
+        .isNotEmpty()
+        .hasSameSizeAs(before)
+        .allMatch(key -> newKeyId.equals(key.getMasterKeyId()));
+    assertThat(after).extracting(RepoStorageKey::getWrappedKey).doesNotContainAnyElementsOf(before);
     assertThat(this.txService.findCurrentKey().orElseThrow().getKeyId()).isEqualTo(newKeyId);
     assertThat(this.storageMasterKeyRepository.findAll())
         .filteredOn(key -> key.getKeyId().equals(oldKeyId))
@@ -186,8 +198,7 @@ class StorageKeyRotationIT extends AbstractIT {
   @DisplayName("STORAGE_ENCRYPT_KEY_PREVIOUS rotates at startup, writes no object, keeps the data")
   void environmentRotation() throws Exception {
     this.writeObjects();
-    final var before =
-        this.repoStorageKeyRepository.findAllByRepoIdOrderByCreatedAtAscIdAsc(this.repo.getId());
+    final var before = this.wrappedKeys();
     final var files = this.storedFiles();
     final var oldKeyId =
         RecoveryFileUtils.keyIdOf(Base64.getDecoder().decode(TEST_STORAGE_ENCRYPT_KEY));
@@ -211,8 +222,7 @@ class StorageKeyRotationIT extends AbstractIT {
       "a rotation in the panel needs the new recovery file, then rewraps and keeps the data")
   void panelRotation() throws Exception {
     this.writeObjects();
-    final var before =
-        this.repoStorageKeyRepository.findAllByRepoIdOrderByCreatedAtAscIdAsc(this.repo.getId());
+    final var before = this.wrappedKeys();
     final var files = this.storedFiles();
     final var oldKey = Base64.getDecoder().decode(TEST_STORAGE_ENCRYPT_KEY);
     final var keyFile = this.tempDir.resolve("keys/storage-master-key.txt");

@@ -67,7 +67,7 @@ public interface RepoStorageKeyRepository extends JpaRepository<RepoStorageKey, 
    * Schedules the shredding of the keys of a deleted repository (RPS-2952), or cancels it with a
    * null {@code shredAfter}.
    */
-  @Modifying
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query("update RepoStorageKey k set k.shredAfter = :shredAfter where k.repoId = :repoId")
   int updateShredAfter(
       @Param("repoId") UUID repoId, @Param("shredAfter") @Nullable Instant shredAfter);
