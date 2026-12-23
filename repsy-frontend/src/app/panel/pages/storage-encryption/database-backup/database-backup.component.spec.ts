@@ -99,7 +99,7 @@ describe('DatabaseBackupComponent', () => {
     expect(query('database-backup-state')!.textContent!.trim()).toBe('On');
     expect(query('database-backup-store')!.textContent).toContain('s3://backups/repsy/');
     const rows = fixture.nativeElement.querySelectorAll('[data-testid="database-backup-item"]');
-    expect(rows.length).toBe(2);
+    expect(rows).toHaveSize(2);
     expect(rows[0].textContent).not.toContain('needs the recovery file');
     expect(rows[1].textContent).toContain('needs the recovery file of this key');
   });

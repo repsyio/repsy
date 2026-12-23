@@ -84,10 +84,12 @@ class BackupStoreResolverTest {
   @Test
   @DisplayName("has no directory fallback with the repsy-cloud storage, and needs a store")
   void noStore() {
-    assertThatThrownBy(() -> resolver(null, properties(this.dir, null), "repsy-cloud").resolve())
+    final var onRepsyCloud = resolver(null, properties(this.dir, null), "repsy-cloud");
+    assertThatThrownBy(onRepsyCloud::resolve)
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("repsy-cloud");
-    assertThatThrownBy(() -> resolver(null, properties(null, null), "file-system").resolve())
+    final var withoutDirectory = resolver(null, properties(null, null), "file-system");
+    assertThatThrownBy(withoutDirectory::resolve)
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("REPSY_BACKUP_DIRECTORY");
   }

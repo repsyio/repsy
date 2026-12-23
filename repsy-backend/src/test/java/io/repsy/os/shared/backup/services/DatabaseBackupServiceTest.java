@@ -226,19 +226,19 @@ class DatabaseBackupServiceTest {
 
     final var notEmpty = mock(Flyway.class, RETURNS_DEEP_STUBS);
     when(notEmpty.info().applied()).thenReturn(new MigrationInfo[] {mock(MigrationInfo.class)});
-    assertThatThrownBy(() -> this.restoreService("latest", key(1)).restoreIfRequested(notEmpty))
+    final var intoUsedDatabase = this.restoreService("latest", key(1));
+    assertThatThrownBy(() -> intoUsedDatabase.restoreIfRequested(notEmpty))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("not empty");
 
-    assertThatThrownBy(
-            () -> this.restoreService("latest", key(3)).restoreIfRequested(emptyDatabase()))
+    final var empty = emptyDatabase();
+    final var withOtherKey = this.restoreService("latest", key(3));
+    assertThatThrownBy(() -> withOtherKey.restoreIfRequested(empty))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("opens with master key");
 
-    assertThatThrownBy(
-            () ->
-                this.restoreService("repsy-db-other.h2.rbk", key(1))
-                    .restoreIfRequested(emptyDatabase()))
+    final var ofMissingName = this.restoreService("repsy-db-other.h2.rbk", key(1));
+    assertThatThrownBy(() -> ofMissingName.restoreIfRequested(empty))
         .isInstanceOf(IllegalStateException.class);
 
     final var properties = this.properties(true, 2, "latest");
@@ -249,7 +249,7 @@ class DatabaseBackupServiceTest {
             this.dumper,
             new CryptoProperties(Map.of()),
             new StorageEncryptionProperties(true, null));
-    assertThatThrownBy(() -> noKey.restoreIfRequested(emptyDatabase()))
+    assertThatThrownBy(() -> noKey.restoreIfRequested(empty))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("master key");
   }
@@ -263,8 +263,9 @@ class DatabaseBackupServiceTest {
     bytes[bytes.length - 1] ^= 1;
     Files.write(file, bytes);
 
-    assertThatThrownBy(
-            () -> this.restoreService("latest", key(1)).restoreIfRequested(emptyDatabase()))
+    final var restore = this.restoreService("latest", key(1));
+    final var empty = emptyDatabase();
+    assertThatThrownBy(() -> restore.restoreIfRequested(empty))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("cannot be restored");
     assertThat(this.dumper.restored).isEmpty();
@@ -338,13 +339,13 @@ class DatabaseBackupServiceTest {
   @Test
   @DisplayName("checks at start that the backup can run")
   void checksAtStart() {
-    assertThatCode(
-            () -> this.service(this.properties(null, 2, null), FS).afterSingletonsInstantiated())
-        .doesNotThrowAnyException();
-    assertThatCode(() -> this.service().afterSingletonsInstantiated()).doesNotThrowAnyException();
+    final var off = this.service(this.properties(null, 2, null), FS);
+    assertThatCode(off::afterSingletonsInstantiated).doesNotThrowAnyException();
+    final var on = this.service();
+    assertThatCode(on::afterSingletonsInstantiated).doesNotThrowAnyException();
 
-    assertThatThrownBy(
-            () -> this.service(this.properties(true, 0, null), FS).afterSingletonsInstantiated())
+    final var keepingNone = this.service(this.properties(true, 0, null), FS);
+    assertThatThrownBy(keepingNone::afterSingletonsInstantiated)
         .hasMessageContaining("REPSY_BACKUP_KEEP");
 
     final var byDefault = this.service(this.properties(null, 2, null), CLOUD);
@@ -354,12 +355,13 @@ class DatabaseBackupServiceTest {
         .hasMessageContaining("REPSY_BACKUP_S3_BUCKET");
     assertThat(byDefault.getInfo().getLastError()).contains("REPSY_BACKUP_S3_BUCKET");
 
-    assertThatThrownBy(
-            () -> this.service(this.properties(true, 2, null), CLOUD).afterSingletonsInstantiated())
+    final var explicitlyOn = this.service(this.properties(true, 2, null), CLOUD);
+    assertThatThrownBy(explicitlyOn::afterSingletonsInstantiated)
         .isInstanceOf(IllegalStateException.class);
 
     when(this.masterKeys.isEnabled()).thenReturn(false);
-    assertThatThrownBy(() -> this.service().afterSingletonsInstantiated())
+    final var withoutEncryption = this.service();
+    assertThatThrownBy(withoutEncryption::afterSingletonsInstantiated)
         .hasMessageContaining("STORAGE_ENCRYPTION_ENABLED");
   }
 

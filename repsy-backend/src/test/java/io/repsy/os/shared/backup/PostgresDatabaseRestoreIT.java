@@ -71,7 +71,7 @@ class PostgresDatabaseRestoreIT extends AbstractDatabaseRestoreIT {
 
   @Override
   protected String dialect() {
-    return PostgresDatabaseDumper.DIALECT;
+    return PostgresDatabaseDumper.DUMP_DIALECT;
   }
 
   @Override

@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.repsy.os.RepsyApplication;
 import io.repsy.os.server.protocols.maven.shared.storage.services.MavenStorageService;
+import io.repsy.os.shared.backup.dtos.StoredBackup;
 import io.repsy.os.shared.backup.services.DatabaseBackupService;
 import io.repsy.os.shared.backup.services.DatabaseRestoreService;
 import io.repsy.os.shared.repo.services.RepoTxService;
@@ -158,7 +159,7 @@ abstract class AbstractDatabaseRestoreIT {
       assertThat(jar.body()).isEqualTo(JAR_CONTENT);
       assertThat(this.get(restored, POM_PATH).body()).contains("<artifactId>backup-lib");
       assertThat(restored.getBean(DatabaseBackupService.class).list())
-          .extracting(backup -> backup.name())
+          .extracting(StoredBackup::name)
           .contains(backupName);
     }
   }

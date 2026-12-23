@@ -130,22 +130,21 @@ class BackupFormatUtilsTest {
   @Test
   @DisplayName("refuses what is no backup, or a damaged header")
   void refusesOtherContent() {
-    assertThatThrownBy(
-            () ->
-                BackupFormatUtils.readHeader(
-                    new ByteArrayInputStream(
-                        "PK\u0003\u0004 a zip".getBytes(StandardCharsets.UTF_8))))
+    final var zip =
+        new ByteArrayInputStream("PK\u0003\u0004 a zip".getBytes(StandardCharsets.UTF_8));
+    assertThatThrownBy(() -> BackupFormatUtils.readHeader(zip))
         .isInstanceOf(IOException.class)
         .hasMessageContaining("not a Repsy database backup");
 
-    final var truncated = "RPSYDBK1\u0001\u0010mk".getBytes(StandardCharsets.ISO_8859_1);
-    assertThatThrownBy(() -> BackupFormatUtils.readHeader(new ByteArrayInputStream(truncated)))
+    final var truncated =
+        new ByteArrayInputStream("RPSYDBK1\u0001\u0010mk".getBytes(StandardCharsets.ISO_8859_1));
+    assertThatThrownBy(() -> BackupFormatUtils.readHeader(truncated))
         .isInstanceOf(IOException.class)
         .hasMessageContaining("damaged");
 
-    final var empty = "RPSYDBK1\u0001\u0000".getBytes(StandardCharsets.ISO_8859_1);
-    assertThatThrownBy(() -> BackupFormatUtils.readHeader(new ByteArrayInputStream(empty)))
-        .isInstanceOf(IOException.class);
+    final var empty =
+        new ByteArrayInputStream("RPSYDBK1\u0001\u0000".getBytes(StandardCharsets.ISO_8859_1));
+    assertThatThrownBy(() -> BackupFormatUtils.readHeader(empty)).isInstanceOf(IOException.class);
   }
 
   @Test
@@ -153,8 +152,9 @@ class BackupFormatUtilsTest {
   void refusesOversizedFields() {
     final var plain = this.dir.resolve("dump");
     final var target = this.dir.resolve("backup");
+    final var backupKey = key(7);
 
-    assertThatThrownBy(() -> BackupFormatUtils.encrypt(plain, target, key(7), "", "postgresql"))
+    assertThatThrownBy(() -> BackupFormatUtils.encrypt(plain, target, backupKey, "", "postgresql"))
         .isInstanceOf(IllegalArgumentException.class);
   }
 }

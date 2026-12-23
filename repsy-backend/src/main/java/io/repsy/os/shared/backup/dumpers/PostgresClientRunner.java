@@ -57,7 +57,7 @@ public class PostgresClientRunner {
         process.destroyForcibly();
         throw new IOException("%s did not finish in %s".formatted(tool, timeout));
       }
-    } catch (final InterruptedException e) {
+    } catch (final InterruptedException _) {
       process.destroyForcibly();
       Thread.currentThread().interrupt();
       throw new InterruptedIOException(tool + " was interrupted");

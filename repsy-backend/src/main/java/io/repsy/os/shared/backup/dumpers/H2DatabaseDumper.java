@@ -33,7 +33,7 @@ import javax.sql.DataSource;
  */
 public class H2DatabaseDumper implements DatabaseDumper {
 
-  public static final String DIALECT = "h2";
+  public static final String DUMP_DIALECT = "h2";
 
   private final DataSource dataSource;
 
@@ -43,7 +43,7 @@ public class H2DatabaseDumper implements DatabaseDumper {
 
   @Override
   public String dialect() {
-    return DIALECT;
+    return DUMP_DIALECT;
   }
 
   @Override

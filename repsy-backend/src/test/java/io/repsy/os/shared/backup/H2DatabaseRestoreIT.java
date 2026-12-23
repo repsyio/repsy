@@ -46,7 +46,7 @@ class H2DatabaseRestoreIT extends AbstractDatabaseRestoreIT {
 
   @Override
   protected String dialect() {
-    return H2DatabaseDumper.DIALECT;
+    return H2DatabaseDumper.DUMP_DIALECT;
   }
 
   private Map<String, String> database(final String name) {

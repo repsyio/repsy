@@ -36,7 +36,7 @@ import org.jspecify.annotations.Nullable;
  */
 public class PostgresDatabaseDumper implements DatabaseDumper {
 
-  public static final String DIALECT = "postgresql";
+  public static final String DUMP_DIALECT = "postgresql";
 
   private static final String JDBC_PREFIX = "jdbc:";
   private static final int DEFAULT_PORT = 5432;
@@ -56,7 +56,7 @@ public class PostgresDatabaseDumper implements DatabaseDumper {
 
   @Override
   public String dialect() {
-    return DIALECT;
+    return DUMP_DIALECT;
   }
 
   @Override
@@ -105,7 +105,7 @@ public class PostgresDatabaseDumper implements DatabaseDumper {
      */
     public static Connection parse(
         final String jdbcUrl, final @Nullable String username, final @Nullable String password) {
-      if (!jdbcUrl.startsWith(JDBC_PREFIX + DIALECT + "://")) {
+      if (!jdbcUrl.startsWith(JDBC_PREFIX + DUMP_DIALECT + "://")) {
         throw new IllegalArgumentException("Not a PostgreSQL JDBC URL with a host");
       }
 

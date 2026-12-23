@@ -48,6 +48,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
@@ -372,23 +373,27 @@ public class DatabaseBackupService implements SmartInitializingSingleton {
         .currentKey(backup.keyId().equals(currentKeyId));
   }
 
-  /** The backup key and the id of the master key it was derived from. */
-  private static final class DerivedKey {
+  /**
+   * The backup key and the id of the master key it was derived from. Equality compares the key
+   * bytes, and {@link #toString()} leaves them out.
+   */
+  private record DerivedKey(String keyId, byte[] bytes) {
 
-    private final String keyId;
-    private final byte[] bytes;
-
-    DerivedKey(final String keyId, final byte[] bytes) {
-      this.keyId = keyId;
-      this.bytes = bytes;
+    @Override
+    public boolean equals(final @Nullable Object other) {
+      return other instanceof final DerivedKey key
+          && this.keyId.equals(key.keyId)
+          && Arrays.equals(this.bytes, key.bytes);
     }
 
-    String keyId() {
-      return this.keyId;
+    @Override
+    public int hashCode() {
+      return Objects.hash(this.keyId, Arrays.hashCode(this.bytes));
     }
 
-    byte[] bytes() {
-      return this.bytes;
+    @Override
+    public String toString() {
+      return "DerivedKey[keyId=" + this.keyId + "]";
     }
   }
 }
