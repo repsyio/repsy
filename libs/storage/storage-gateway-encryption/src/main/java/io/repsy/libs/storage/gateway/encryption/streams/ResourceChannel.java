@@ -27,8 +27,9 @@ import org.springframework.core.io.Resource;
 /**
  * The stored bytes of an object after its {@code offset} first bytes, as a read-only seekable
  * channel, for the seekable decryption of Tink. A forward move skips on the open stream of the
- * resource; a backward move opens the resource again. Storage that serves ranges (RPS-2957) can
- * later replace the skip with a ranged read.
+ * resource; a backward move opens the resource again. It is the fallback for storage that reads an
+ * object only as a stream: storage that reads it as a seekable channel goes through {@link
+ * OffsetChannel} instead (RPS-2957).
  */
 final class ResourceChannel implements SeekableByteChannel {
 
