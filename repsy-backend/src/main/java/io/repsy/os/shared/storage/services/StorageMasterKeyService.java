@@ -619,19 +619,29 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
   }
 
   private Optional<byte[]> loadKey() {
-    final var environment = this.environmentKey;
+    return loadKey(this.environmentKey, this.keyFile);
+  }
+
+  /**
+   * The master key as the start reads it, before the database exists (RPS-2971: the restore of a
+   * backup needs it before Flyway runs): {@code environmentKey} ({@code STORAGE_ENCRYPT_KEY}) wins,
+   * else the key file, which may be a recovery file copied there.
+   *
+   * @throws IllegalStateException when the key or the file is not valid
+   */
+  public static Optional<byte[]> loadKey(
+      final @Nullable String environmentKey, final @Nullable Path keyFile) {
+    final var environment = blankToNull(environmentKey);
 
     if (environment != null) {
       return Optional.of(decodeEnvironmentKey(environment));
     }
 
-    final var file = this.keyFile;
-
-    if (file == null || !Files.isRegularFile(file)) {
+    if (keyFile == null || !Files.isRegularFile(keyFile)) {
       return Optional.empty();
     }
 
-    return Optional.of(readKeyFile(file));
+    return Optional.of(readKeyFile(keyFile));
   }
 
   private static byte[] decodeEnvironmentKey(final String environment) {

@@ -158,6 +158,7 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
    *   <li>{@code AuditEventController}: {@code listAuditEvents}, {@code exportAuditEvents}
    *       (RPS-2848).
    *   <li>{@code StorageEncryptionController}: every operation (RPS-2951, RPS-2952).
+   *   <li>{@code DatabaseBackupController}: every operation (RPS-2971).
    * </ul>
    *
    * The e2e role sweep ({@code e2e/tests/api/role-sweep.spec.ts}, {@code e2e/README.md} "USER-role
@@ -206,7 +207,9 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "confirmStorageKeyRotation",
           "cancelStorageKeyRotation",
           "getRepoStorageKey",
-          "rekeyRepoStorage");
+          "rekeyRepoStorage",
+          "getDatabaseBackups",
+          "runDatabaseBackup");
 
   /**
    * RPS-2933: the operations that answer 403 because single sign-on refuses a password: a user that

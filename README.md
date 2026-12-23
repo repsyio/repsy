@@ -724,6 +724,49 @@ Deleting `1.0.0+a` when there is no such entry (the usual case) still deletes `1
 
 The Docker image looks for such jars in `/app/ext`. When the directory holds at least one `*.jar`, `entrypoint.sh` starts Spring Boot's `PropertiesLauncher` with `-Dloader.path=/app/ext`, so those jars join the classpath. With the directory empty or missing the image starts exactly as before (`java -jar app.jar`). Build a derived image with `FROM` this image and `COPY` the jars into `/app/ext`. The storage interface has no stability promise between releases: build a plugin against the Repsy release it runs on.
 
+### Database backup and restore
+
+The stored artifacts are useless without the database: it holds the repositories, the versions and the wrapped keys of the storage encryption. Repsy backs the database up on a schedule, encrypted, so the loss of the machine does not lose the data (RPS-2971).
+
+- **When.** Off by default, on with `STORAGE_BACKEND=repsy-cloud`; `REPSY_BACKUP_ENABLED` overrides both. The backup needs the storage encryption (`STORAGE_ENCRYPTION_ENABLED`, always on with `repsy-cloud`): Repsy does not start with the backup on and the encryption off.
+- **What.** H2 is dumped with `SCRIPT` (SQL from one snapshot, which a later H2 version still reads), PostgreSQL with `pg_dump` in its custom format; the image carries the PostgreSQL 18 client, which also dumps older servers. A manual installation needs `pg_dump` and `pg_restore` of the server's major version or newer on the `PATH`, or at `REPSY_BACKUP_PG_DUMP` and `REPSY_BACKUP_PG_RESTORE`.
+- **How it is protected.** The dump is encrypted before it leaves the machine (AES-256-GCM streaming, the algorithm of the artifacts) with a key derived from the storage master key (HKDF-SHA-256), and only the ciphertext is stored. The plaintext dump exists only in an owner-only temporary directory during the run. Each backup is named `repsy-db-<time>-<master key id>.<h2|postgresql>.rbk`.
+- **Where.** With `repsy-cloud`, under the `backups/` prefix of the account in Repsy Cloud, through the storage plugin; until the plugin of your release provides that store, set `REPSY_BACKUP_S3_BUCKET` (the backup then reports why it cannot run, in the log and the panel, and the start goes on). Otherwise in the S3 bucket of `REPSY_BACKUP_S3_BUCKET` when it is set, else in `REPSY_BACKUP_DIRECTORY`. A directory on the same disk survives a damaged database, not a lost machine.
+- **Keeping.** The newest `REPSY_BACKUP_KEEP` backups are kept; older ones are deleted after each successful backup.
+- **Master key rotation.** A rotation (`STORAGE_ENCRYPT_KEY_PREVIOUS` or the key page) does not rewrite the stored backups. Repsy backs up under the new key within `REPSY_BACKUP_KEY_CHECK_INTERVAL` of the rotation, so the newest backup always opens with the current recovery file. Keep the recovery file of the old key until its backups have aged out, if you may need them.
+- **In the panel.** Security, Storage encryption shows the backups and the last runs, and backs up on demand (`GET /api/database-backups`, `POST /api/database-backups/actions/run`, ADMIN with a login). The audit log records `database-backup.start`, `database-backup.create` and `database-backup.restore`.
+
+| Variable | Description | Default |
+| --- | --- | --- |
+| `REPSY_BACKUP_ENABLED` | Turns the scheduled backup on or off | on with `repsy-cloud`, else off |
+| `REPSY_BACKUP_CRON` | When it runs, a Spring cron expression (seconds first) | `0 30 2 * * *` |
+| `REPSY_BACKUP_KEEP` | How many backups are kept | `7` |
+| `REPSY_BACKUP_KEY_CHECK_INTERVAL` | How often Repsy checks that the newest backup is under the current master key, and backs up at once when there is none yet or the key was rotated | `PT15M` |
+| `REPSY_BACKUP_DIRECTORY` | The directory store | `${STORAGE_BASE_PATH}/backups` |
+| `REPSY_BACKUP_S3_BUCKET`, `REPSY_BACKUP_S3_PREFIX`, `REPSY_BACKUP_S3_ENDPOINT`, `REPSY_BACKUP_S3_REGION`, `REPSY_BACKUP_S3_ACCESS_KEY`, `REPSY_BACKUP_S3_SECRET_KEY`, `REPSY_BACKUP_S3_PATH_STYLE` | An S3 compatible store; without access keys the default AWS credentials chain is used | prefix `backups/`, region `us-east-1` |
+| `REPSY_BACKUP_PG_DUMP`, `REPSY_BACKUP_PG_RESTORE`, `REPSY_BACKUP_PG_TIMEOUT` | The PostgreSQL client tools and how long one may run | `pg_dump`, `pg_restore`, `PT2H` |
+| `REPSY_BACKUP_RESTORE` | Restores a backup at this start (see below): `latest` or a backup name | empty |
+
+#### Restoring on a new machine
+
+You need an empty installation (a new data volume, and an empty PostgreSQL database if you use one), the recovery file of the master key, and the same storage and backup settings as before: with `repsy-cloud`, the same `REPSY_CLOUD_URL` and link token `REPSY_CLOUD_STORAGE_TOKEN`.
+
+1. Give Repsy the master key: copy the recovery file to `STORAGE_ENCRYPT_KEY_FILE` (mode 0600, in a directory only the Repsy user can read), or set `STORAGE_ENCRYPT_KEY` to its `master-key` value.
+2. Start the image once with the `restore` command (or set `REPSY_BACKUP_RESTORE=latest`):
+
+   ```bash
+   docker run -d --name repsy \
+     -v repsy-data:/app/data \
+     -v /secure/repsy-storage-recovery.txt:/app/data/storage/keys/storage-master-key.txt:ro \
+     -e STORAGE_BACKEND=repsy-cloud \
+     -e REPSY_CLOUD_URL=https://repsy.io \
+     -e REPSY_CLOUD_STORAGE_TOKEN="$LINK_TOKEN" \
+     repo.repsy.io/repsy/os/repsy-s3:<release> restore
+   ```
+
+   Before the migrations, Repsy picks the newest backup of its database type that the master key opens, decrypts it and loads it into the empty database; then the migrations newer than the backup run and Repsy starts on the restored data, reading the artifacts from the storage. `restore <name>` restores a given backup instead. The start fails, and changes nothing, when the database is not empty, the key is missing, or no backup opens with it.
+3. Remove the `restore` command (or `REPSY_BACKUP_RESTORE`) for the next starts: with it, a start on the now filled database fails on purpose.
+
 ### Content Security Policy
 
 Repsy sends a `Content-Security-Policy` header with the panel SPA (`GET /`, every deep SPA route)

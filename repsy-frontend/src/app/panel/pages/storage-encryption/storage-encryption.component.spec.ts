@@ -18,6 +18,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 
 import {
+  DatabaseBackupsApi,
   RepoStorageKeyInfo,
   RepoStorageRekeyState,
   StorageEncryptionApi,
@@ -85,6 +86,7 @@ const problem = (status: number, code: string): HttpErrorResponse =>
 describe('StorageEncryptionComponent', () => {
   let api: jasmine.SpyObj<StorageEncryptionApi>;
   let toast: jasmine.SpyObj<ToastService>;
+  let backupsApi: jasmine.SpyObj<DatabaseBackupsApi>;
   let fixture: ComponentFixture<StorageEncryptionComponent>;
 
   async function create(): Promise<void> {
@@ -121,10 +123,15 @@ describe('StorageEncryptionComponent', () => {
     api.getStorageEncryptionDiagnostics.and.returnValue(of(DIAGNOSTICS) as never);
     api.downloadStorageRecoveryFile.and.returnValue(of('key-id: mk-0123456789abcdef\n') as never);
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['show']);
+    backupsApi = jasmine.createSpyObj<DatabaseBackupsApi>('DatabaseBackupsApi', ['getDatabaseBackups']);
+    backupsApi.getDatabaseBackups.and.returnValue(
+      of({ enabled: false, running: false, dialect: 'h2', schedule: '0 30 2 * * *', keep: 7, backups: [] }) as never,
+    );
     TestBed.configureTestingModule({
       imports: [StorageEncryptionComponent],
       providers: [
         { provide: StorageEncryptionApi, useValue: api },
+        { provide: DatabaseBackupsApi, useValue: backupsApi },
         { provide: ToastService, useValue: toast },
       ],
     });

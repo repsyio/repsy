@@ -1,0 +1,106 @@
+<!-- RPS-2971: the encrypted database backup, in the card layout of the key page. -->
+<section data-testid="database-backup">
+  <div
+    class="flex w-full items-center justify-between rounded-t-[12px] border border-[#404141] bg-[#101112] p-4 sm:p-6"
+  >
+    <h3 class="font-medium text-[#FDFDFD]">Database backup</h3>
+    @if (info) {
+      <span data-testid="database-backup-state" class="text-[13px] text-[#9FA0A0]">
+        {{ info.enabled ? 'On' : 'Off' }}
+      </span>
+    }
+  </div>
+  <div
+    class="flex w-full flex-col gap-4 rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-4 text-[14px] text-[#9FA0A0] sm:p-6"
+  >
+    @if (info) {
+      <p>
+        The database is backed up encrypted with a key derived from the master key, so the stored artifacts can be
+        restored on a new machine with the backup and the recovery file (README, "Database backup and restore").
+      </p>
+      @if (info.enabled) {
+        <dl class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div>
+            <dt>Kept in</dt>
+            <dd data-testid="database-backup-store" class="text-white">{{ info.store ?? 'No store' }}</dd>
+          </div>
+          <div>
+            <dt>Schedule</dt>
+            <dd data-testid="database-backup-schedule" class="text-white">
+              {{ info.schedule }}, the newest {{ info.keep }} kept
+            </dd>
+          </div>
+          @if (info.lastSuccessAt) {
+            <div>
+              <dt>Last backup</dt>
+              <dd data-testid="database-backup-last-success" class="text-white">
+                {{ info.lastSuccessAt | date: 'medium' }}
+              </dd>
+            </div>
+          }
+        </dl>
+        @if (info.lastError) {
+          <p data-testid="database-backup-last-error" role="alert" class="text-error-500 text-[13px]">
+            The last backup failed{{ info.lastFailureAt ? ' at ' + (info.lastFailureAt | date: 'medium') : '' }}:
+            {{ info.lastError }}
+          </p>
+        }
+        <table class="w-full text-left">
+          <thead>
+            <tr>
+              <th class="py-1 font-normal">Backup</th>
+              <th class="py-1 font-normal">Taken</th>
+              <th class="py-1 font-normal">Size</th>
+              <th class="py-1 font-normal">Master key</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (backup of info.backups; track backup.name) {
+              <tr data-testid="database-backup-item">
+                <td class="py-1 break-all text-white">{{ backup.name }}</td>
+                <td class="py-1 text-white">{{ backup.createdAt | date: 'medium' }}</td>
+                <td class="py-1 text-white">{{ backup.size / 1024 | number: '1.0-0' }} KiB</td>
+                <td class="py-1 text-white">
+                  {{ backup.keyId }}{{ backup.currentKey ? '' : ' (needs the recovery file of this key)' }}
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4" class="py-1">No backup yet.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <p data-testid="database-backup-off">
+          The backup is off. It is on by default with the repsy-cloud storage backend; set REPSY_BACKUP_ENABLED=true to
+          turn it on.
+        </p>
+      }
+      <div class="flex flex-col gap-2 sm:flex-row">
+        <button
+          data-testid="database-backup-run"
+          type="button"
+          class="repsy-btn-secondary w-full sm:w-auto"
+          [disabled]="!canRun"
+          (click)="run()"
+        >
+          Back up now
+        </button>
+        <button data-testid="database-backup-reload" type="button" class="repsy-btn-secondary w-full sm:w-auto" (click)="load()">
+          Refresh
+        </button>
+      </div>
+      @if (actionError) {
+        <p data-testid="database-backup-error" role="alert" class="text-error-500 text-[13px]">{{ actionError }}</p>
+      }
+    } @else if (hasLoadFailed) {
+      <div data-testid="database-backup-load-failed" class="flex flex-col items-start gap-3">
+        <p>The database backups could not be loaded.</p>
+        <button data-testid="database-backup-retry" type="button" class="repsy-btn-secondary" (click)="load()">
+          Try again
+        </button>
+      </div>
+    }
+  </div>
+</section>

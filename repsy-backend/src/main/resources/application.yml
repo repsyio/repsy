@@ -365,6 +365,33 @@ repsy:
       initial-delay: ${DOCKER_MANIFEST_LAYOUT_REPAIR_INITIAL_DELAY:PT10M}
       interval: ${DOCKER_MANIFEST_LAYOUT_REPAIR_INTERVAL:PT24H}
 
+  # RPS-2971: the encrypted database backup. Off by default, on with STORAGE_BACKEND=repsy-cloud
+  # (REPSY_BACKUP_ENABLED overrides both); it needs the storage encryption, whose master key the
+  # backup key is derived from. H2 is dumped with SCRIPT, PostgreSQL with pg_dump (the client is in
+  # the image). The backups go to the store of the storage plugin (repsy-cloud: the account's
+  # backups/ prefix), else to the S3 bucket below when it is set, else to `directory`; the newest
+  # `keep` are kept. `restore` (latest, or a backup name) restores into an empty database before
+  # the migrations; see README "Database backup and restore".
+  backup:
+    enabled: ${REPSY_BACKUP_ENABLED:}
+    cron: ${REPSY_BACKUP_CRON:0 30 2 * * *}
+    keep: ${REPSY_BACKUP_KEEP:7}
+    key-check-interval: ${REPSY_BACKUP_KEY_CHECK_INTERVAL:PT15M}
+    restore: ${REPSY_BACKUP_RESTORE:}
+    directory: ${REPSY_BACKUP_DIRECTORY:${storage-gateway.fs.base-path}/backups}
+    s3:
+      endpoint: ${REPSY_BACKUP_S3_ENDPOINT:}
+      region: ${REPSY_BACKUP_S3_REGION:}
+      bucket: ${REPSY_BACKUP_S3_BUCKET:}
+      prefix: ${REPSY_BACKUP_S3_PREFIX:backups/}
+      access-key: ${REPSY_BACKUP_S3_ACCESS_KEY:}
+      secret-key: ${REPSY_BACKUP_S3_SECRET_KEY:}
+      path-style: ${REPSY_BACKUP_S3_PATH_STYLE:false}
+    postgres:
+      pg-dump: ${REPSY_BACKUP_PG_DUMP:pg_dump}
+      pg-restore: ${REPSY_BACKUP_PG_RESTORE:pg_restore}
+      timeout: ${REPSY_BACKUP_PG_TIMEOUT:PT2H}
+
   storage:
     # RPS-2950: stores the content of every artifact encrypted (AES-256-GCM, Tink streaming AEAD,
     # 1 MiB segments), with one data key per repository wrapped by crypto.keys.storage, and the

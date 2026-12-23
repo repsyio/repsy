@@ -102,6 +102,9 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<AuditAction, string>> = {
   'storage-key.rekey-start': 'Started the rekey of a repository',
   'storage-key.rekey-finish': 'Finished the rekey of a repository',
   'storage-key.shred': 'Shredded the storage keys of a deleted repository',
+  'database-backup.start': 'Started a database backup',
+  'database-backup.create': 'Stored an encrypted database backup',
+  'database-backup.restore': 'Restored a database backup',
 };
 
 /** A filter choice of the audit log: a group of actions by what they act on. */
@@ -117,7 +120,7 @@ export const AUDIT_ACTION_GROUPS: readonly AuditActionGroup[] = [
   { label: 'Users', prefixes: ['user.'] },
   { label: 'Teams', prefixes: ['team.'] },
   { label: 'Single sign-on', prefixes: ['sso.'] },
-  { label: 'Storage encryption', prefixes: ['storage-key.'] },
+  { label: 'Storage encryption', prefixes: ['storage-key.', 'database-backup.'] },
   { label: 'Tokens and applications', prefixes: ['access-token.', 'deploy-token.', 'connector.'] },
   { label: 'Repositories', prefixes: ['repo.', 'key-store.'] },
   { label: 'Policies and runs', prefixes: ['retention-', 'cleanup-'] },

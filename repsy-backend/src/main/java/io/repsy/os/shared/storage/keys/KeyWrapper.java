@@ -40,4 +40,11 @@ public interface KeyWrapper {
    *     this master key, or was changed
    */
   byte[] unwrap(String wrapped);
+
+  /**
+   * A 32-byte key for {@code purpose}, derived from the master key with HKDF-SHA-256 (RPS-2971):
+   * the same master key and purpose always give the same key, another master key gives another one.
+   * The master key itself still never leaves the wrapper.
+   */
+  byte[] deriveKey(String purpose);
 }

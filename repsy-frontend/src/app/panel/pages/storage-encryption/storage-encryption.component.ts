@@ -33,6 +33,7 @@ import { SILENT_ERROR } from '../../../shared/interceptors/error-handler.interce
 import { idFactory } from '../../../shared/utils/unique-id';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { saveBlob } from '../../shared/utils/save-blob.utils';
+import { DatabaseBackupComponent } from './database-backup/database-backup.component';
 
 const silent = (): { context: HttpContext } => ({ context: new HttpContext().set(SILENT_ERROR, true) });
 
@@ -68,7 +69,7 @@ export function storageKeyErrorOf(code: string | undefined): string | null {
  */
 @Component({
   selector: 'app-storage-encryption',
-  imports: [DatePipe, FormsModule],
+  imports: [DatabaseBackupComponent, DatePipe, FormsModule],
   templateUrl: './storage-encryption.component.html',
 })
 export class StorageEncryptionComponent implements OnInit {
