@@ -24,7 +24,9 @@ import io.repsy.libs.storage.core.exceptions.InvalidStoragePathException;
 import io.repsy.libs.storage.core.exceptions.IsADirectoryException;
 import io.repsy.libs.storage.core.services.StorageStrategy;
 import io.repsy.libs.storage.gateway.encryption.contracts.RepoKeyProvider;
+import io.repsy.libs.storage.gateway.encryption.exceptions.EncryptedObjectException;
 import io.repsy.libs.storage.gateway.encryption.format.EncryptionAlgorithm;
+import io.repsy.libs.storage.gateway.encryption.format.ObjectHeader;
 import io.repsy.libs.storage.gateway.encryption.streams.DecryptedResource;
 import io.repsy.libs.storage.gateway.encryption.streams.EncryptingInputStream;
 import java.io.ByteArrayInputStream;
@@ -33,6 +35,7 @@ import java.io.InputStream;
 import java.io.SequenceInputStream;
 import java.io.UncheckedIOException;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -256,6 +259,64 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   public BaseUsages getUsages(
       final StoragePath storagePath, final String repoName, final long contentLength) {
     return BaseUsages.ofDisk(contentLength - this.plaintextLength(storagePath, repoName));
+  }
+
+  /**
+   * The header of one stored object of the repository, read from the wrapped strategy without
+   * decrypting anything (RPS-2951, the diagnostics of the key page): the first file found going
+   * down the directory listings of the repository, in at most {@code maxListings} listings.
+   *
+   * @return empty when no object was found within the listings
+   * @throws EncryptedObjectException when the object found has no valid header
+   */
+  public Optional<ObjectHeader> findSampleHeader(final UUID repoId, final int maxListings)
+      throws EncryptedObjectException {
+    final var directories = new ArrayDeque<String>();
+    directories.add("");
+    int listings = 0;
+
+    while (!directories.isEmpty() && listings < maxListings) {
+      final var directory = directories.poll();
+      listings++;
+
+      for (final var item : this.listDirectoryContents(StoragePath.of(repoId, directory))) {
+        final var name = stripSlash(item.getName());
+
+        if (name.isEmpty() || name.equals("..")) {
+          continue;
+        }
+
+        if (item.isDirectory()) {
+          directories.add(directory + name + "/");
+        } else {
+          final var header = this.readHeader(StoragePath.of(repoId, directory + name));
+
+          if (header.isPresent()) {
+            return Optional.of(ObjectHeader.parse(header.get()));
+          }
+        }
+      }
+    }
+
+    return Optional.empty();
+  }
+
+  private Optional<byte[]> readHeader(final StoragePath path) {
+    final var stored = this.delegate.get(this.storedPath(path), "");
+
+    if (stored.isEmpty()) {
+      return Optional.empty();
+    }
+
+    try (var in = stored.get().getInputStream()) {
+      return Optional.of(in.readNBytes(ObjectHeader.LENGTH));
+    } catch (final IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  private static String stripSlash(final String name) {
+    return name.endsWith("/") ? name.substring(0, name.length() - 1) : name;
   }
 
   /**

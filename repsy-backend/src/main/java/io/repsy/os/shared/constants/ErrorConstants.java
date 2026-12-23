@@ -57,6 +57,9 @@ public final class ErrorConstants {
   public static final String SSO_DISABLED_BY_ENVIRONMENT = "ssoDisabledByEnvironment";
   public static final String SSO_ENCRYPT_KEY_NOT_CONFIGURED = "ssoEncryptKeyNotConfigured";
   public static final String SSO_SAML_NOT_CONFIGURED = "ssoSamlNotConfigured";
+  public static final String STORAGE_ENCRYPTION_DISABLED = "storageEncryptionDisabled";
+  public static final String STORAGE_MASTER_KEY_EXISTS = "storageMasterKeyExists";
+  public static final String STORAGE_RECOVERY_CHECKSUM_MISMATCH = "storageRecoveryChecksumMismatch";
   public static final String TEAM_EXISTS = "teamExists";
   public static final String TEAM_GRANT_NOT_FOUND = "teamGrantNotFound";
   public static final String TEAM_MEMBER_NOT_FOUND = "teamMemberNotFound";

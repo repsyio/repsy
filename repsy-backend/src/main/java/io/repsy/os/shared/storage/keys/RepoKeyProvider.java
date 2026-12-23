@@ -17,70 +17,73 @@ package io.repsy.os.shared.storage.keys;
 
 import io.repsy.libs.storage.gateway.encryption.dtos.RepoKey;
 import io.repsy.libs.storage.gateway.encryption.keys.AbstractRepoKeyProvider;
-import io.repsy.os.shared.crypto.SecretCipherService;
 import io.repsy.os.shared.storage.entities.RepoStorageKey;
 import io.repsy.os.shared.storage.services.RepoStorageKeyTxService;
+import io.repsy.os.shared.storage.services.StorageMasterKeyService;
 import java.security.SecureRandom;
-import java.util.Base64;
-import java.util.Objects;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
  * The repository data keys of the storage encryption (RPS-2950), kept in the {@code
- * repo_storage_key} table wrapped by the master key, the {@code storage} key of {@link
- * SecretCipherService} ({@code STORAGE_ENCRYPT_KEY}). Created only while the storage encryption is
- * on ({@code StorageEncryptionConfig}), which refuses to start without the master key.
+ * repo_storage_key} table wrapped by the master key (RPS-2951) through the {@link KeyWrapper} of
+ * {@link StorageMasterKeyService}. The path key of RPS-2967 is derived from the repository key by
+ * the storage library. While the master key is not set up, every lookup throws {@link
+ * io.repsy.os.shared.storage.exceptions.StorageEncryptionNotReadyException}, so nothing is read or
+ * written.
  */
 public class RepoKeyProvider extends AbstractRepoKeyProvider {
 
   private static final SecureRandom RANDOM = new SecureRandom();
 
   private final RepoStorageKeyTxService repoStorageKeyTxService;
-  private final SecretCipherService secretCipherService;
+  private final StorageMasterKeyService storageMasterKeyService;
 
   public RepoKeyProvider(
       final RepoStorageKeyTxService repoStorageKeyTxService,
-      final SecretCipherService secretCipherService) {
-    if (!secretCipherService.hasKey(SecretCipherService.STORAGE_KEY_ID)) {
-      throw new IllegalStateException(
-          "The storage encryption is on (STORAGE_ENCRYPTION_ENABLED) but its master key"
-              + " STORAGE_ENCRYPT_KEY (repsy.crypto.keys.storage) is not set");
-    }
-
+      final StorageMasterKeyService storageMasterKeyService) {
     this.repoStorageKeyTxService = repoStorageKeyTxService;
-    this.secretCipherService = secretCipherService;
+    this.storageMasterKeyService = storageMasterKeyService;
   }
 
   @Override
   protected Optional<RepoKey> findCurrentKey(final UUID repoId) {
-    return this.repoStorageKeyTxService.findCurrentKey(repoId).map(this::unwrap);
+    final var wrapper = this.storageMasterKeyService.requireWrapper();
+
+    return this.repoStorageKeyTxService.findCurrentKey(repoId).map(key -> unwrap(wrapper, key));
   }
 
   @Override
   protected Optional<RepoKey> findKey(final UUID keyId) {
-    return this.repoStorageKeyTxService.findKey(keyId).map(this::unwrap);
+    final var wrapper = this.storageMasterKeyService.requireWrapper();
+
+    return this.repoStorageKeyTxService.findKey(keyId).map(key -> unwrap(wrapper, key));
   }
 
   @Override
   protected RepoKey createKey(final UUID repoId) {
+    final var wrapper = this.storageMasterKeyService.requireWrapper();
     final var bytes = new byte[RepoKey.KEY_LENGTH];
     RANDOM.nextBytes(bytes);
 
-    final var wrapped =
-        this.secretCipherService.encrypt(
-            SecretCipherService.STORAGE_KEY_ID, Base64.getEncoder().encodeToString(bytes));
-    final var stored = this.repoStorageKeyTxService.createKey(repoId, wrapped);
+    try {
+      final var stored =
+          this.repoStorageKeyTxService.createKey(repoId, wrapper.wrap(bytes), wrapper.keyId());
 
-    return new RepoKey(stored.getId(), bytes);
+      return new RepoKey(stored.getId(), bytes);
+    } finally {
+      Arrays.fill(bytes, (byte) 0);
+    }
   }
 
-  private RepoKey unwrap(final RepoStorageKey stored) {
-    final var base64 =
-        Objects.requireNonNull(
-            this.secretCipherService.decrypt(stored.getWrappedKey()),
-            "The wrapped key of " + stored.getId() + " is empty");
+  private static RepoKey unwrap(final KeyWrapper wrapper, final RepoStorageKey stored) {
+    final var bytes = wrapper.unwrap(stored.getWrappedKey());
 
-    return new RepoKey(stored.getId(), Base64.getDecoder().decode(base64));
+    try {
+      return new RepoKey(stored.getId(), bytes);
+    } finally {
+      Arrays.fill(bytes, (byte) 0);
+    }
   }
 }

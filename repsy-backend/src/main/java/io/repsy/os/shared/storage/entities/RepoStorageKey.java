@@ -26,6 +26,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import org.hibernate.annotations.CreationTimestamp;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A data key of the storage encryption of a repository (RPS-2950), wrapped by the master key. The
@@ -47,6 +48,10 @@ public class RepoStorageKey {
   @Column(name = "wrapped_key", nullable = false, length = 255)
   @ToString.Exclude
   private String wrappedKey;
+
+  /** The id of the master key that wrapped the key (RPS-2951); null on a key of RPS-2950. */
+  @Column(name = "master_key_id", length = 64)
+  private @Nullable String masterKeyId;
 
   @CreationTimestamp
   @Column(name = "created_at", nullable = false)

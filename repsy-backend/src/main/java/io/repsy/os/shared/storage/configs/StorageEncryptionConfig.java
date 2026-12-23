@@ -17,17 +17,16 @@ package io.repsy.os.shared.storage.configs;
 
 import io.repsy.libs.storage.core.services.StorageStrategy;
 import io.repsy.libs.storage.gateway.encryption.strategies.EncryptedStorageStrategy;
-import io.repsy.os.shared.crypto.SecretCipherService;
 import io.repsy.os.shared.storage.keys.RepoKeyProvider;
 import io.repsy.os.shared.storage.services.RepoStorageKeyTxService;
+import io.repsy.os.shared.storage.services.StorageMasterKeyService;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import io.repsy.protocols.shared.storage.StorageStrategyRegistry;
 import java.util.EnumMap;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 
 /**
@@ -35,18 +34,19 @@ import org.springframework.context.annotation.Configuration;
  * is wrapped in an {@link EncryptedStorageStrategy}. The registry is wrapped wherever it comes
  * from, the file system wiring of this application or a storage plugin ({@code STORAGE_BACKEND}),
  * so the encryption does not depend on the backend. Everything that reads or writes artifact bytes
- * goes through the registry.
+ * goes through the registry: the file system strategies and those of a storage plugin such as the
+ * S3 one (repsy-mono) or the {@code repsy-cloud} one, which turns the encryption on by itself
+ * (RPS-2951, {@link StorageEncryptionCondition}).
  */
 @Configuration
-@ConditionalOnProperty(name = "repsy.storage.encryption.enabled", havingValue = "true")
-@EnableConfigurationProperties(StorageEncryptionProperties.class)
+@Conditional(StorageEncryptionCondition.class)
 public class StorageEncryptionConfig {
 
   @Bean
   public RepoKeyProvider repoKeyProvider(
       final RepoStorageKeyTxService repoStorageKeyTxService,
-      final SecretCipherService secretCipherService) {
-    return new RepoKeyProvider(repoStorageKeyTxService, secretCipherService);
+      final StorageMasterKeyService storageMasterKeyService) {
+    return new RepoKeyProvider(repoStorageKeyTxService, storageMasterKeyService);
   }
 
   /**

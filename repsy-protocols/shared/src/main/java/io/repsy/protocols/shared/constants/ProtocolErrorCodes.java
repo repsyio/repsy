@@ -234,6 +234,7 @@ public final class ProtocolErrorCodes {
   public static final String SSO_REQUIRED = "ssoRequired";
   public static final String SSO_STATE_INVALID = "ssoStateInvalid";
   public static final String SSO_TOKEN_INVALID = "ssoTokenInvalid";
+  public static final String STORAGE_ENCRYPTION_SETUP_REQUIRED = "storageEncryptionSetupRequired";
   public static final String TAG_NOT_FOUND = "tagNotFound";
   public static final String TOKEN_NOT_FOUND = "tokenNotFound";
   public static final String TOO_MANY_REQUESTS = "tooManyRequests";

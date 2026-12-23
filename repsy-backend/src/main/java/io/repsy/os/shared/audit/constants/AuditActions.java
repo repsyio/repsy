@@ -106,6 +106,19 @@ public final class AuditActions {
   /** The connection switched off by the system: {@code SSO_DISABLED=true} at startup. */
   public static final String SSO_CONNECTION_DISABLE = "sso.connection.disable";
 
+  /**
+   * The master key of the storage encryption set up (RPS-2951): generated in the panel, or found in
+   * {@code STORAGE_ENCRYPT_KEY} at the first start (actor {@code system}). Details: the key id is
+   * the target, {@code method} is {@code panel} or {@code environment}; never the key.
+   */
+  public static final String STORAGE_KEY_CREATE = "storage-key.create";
+
+  /** The recovery file of the storage master key downloaded (RPS-2951). */
+  public static final String STORAGE_KEY_RECOVERY_EXPORT = "storage-key.recovery-export";
+
+  /** The recovery file of a master key generated in the panel confirmed (RPS-2951). */
+  public static final String STORAGE_KEY_RECOVERY_CONFIRM = "storage-key.recovery-confirm";
+
   /** A user the connection manages suspended: sessions ended, tokens revoked. */
   public static final String SSO_MEMBER_SUSPEND = "sso.member.suspend";
 
