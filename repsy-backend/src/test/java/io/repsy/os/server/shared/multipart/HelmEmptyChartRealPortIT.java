@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -43,6 +44,10 @@ import org.springframework.web.client.RestClient;
  * multipart at all ({@code curl --data-binary}), through a real Tomcat. {@code EmptyUploadBodyIT}
  * pins the handler on MockMvc; what only a real servlet container does is parse (or refuse to
  * parse) the multipart body before the handler runs, which was the {@code 500} of RPS-1466.
+ *
+ * <p>The default multipart limits of RPS-1049 are checked here too: both need a real Tomcat with
+ * the default configuration, and one class for the two keeps them in one Spring context
+ * (ContextBudgetIT).
  */
 @DisplayName("Helm chart upload with an empty or non-multipart body, real port (RPS-1466)")
 class HelmEmptyChartRealPortIT extends AbstractMultipartLimitIT {
@@ -50,8 +55,17 @@ class HelmEmptyChartRealPortIT extends AbstractMultipartLimitIT {
   private static final int PROTOCOL_PORT = freePort();
   private static final int API_PORT_OF_CONTEXT = freePort();
 
+  /** Well over the 10 MB request default, well under the configured default. */
+  private static final int ARCHIVE_BYTES = 12 * 1024 * 1024;
+
   @Autowired private RepoTxService repoTxService;
   @Autowired private HelmStorageService helmStorageService;
+
+  @Value("${spring.servlet.multipart.max-file-size:unset}")
+  private String maxFileSize;
+
+  @Value("${spring.servlet.multipart.max-request-size:unset}")
+  private String maxRequestSize;
 
   private final List<UUID> repoIds = new ArrayList<>();
   private final List<UUID> userIds = new ArrayList<>();
@@ -132,5 +146,21 @@ class HelmEmptyChartRealPortIT extends AbstractMultipartLimitIT {
 
     assertThat(answer.status()).isEqualTo(400);
     assertThat(answer.body()).isEqualTo("Missing 'chart' part");
+  }
+
+  // RPS-1049: with no configuration, a package well over Spring Boot's multipart defaults (1 MB
+  // per file, 10 MB per request) is accepted by a real Tomcat.
+
+  @Test
+  @DisplayName("accepts a 12 MB chart, which the Spring Boot defaults rejected")
+  void acceptsAPackageOverTheSpringBootDefaults() {
+    assertThat(this.pushChart(PROTOCOL_PORT, ARCHIVE_BYTES)).isEqualTo(201);
+  }
+
+  @Test
+  @DisplayName("sets the limits to 500 MB instead of leaving the Spring Boot defaults")
+  void setsExplicitLimits() {
+    assertThat(this.maxFileSize).isEqualTo("500MB");
+    assertThat(this.maxRequestSize).isEqualTo("500MB");
   }
 }
