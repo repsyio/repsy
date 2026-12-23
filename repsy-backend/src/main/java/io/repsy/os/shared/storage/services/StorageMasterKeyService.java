@@ -47,6 +47,7 @@ import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -100,11 +101,11 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
   private final @Nullable String environmentKey;
   private final @Nullable Path keyFile;
 
-  private volatile @Nullable KeyWrapper wrapper;
-  private volatile @Nullable StorageMasterKey record;
+  private final AtomicReference<@Nullable KeyWrapper> wrapper = new AtomicReference<>();
+  private final AtomicReference<@Nullable StorageMasterKey> keyRecord = new AtomicReference<>();
 
   /** The master key read at startup or generated, kept for the recovery file only. */
-  private volatile byte @Nullable [] masterKey;
+  private final AtomicReference<byte @Nullable []> masterKey = new AtomicReference<>();
 
   public StorageMasterKeyService(
       final StorageMasterKeyTxService txService,
@@ -148,7 +149,7 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
 
   /** The wrapper of the master key, while the encryption is {@code ACTIVE}. */
   public KeyWrapper requireWrapper() {
-    final var current = this.wrapper;
+    final var current = this.wrapper.get();
 
     if (current == null || this.state() != StorageEncryptionState.ACTIVE) {
       throw new StorageEncryptionNotReadyException();
@@ -163,7 +164,7 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
 
   public StorageEncryptionInfo getInfo() {
     final var info = new StorageEncryptionInfo().enabled(this.enabled).state(this.state());
-    final var current = this.record;
+    final var current = this.keyRecord.get();
 
     if (current != null) {
       info.keyId(current.getKeyId())
@@ -194,14 +195,14 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
     writeKeyFile(file, RecoveryFileUtils.format(key, Instant.now()));
 
     try {
-      this.record = this.txService.createPanelKey(generated.keyId(), checkValue(generated));
+      this.keyRecord.set(this.txService.createPanelKey(generated.keyId(), checkValue(generated)));
     } catch (final RuntimeException e) {
       deleteQuietly(file);
       throw e;
     }
 
-    this.wrapper = generated;
-    this.masterKey = key;
+    this.wrapper.set(generated);
+    this.masterKey.set(key);
     log.info("Storage master key {} generated in the panel", generated.keyId());
 
     return this.getInfo();
@@ -211,8 +212,8 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
   public String exportRecoveryFile() {
     this.checkEnabled();
 
-    final var key = this.masterKey;
-    final var current = this.record;
+    final var key = this.masterKey.get();
+    final var current = this.keyRecord.get();
 
     if (key == null || current == null) {
       throw new StorageEncryptionNotReadyException();
@@ -230,8 +231,8 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
   public synchronized StorageEncryptionInfo confirmRecovery(final String checksum) {
     this.checkEnabled();
 
-    final var key = this.masterKey;
-    final var current = this.record;
+    final var key = this.masterKey.get();
+    final var current = this.keyRecord.get();
 
     if (key == null || current == null) {
       throw new StorageEncryptionNotReadyException();
@@ -243,7 +244,7 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
     }
 
     if (current.getRecoveryConfirmedAt() == null) {
-      this.record = this.txService.confirmRecovery(current.getId());
+      this.keyRecord.set(this.txService.confirmRecovery(current.getId()));
       log.info("Recovery file of storage master key {} confirmed", current.getKeyId());
     }
 
@@ -255,7 +256,7 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
       return StorageEncryptionState.DISABLED;
     }
 
-    final var current = this.record;
+    final var current = this.keyRecord.get();
 
     if (current == null) {
       return StorageEncryptionState.SETUP_REQUIRED;
@@ -339,9 +340,9 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
       log.info("Marked {} repository keys as wrapped by master key {}", marked, candidate.keyId());
     }
 
-    this.wrapper = candidate;
-    this.masterKey = key;
-    this.record = current;
+    this.wrapper.set(candidate);
+    this.masterKey.set(key);
+    this.keyRecord.set(current);
     log.info("Storage encryption on with master key {}", candidate.keyId());
   }
 

@@ -127,7 +127,7 @@ export class StorageEncryptionComponent implements OnInit {
         );
         this.hasDownloaded = true;
       })
-      .catch((res: HttpErrorResponse) => this.fail(res, 'The recovery file could not be downloaded'))
+      .catch((error_: HttpErrorResponse) => this.fail(error_, 'The recovery file could not be downloaded'))
       .finally(() => (this.isWorking = false));
   }
 
@@ -153,7 +153,7 @@ export class StorageEncryptionComponent implements OnInit {
           this.loadDiagnostics();
         }
       })
-      .catch((res: HttpErrorResponse) => this.fail(res, 'The action failed'))
+      .catch((error_: HttpErrorResponse) => this.fail(error_, 'The action failed'))
       .finally(() => (this.isWorking = false));
   }
 

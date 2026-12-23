@@ -292,18 +292,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   private Optional<byte[]> findHeaderIn(
       final UUID repoId, final String directory, final ArrayDeque<String> directories) {
     for (final var item : this.listDirectoryContents(StoragePath.of(repoId, directory))) {
-      final var name = stripSlash(item.getName());
-
-      if (isNavigationEntry(name)) {
-        continue;
-      }
-
-      if (item.isDirectory()) {
-        directories.add(directory + name + "/");
-        continue;
-      }
-
-      final var header = this.readHeader(StoragePath.of(repoId, directory + name));
+      final var header = this.visit(repoId, directory, item, directories);
 
       if (header.isPresent()) {
         return header;
@@ -311,6 +300,26 @@ public class EncryptedStorageStrategy implements StorageStrategy {
     }
 
     return Optional.empty();
+  }
+
+  /** The header of {@code item} if it is an object that has one; a directory is queued instead. */
+  private Optional<byte[]> visit(
+      final UUID repoId,
+      final String directory,
+      final StorageItemInfo item,
+      final ArrayDeque<String> directories) {
+    final var name = stripSlash(item.getName());
+
+    if (isNavigationEntry(name)) {
+      return Optional.empty();
+    }
+
+    if (item.isDirectory()) {
+      directories.add(directory + name + "/");
+      return Optional.empty();
+    }
+
+    return this.readHeader(StoragePath.of(repoId, directory + name));
   }
 
   private static boolean isNavigationEntry(final String name) {

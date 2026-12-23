@@ -109,7 +109,7 @@ describe('StorageEncryptionComponent', () => {
 
     expect(query('storage-encryption-state')!.textContent!.trim()).toBe('Active');
     expect(query('storage-encryption-key-id')!.textContent).toContain('mk-0123456789abcdef');
-    expect(fixture.nativeElement.querySelectorAll('[data-testid="storage-encryption-usage"]').length).toBe(2);
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="storage-encryption-usage"]')).toHaveSize(2);
     expect(query('storage-encryption-diagnostics')!.textContent).toContain('not marked yet');
     expect(query('storage-encryption-sample')!.textContent).toContain('releases');
   });

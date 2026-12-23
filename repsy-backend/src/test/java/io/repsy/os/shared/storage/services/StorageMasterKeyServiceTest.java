@@ -83,16 +83,16 @@ class StorageMasterKeyServiceTest {
         "file-system");
   }
 
-  private static StorageMasterKey record(final byte[] key, final @Nullable Instant confirmed) {
+  private static StorageMasterKey keyRecord(final byte[] key, final @Nullable Instant confirmed) {
     final var wrapper = new LocalKeyWrapper(key);
-    final var record = new StorageMasterKey();
-    record.setId(UUID.randomUUID());
-    record.setKeyId(wrapper.keyId());
-    record.setCheckValue(wrapper.wrap(filled(9)));
-    record.setSource(StorageMasterKey.SOURCE_ENVIRONMENT);
-    record.setCreatedAt(Instant.EPOCH);
-    record.setRecoveryConfirmedAt(confirmed);
-    return record;
+    final var stored = new StorageMasterKey();
+    stored.setId(UUID.randomUUID());
+    stored.setKeyId(wrapper.keyId());
+    stored.setCheckValue(wrapper.wrap(filled(9)));
+    stored.setSource(StorageMasterKey.SOURCE_ENVIRONMENT);
+    stored.setCreatedAt(Instant.EPOCH);
+    stored.setRecoveryConfirmedAt(confirmed);
+    return stored;
   }
 
   @Test
@@ -115,7 +115,7 @@ class StorageMasterKeyServiceTest {
   @DisplayName("records the key of the environment at the first start and activates it")
   void recordsTheEnvironmentKey() {
     when(this.txService.createEnvironmentKey(anyString(), anyString()))
-        .thenReturn(record(KEY, Instant.EPOCH));
+        .thenReturn(keyRecord(KEY, Instant.EPOCH));
     final var service = this.service(true, KEY_BASE64, null);
 
     service.initialize();
@@ -131,7 +131,7 @@ class StorageMasterKeyServiceTest {
     when(this.txService.createEnvironmentKey(anyString(), anyString()))
         .thenThrow(new DataIntegrityViolationException("duplicate"));
     when(this.txService.findCurrentKey())
-        .thenReturn(Optional.empty(), Optional.of(record(KEY, Instant.EPOCH)));
+        .thenReturn(Optional.empty(), Optional.of(keyRecord(KEY, Instant.EPOCH)));
     final var service = this.service(true, KEY_BASE64, null);
 
     service.initialize();
@@ -171,10 +171,13 @@ class StorageMasterKeyServiceTest {
     final var file = this.tempDir.resolve("bad.txt");
     ownerOnly(Files.writeString(file, "master-key: AAAA\n"));
 
-    assertThatThrownBy(() -> this.service(true, "not base64!", null).initialize())
+    final var badEnvironment = this.service(true, "not base64!", null);
+    final var badFile = this.service(true, "", file);
+
+    assertThatThrownBy(badEnvironment::initialize)
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("STORAGE_ENCRYPT_KEY");
-    assertThatThrownBy(() -> this.service(true, "", file).initialize())
+    assertThatThrownBy(badFile::initialize)
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("is not valid");
   }
@@ -221,7 +224,7 @@ class StorageMasterKeyServiceTest {
     assertThatThrownBy(() -> notReady.confirmRecovery("x"))
         .isInstanceOf(StorageEncryptionNotReadyException.class);
 
-    when(this.txService.findCurrentKey()).thenReturn(Optional.of(record(KEY, Instant.EPOCH)));
+    when(this.txService.findCurrentKey()).thenReturn(Optional.of(keyRecord(KEY, Instant.EPOCH)));
     service.initialize();
     assertThat(service.confirmRecovery(RecoveryFileUtils.checksumOf(KEY)).getState())
         .isEqualTo(StorageEncryptionState.ACTIVE);
@@ -260,7 +263,7 @@ class StorageMasterKeyServiceTest {
 
     Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
     when(this.txService.createEnvironmentKey(anyString(), anyString()))
-        .thenReturn(record(KEY, Instant.EPOCH));
+        .thenReturn(keyRecord(KEY, Instant.EPOCH));
     service.initialize();
     assertThat(service.getInfo().getState()).isEqualTo(StorageEncryptionState.ACTIVE);
   }
