@@ -73,4 +73,17 @@ class LocalKeyWrapperTest {
 
     assertThatThrownBy(() -> other.unwrap(wrapped)).isInstanceOf(SecretCipherException.class);
   }
+
+  @Test
+  @DisplayName("derives the same key for a purpose, another for another purpose or master key")
+  void derivesKeysPerPurposeAndMasterKey() {
+    final var wrapper = new LocalKeyWrapper(MASTER);
+    final var backupKey = wrapper.deriveKey("repsy/database-backup/v1");
+
+    assertThat(backupKey).hasSize(32).isEqualTo(wrapper.deriveKey("repsy/database-backup/v1"));
+    assertThat(backupKey)
+        .isNotEqualTo(MASTER)
+        .isNotEqualTo(wrapper.deriveKey("repsy/other/v1"))
+        .isNotEqualTo(new LocalKeyWrapper(filled(4)).deriveKey("repsy/database-backup/v1"));
+  }
 }
