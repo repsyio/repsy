@@ -16,9 +16,7 @@
 package io.repsy.libs.storage.gateway.encryption.format;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.repsy.libs.storage.core.exceptions.InvalidStoragePathException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import org.junit.jupiter.api.DisplayName;
@@ -79,19 +77,60 @@ class PathSegmentCipherTest {
   }
 
   @Test
-  @DisplayName("The longest name fits the file name limit and a longer one is refused")
-  void lengthIsCapped() {
-    final var longest = "x".repeat(PathSegmentCipher.MAX_NAME_LENGTH);
-    final var tooLong = longest + "x";
+  @DisplayName("A name of 175 bytes is the longest whose stored name fits the file name limit")
+  void longestStoredName() {
+    final var longest = "x".repeat(175);
 
-    assertThat(PathSegmentCipher.encodedLength(PathSegmentCipher.MAX_NAME_LENGTH))
+    assertThat(PathSegmentCipher.encodedLength(175))
         .isEqualTo(PathSegmentCipher.MAX_SEGMENT_LENGTH);
-    assertThat(PathSegmentCipher.encodedLength(PathSegmentCipher.MAX_NAME_LENGTH + 1L))
+    assertThat(PathSegmentCipher.encodedLength(176))
         .isGreaterThan(PathSegmentCipher.MAX_SEGMENT_LENGTH);
     assertThat(this.cipher.encrypt(longest, PARENT)).hasSize(PathSegmentCipher.MAX_SEGMENT_LENGTH);
-    assertThatThrownBy(() -> this.cipher.encrypt(tooLong, PARENT))
-        .isInstanceOf(InvalidStoragePathException.class)
-        .hasMessageContaining("176 bytes");
+  }
+
+  @Test
+  @DisplayName("A name of any length is encrypted, and its ciphertext decrypts back")
+  void anyLengthRoundTrips() {
+    final var name = "n".repeat(600);
+    final byte[] ciphertext = this.cipher.encryptToBytes(name, PARENT);
+
+    assertThat(this.cipher.decrypt(this.cipher.encrypt(name, PARENT), PARENT)).contains(name);
+    assertThat(this.cipher.decrypt(ciphertext, PARENT)).contains(name);
+    assertThat(this.cipher.decrypt(ciphertext, "other")).isEmpty();
+    assertThat(this.cipher.decrypt(new byte[] {1, 2, 3}, PARENT)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("A hashed name is fixed in length, deterministic, and differs by parent and key")
+  void hashedNames() {
+    final var hashed = this.cipher.hashedName("n".repeat(600), PARENT);
+
+    assertThat(hashed)
+        .hasSize(PathSegmentCipher.HASHED_NAME_LENGTH)
+        .startsWith(PathSegmentCipher.HASHED_NAME_PREFIX)
+        .isEqualTo(this.cipher.hashedName("n".repeat(600), PARENT))
+        .isNotEqualTo(this.cipher.hashedName("n".repeat(600), "other"))
+        .isNotEqualTo(this.cipher.hashedName("n".repeat(601), PARENT))
+        .isNotEqualTo(new PathSegmentCipher(key(2)).hashedName("n".repeat(600), PARENT));
+    assertThat(this.cipher.hashedName("a", "bc")).isNotEqualTo(this.cipher.hashedName("ca", "b"));
+    assertThat(this.cipher.hashedName("", "")).hasSize(PathSegmentCipher.HASHED_NAME_LENGTH);
+  }
+
+  @Test
+  @DisplayName("Hashed names and name records are told apart from each other and from SIV names")
+  void kindsOfStoredNames() {
+    final var hashed = this.cipher.hashedName("long", PARENT);
+    final var siv = this.cipher.encrypt("long", PARENT);
+
+    assertThat(PathSegmentCipher.isHashedName(hashed)).isTrue();
+    assertThat(PathSegmentCipher.isNameRecord(hashed)).isFalse();
+    assertThat(PathSegmentCipher.isNameRecord(hashed + PathSegmentCipher.NAME_RECORD_SUFFIX))
+        .isTrue();
+    assertThat(PathSegmentCipher.isHashedName(hashed + PathSegmentCipher.NAME_RECORD_SUFFIX))
+        .isFalse();
+    assertThat(PathSegmentCipher.isHashedName(siv)).isFalse();
+    assertThat(PathSegmentCipher.isNameRecord(siv)).isFalse();
+    assertThat(this.cipher.decrypt(hashed, PARENT)).isEmpty();
   }
 
   @Test

@@ -20,6 +20,7 @@ import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.HttpHeaders.CONTENT_LENGTH;
 import static org.springframework.http.HttpHeaders.RANGE;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import io.repsy.libs.storage.core.dtos.StorageItemInfo;
@@ -28,10 +29,14 @@ import io.repsy.libs.storage.gateway.encryption.format.EncryptionAlgorithm;
 import io.repsy.libs.storage.gateway.encryption.format.ObjectHeader;
 import io.repsy.libs.storage.gateway.encryption.strategies.EncryptedStorageStrategy;
 import io.repsy.os.AbstractIT;
+import io.repsy.os.server.protocols.helm.HelmChartFixtures;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.os.shared.storage.repositories.RepoStorageKeyRepository;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import io.repsy.protocols.shared.storage.StorageStrategyRegistry;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,10 +44,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockPart;
 import org.springframework.test.context.TestPropertySource;
 
 /**
@@ -83,6 +91,24 @@ class StorageEncryptionIT extends AbstractIT {
     final var stored = strategy.storedPath(StoragePath.of(this.repo.getId(), relative));
 
     return storageDirOf(this.repo).resolve(stored.getRelativePath().getPath());
+  }
+
+  /** The names the storage lists in the directory {@code relative} of the repo. */
+  private List<String> listed(final String relative) {
+    return this.storageStrategyRegistry
+        .get(this.repo.getType())
+        .listDirectoryContents(StoragePath.of(this.repo.getId(), relative))
+        .stream()
+        .map(StorageItemInfo::getName)
+        .toList();
+  }
+
+  /** Every name below the repo's storage directory, as the storage shows them. */
+  private String storedNames() throws IOException {
+    try (Stream<Path> walk = Files.walk(storageDirOf(this.repo))) {
+      return String.join(
+          "\n", walk.map(storageDirOf(this.repo)::relativize).map(Path::toString).toList());
+    }
   }
 
   private void deploy(final String relative, final byte[] content) throws Exception {
@@ -192,5 +218,116 @@ class StorageEncryptionIT extends AbstractIT {
                 .get(RepoType.MAVEN)
                 .calculatePathUsage(StoragePath.of(this.repo.getId(), JAR)))
         .isEqualTo(SIZE);
+  }
+
+  @Test
+  @DisplayName("a Maven group and a file name of 255 characters are stored and listed")
+  void mavenNamesAtTheirLimits() throws Exception {
+    this.repo = this.seedRepo(RepoType.MAVEN, uniqueRepoName("enc-mvn-long"));
+    final var group = "g".repeat(255);
+    final var version = "1".repeat(255 - "lib-".length() - ".jar".length());
+    final var fileName = "lib-" + version + ".jar";
+    this.deploy(group + "/lib/1.0/lib-1.0.jar", new byte[] {1});
+    this.deploy("com/acme/lib/" + version + "/" + fileName, new byte[] {2});
+
+    assertThat(fileName).hasSize(255);
+    assertThat(this.listed("")).contains(group + "/", "com/");
+    assertThat(this.listed("com/acme/lib")).containsExactly(version + "/");
+    final var listing =
+        this.mockMvc
+            .perform(
+                get("/{repo}/{path}/", this.repo.getName(), "com/acme/lib/" + version)
+                    .with(protocolPort()))
+            .andReturn()
+            .getResponse();
+    assertThat(listing.getStatus()).isEqualTo(200);
+    assertThat(listing.getContentAsString()).contains(fileName);
+    final var download =
+        this.mockMvc
+            .perform(
+                get(
+                        "/{repo}/{path}",
+                        this.repo.getName(),
+                        "com/acme/lib/" + version + "/" + fileName)
+                    .with(protocolPort()))
+            .andReturn()
+            .getResponse();
+    assertThat(download.getContentAsByteArray()).containsExactly(2);
+    assertThat(this.storedNames()).doesNotContain("gggggggg", "11111111");
+  }
+
+  @Test
+  @DisplayName("a Go module path of 512 characters with a version of 100 is stored and listed")
+  void goModuleAtItsLimits() throws Exception {
+    this.repo = this.seedRepo(RepoType.GOLANG, uniqueRepoName("enc-go-long"));
+    final var module = new StringBuilder("example.com");
+    for (var i = 0; module.length() < 512; i++) {
+      module.append(i % 51 == 0 ? '/' : 'a');
+    }
+    final var version = "v1.0.0-" + "a".repeat(100 - "v1.0.0-".length());
+
+    final var upload =
+        this.mockMvc
+            .perform(
+                put("/{repo}/" + module + "/@v/" + version, this.repo.getName())
+                    .header(AUTHORIZATION, this.adminProtocolBearerToken())
+                    .contentType("application/zip")
+                    .content(goModuleZip(module.toString(), version))
+                    .with(protocolPort()))
+            .andReturn()
+            .getResponse();
+    assertThat(upload.getStatus()).as(upload.getContentAsString()).isEqualTo(200);
+
+    final var list =
+        this.mockMvc
+            .perform(
+                get("/{repo}/" + module + "/@v/list", this.repo.getName()).with(protocolPort()))
+            .andReturn()
+            .getResponse();
+    assertThat(list.getContentAsString()).contains(version);
+    assertThat(this.listed(module + "/@v"))
+        .containsExactlyInAnyOrder(version + ".info", version + ".mod", version + ".zip");
+    assertThat(this.storedNames()).doesNotContain("example", "aaaaaaaa", "@v");
+  }
+
+  @Test
+  @DisplayName("a Helm chart named with 255 characters is stored and listed")
+  void helmChartAtItsLimit() throws Exception {
+    this.repo = this.seedRepo(RepoType.HELM, uniqueRepoName("enc-helm-long"));
+    final var name = "n".repeat(255);
+
+    final var upload =
+        this.mockMvc
+            .perform(
+                multipart(HelmChartFixtures.UPLOAD_PATH, this.repo.getName())
+                    .part(
+                        new MockPart("chart", "chart.tgz", HelmChartFixtures.chart(name, "1.0.0")))
+                    .header(AUTHORIZATION, this.adminProtocolBearerToken())
+                    .with(protocolPort()))
+            .andReturn()
+            .getResponse();
+    assertThat(upload.getStatus()).as(upload.getContentAsString()).isBetween(200, 201);
+
+    assertThat(this.listed("charts")).containsExactly(name + "-1.0.0.tgz");
+    assertThat(this.storedNames()).doesNotContain("nnnnnnnn", ".tgz");
+  }
+
+  /** A module zip for {@code module} at {@code version}, with its go.mod and one source file. */
+  private static byte[] goModuleZip(final String module, final String version) {
+    final var out = new ByteArrayOutputStream();
+
+    try (var zip = new ZipOutputStream(out)) {
+      final var prefix = module + "@" + version + "/";
+      zip.putNextEntry(new ZipEntry(prefix + "go.mod"));
+      zip.write(("module " + module + "\n\ngo 1.22\n").getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+      zip.putNextEntry(new ZipEntry(prefix + "limits.go"));
+      zip.write("package limits\n".getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+    } catch (final IOException e) {
+      throw new UncheckedIOException(e);
+    }
+
+    return out.toByteArray();
   }
 }

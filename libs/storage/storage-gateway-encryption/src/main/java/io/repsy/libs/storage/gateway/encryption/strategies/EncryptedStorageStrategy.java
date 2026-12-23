@@ -74,8 +74,17 @@ import org.springframework.core.io.Resource;
  * plaintext and leave out a name that does not decrypt (one stored without the encryption). The
  * repository segment stays as it is, so the trash, a rename and a transfer of a repository work on
  * the stored paths unchanged.
+ *
+ * <p>A name too long for its encrypted form is stored under a hashed name of fixed length, and its
+ * encrypted name in a name record beside it: a small object of its own, written before the first
+ * object below the name and deleted with it. A record of its own rather than a field of the object
+ * header, because a directory has no header, and a listing that finds a hashed name reads one
+ * record instead of the header of every object below it.
  */
 public class EncryptedStorageStrategy implements StorageStrategy {
+
+  /** A name record holds the ciphertext of one name; anything longer is not one. */
+  private static final int MAX_NAME_RECORD_SIZE = 4096;
 
   private static final Pattern UUID_SEGMENT =
       Pattern.compile(
@@ -90,7 +99,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
     this.delegate = delegate;
     this.keys = keys;
     this.algorithm = EncryptionAlgorithm.AES256_GCM_HKDF_1MB;
-    this.pathMapper = new StoredPathMapper(keys);
+    this.pathMapper = new StoredPathMapper(keys, path -> readNameRecord(delegate, path));
   }
 
   /** The wrapped strategy, which holds the ciphertext. */
@@ -100,12 +109,18 @@ public class EncryptedStorageStrategy implements StorageStrategy {
 
   @Override
   public void createDirectory(final String name) {
-    this.delegate.createDirectory(this.storedPath(StoragePath.ofPath(name)).getPath());
+    final var path = StoragePath.ofPath(name);
+    final var stored = this.storedPath(path);
+
+    this.writeNameRecords("", path);
+    this.delegate.createDirectory(stored.getPath());
   }
 
+  /** Deletes the object or directory, and the name record of its name if it has one. */
   @Override
   public void delete(final StoragePath storagePath) {
     this.delegate.delete(this.storedPath(storagePath));
+    this.pathMapper.nameRecordPathOf(storagePath).ifPresent(this.delegate::delete);
   }
 
   /**
@@ -126,6 +141,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
     } catch (final IsADirectoryException _) {
       return this.delegate.listStorageItems(asDirectory(path)).stream()
           .filter(item -> !item.isDirectory() && item.getSize() != null)
+          .filter(item -> !StoredPathMapper.isNameRecord(item.getName()))
           .mapToLong(item -> EncryptionAlgorithm.plaintextSize(item.getSize()))
           .sum();
     }
@@ -144,9 +160,14 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   public BaseUsages renameObject(final StoragePath storagePath, final String digest) {
     checkDigest(digest);
 
-    final var usages =
-        this.delegate.renameObject(
-            this.storedPath(storagePath), this.pathMapper.toStoredSiblingName(storagePath, digest));
+    final var source = this.storedPath(storagePath);
+    final var target = this.pathMapper.toStoredSiblingName(storagePath, digest);
+
+    this.pathMapper
+        .siblingNameRecord(storagePath, digest)
+        .ifPresent(nameRecord -> this.writeNameRecord("", nameRecord));
+    final var usages = this.delegate.renameObject(source, target);
+    this.pathMapper.nameRecordPathOf(storagePath).ifPresent(this.delegate::delete);
     final long stored = usages.getDiskUsage();
 
     return BaseUsages.ofDisk(stored < 0 ? -EncryptionAlgorithm.plaintextSize(-stored) : stored);
@@ -207,10 +228,49 @@ public class EncryptedStorageStrategy implements StorageStrategy {
     }
 
     try (encrypted) {
-      this.delegate.write(repoName, this.storedPath(storagePath), encrypted);
+      final var stored = this.storedPath(storagePath);
+      this.writeNameRecords(repoName, storagePath);
+      this.delegate.write(repoName, stored, encrypted);
       return encrypted.plaintextBytes();
     } catch (final IOException e) {
       throw new UncheckedIOException(e);
+    }
+  }
+
+  /**
+   * Writes the name records of the hashed names of {@code path} that are not stored yet, before
+   * anything is stored below them: a listing then never finds a hashed name without its record.
+   */
+  private void writeNameRecords(final String repoName, final StoragePath path) {
+    for (final var nameRecord : this.pathMapper.nameRecordsOf(path)) {
+      this.writeNameRecord(repoName, nameRecord);
+    }
+  }
+
+  private void writeNameRecord(final String repoName, final StoredPathMapper.NameRecord record) {
+    if (this.delegate.get(record.path(), repoName).isEmpty()) {
+      this.delegate.write(repoName, record.path(), new ByteArrayInputStream(record.content()));
+    }
+  }
+
+  private static Optional<byte[]> readNameRecord(
+      final StorageStrategy delegate, final StoragePath path) {
+    final Optional<Resource> stored;
+
+    try {
+      stored = delegate.get(path, "");
+    } catch (final IsADirectoryException _) {
+      return Optional.empty();
+    }
+
+    if (stored.isEmpty()) {
+      return Optional.empty();
+    }
+
+    try (var in = stored.get().getInputStream()) {
+      return Optional.of(in.readNBytes(MAX_NAME_RECORD_SIZE));
+    } catch (final IOException e) {
+      throw new UncheckedIOException("The name record " + path.getPath() + " cannot be read", e);
     }
   }
 
