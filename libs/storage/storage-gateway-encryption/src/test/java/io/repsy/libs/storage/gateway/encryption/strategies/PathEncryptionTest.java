@@ -154,6 +154,21 @@ class PathEncryptionTest {
   }
 
   @Test
+  @DisplayName("The listings can be changed by the caller, as the wrapped strategy's can")
+  void listingsAreMutable() {
+    this.write(JAR);
+    final var up = StorageItemInfo.builder().name("../").directory(true).build();
+
+    assertThat(this.storage.listDirectoryContents(this.path(VERSION_DIR)).add(up)).isTrue();
+    assertThat(this.storage.listStorageItems(this.path(VERSION_DIR)).add(up)).isTrue();
+    assertThat(
+            this.storage
+                .listStaleFiles(this.path(VERSION_DIR), Instant.now())
+                .add(new StaleFile("x", 1)))
+        .isTrue();
+  }
+
+  @Test
   @DisplayName("A name that does not decrypt is left out of the listings")
   void foreignNamesAreLeftOut() throws IOException {
     this.write(JAR);

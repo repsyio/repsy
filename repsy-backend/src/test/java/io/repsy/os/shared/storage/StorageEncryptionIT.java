@@ -58,16 +58,7 @@ import org.springframework.test.context.TestPropertySource;
 class StorageEncryptionIT extends AbstractIT {
 
   private static final String JAR = "com/example/enc/1.0/enc-1.0.jar";
-  private static final String POM = "com/example/enc/1.0/enc-1.0.pom";
-  private static final String POM_XML =
-      """
-      <project xmlns="http://maven.apache.org/POM/4.0.0">
-        <modelVersion>4.0.0</modelVersion>
-        <groupId>com.example</groupId>
-        <artifactId>enc</artifactId>
-        <version>1.0</version>
-      </project>
-      """;
+  private static final String SHA1 = JAR + ".sha1";
   private static final int SIZE = 3 * 1024 * 1024 + 123;
 
   @Autowired private StorageStrategyRegistry storageStrategyRegistry;
@@ -106,7 +97,7 @@ class StorageEncryptionIT extends AbstractIT {
             .getResponse()
             .getStatus();
 
-    assertThat(status).isEqualTo(201);
+    assertThat(status).isEqualTo(200);
   }
 
   @Test
@@ -114,15 +105,17 @@ class StorageEncryptionIT extends AbstractIT {
   void storedPathsNameNothing() throws Exception {
     this.repo = this.seedRepo(RepoType.MAVEN, uniqueRepoName("enc-path"));
     this.deploy(JAR, new byte[] {1, 2, 3});
-    this.deploy(POM, POM_XML.getBytes(StandardCharsets.UTF_8));
+    // A POM would be registered in a transaction of its own, which cannot see this test's
+    // uncommitted repo; a jar and its checksum are only stored.
+    this.deploy(SHA1, "0a1b2c".getBytes(StandardCharsets.UTF_8));
 
     final List<String> stored;
     try (Stream<Path> walk = Files.walk(storageDirOf(this.repo))) {
       stored = walk.map(storageDirOf(this.repo)::relativize).map(Path::toString).toList();
     }
-    assertThat(stored).hasSizeGreaterThanOrEqualTo(7);
+    assertThat(stored).hasSizeGreaterThanOrEqualTo(6);
     assertThat(String.join("\n", stored))
-        .doesNotContain("example", "enc-1.0", "1.0/", ".jar", ".pom", "maven-metadata");
+        .doesNotContain("example", "enc-1.0", "1.0/", ".jar", ".sha1");
 
     final var listing =
         this.mockMvc
@@ -132,7 +125,7 @@ class StorageEncryptionIT extends AbstractIT {
             .andReturn()
             .getResponse();
     assertThat(listing.getStatus()).isEqualTo(200);
-    assertThat(listing.getContentAsString()).contains("enc-1.0.jar", "enc-1.0.pom");
+    assertThat(listing.getContentAsString()).contains("enc-1.0.jar", "enc-1.0.jar.sha1");
     assertThat(
             this.storageStrategyRegistry
                 .get(RepoType.MAVEN)

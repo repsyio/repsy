@@ -33,11 +33,13 @@ import java.io.InputStream;
 import java.io.SequenceInputStream;
 import java.io.UncheckedIOException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
 
@@ -217,7 +219,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
             directory, this.delegate.listStaleFiles(this.storedPath(directory), notModifiedSince))
         .stream()
         .map(file -> new StaleFile(file.name(), EncryptionAlgorithm.plaintextSize(file.size())))
-        .toList();
+        .collect(Collectors.toCollection(ArrayList::new));
   }
 
   @Override
@@ -227,6 +229,10 @@ public class EncryptedStorageStrategy implements StorageStrategy {
         .map(stored -> new DecryptedResource(stored, this.keys, fileNameOf(path)));
   }
 
+  /**
+   * The listings answer a list the caller may change, as the wrapped strategies do: the Maven
+   * directory page adds its up link to it.
+   */
   @Override
   public List<StorageItemInfo> listDirectoryContents(final StoragePath storagePath) {
     return this.pathMapper
@@ -234,7 +240,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
             storagePath, this.delegate.listDirectoryContents(this.storedPath(storagePath)))
         .stream()
         .map(EncryptedStorageStrategy::withPlaintextSize)
-        .toList();
+        .collect(Collectors.toCollection(ArrayList::new));
   }
 
   @Override
@@ -243,7 +249,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
         .itemsInTree(storagePath, this.delegate.listStorageItems(this.storedPath(storagePath)))
         .stream()
         .map(EncryptedStorageStrategy::withPlaintextSize)
-        .toList();
+        .collect(Collectors.toCollection(ArrayList::new));
   }
 
   @Override
