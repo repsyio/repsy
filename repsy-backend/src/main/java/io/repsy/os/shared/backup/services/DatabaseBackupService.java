@@ -381,9 +381,9 @@ public class DatabaseBackupService implements SmartInitializingSingleton {
 
     @Override
     public boolean equals(final @Nullable Object other) {
-      return other instanceof final DerivedKey key
-          && this.keyId.equals(key.keyId)
-          && Arrays.equals(this.bytes, key.bytes);
+      return other instanceof DerivedKey(final String otherKeyId, final byte[] otherBytes)
+          && this.keyId.equals(otherKeyId)
+          && Arrays.equals(this.bytes, otherBytes);
     }
 
     @Override
