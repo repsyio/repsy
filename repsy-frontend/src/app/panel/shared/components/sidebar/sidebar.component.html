@@ -127,6 +127,18 @@
           <span class="text-[14px] font-medium text-[#FDFDFD]">Single sign-on</span>
         </a>
       }
+      <!-- Storage encryption Link (Admin Only, RPS-2951) -->
+      @if (isAdmin()) {
+        <a
+          data-testid="sidebar-link-storage-encryption"
+          routerLink="/security/storage-encryption"
+          class="flex h-[44px] items-center gap-2 rounded-lg px-4 hover:bg-[#404141]"
+          routerLinkActive="bg-[#333333]"
+        >
+          <i class="ri-key-2-line text-[20px] leading-none text-[#FDFDFD]" aria-hidden="true"></i>
+          <span class="text-[14px] font-medium text-[#FDFDFD]">Storage encryption</span>
+        </a>
+      }
       <!-- Audit log Link (Admin Only, RPS-2849) -->
       @if (isAdmin()) {
         <a
@@ -340,6 +352,20 @@
           >
             <i class="ri-shield-user-line text-[20px] leading-none text-[#FDFDFD]" aria-hidden="true"></i>
             <span class="text-[14px] font-medium text-[#FDFDFD]">Single sign-on</span>
+          </a>
+        }
+
+        <!-- Storage encryption Link (Admin Only, RPS-2951) -->
+        @if (isAdmin()) {
+          <a
+            data-testid="mobile-sidebar-link-storage-encryption"
+            (click)="closeMobileMenu()"
+            routerLink="/security/storage-encryption"
+            class="flex h-[44px] items-center gap-2 rounded-lg px-4 hover:bg-[#404141]"
+            routerLinkActive="bg-[#333333]"
+          >
+            <i class="ri-key-2-line text-[20px] leading-none text-[#FDFDFD]" aria-hidden="true"></i>
+            <span class="text-[14px] font-medium text-[#FDFDFD]">Storage encryption</span>
           </a>
         }
 

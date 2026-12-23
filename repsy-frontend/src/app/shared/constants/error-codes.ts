@@ -50,6 +50,9 @@ export const ERROR_CODES = {
   SSO_SAML_NOT_CONFIGURED: 'ssoSamlNotConfigured',
   SSO_STATE_INVALID: 'ssoStateInvalid',
   SSO_TOKEN_INVALID: 'ssoTokenInvalid',
+  STORAGE_ENCRYPTION_SETUP_REQUIRED: 'storageEncryptionSetupRequired',
+  STORAGE_MASTER_KEY_EXISTS: 'storageMasterKeyExists',
+  STORAGE_RECOVERY_CHECKSUM_MISMATCH: 'storageRecoveryChecksumMismatch',
   TEAM_NOT_FOUND: 'teamNotFound',
   USERNAME_IN_USE: 'usernameInUse',
 } as const;

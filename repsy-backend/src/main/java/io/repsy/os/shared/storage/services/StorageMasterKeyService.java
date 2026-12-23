@@ -24,7 +24,7 @@ import io.repsy.os.shared.constants.ErrorConstants;
 import io.repsy.os.shared.crypto.CryptoProperties;
 import io.repsy.os.shared.crypto.SecretCipherException;
 import io.repsy.os.shared.crypto.SecretCipherService;
-import io.repsy.os.shared.storage.configs.StorageEncryptionCondition;
+import io.repsy.os.shared.storage.configs.StorageEncryptionConfig;
 import io.repsy.os.shared.storage.configs.StorageEncryptionProperties;
 import io.repsy.os.shared.storage.entities.StorageMasterKey;
 import io.repsy.os.shared.storage.exceptions.StorageEncryptionNotReadyException;
@@ -34,18 +34,19 @@ import io.repsy.os.shared.storage.utils.RecoveryFileUtils;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AccessDeniedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -79,6 +80,16 @@ import org.springframework.stereotype.Service;
 public class StorageMasterKeyService implements SmartInitializingSingleton {
 
   private static final SecureRandom RANDOM = new SecureRandom();
+
+  /** The marker of the key directory: backup and migration tools leave the directory out. */
+  static final String NO_BACKUP_MARKER = ".repsy-no-backup";
+
+  private static final String NO_BACKUP_TEXT =
+      """
+      This directory holds the master key of the Repsy storage encryption (RPS-2951).
+      Do not back it up or migrate it with the data: a copy of the key next to the data defeats
+      the encryption. Keep the recovery file offline instead.
+      """;
   private static final int CHECK_VALUE_LENGTH = 32;
   private static final String RESTORE_HINT =
       "Set STORAGE_ENCRYPT_KEY to the master-key of its recovery file, or copy the recovery file"
@@ -101,7 +112,8 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
       final CryptoProperties cryptoProperties,
       @Value("${os.app.storage.backend:file-system}") final String storageBackend) {
     this.txService = txService;
-    this.enabled = StorageEncryptionCondition.isOn(properties.enabled(), storageBackend);
+    this.enabled =
+        StorageEncryptionConfig.EnabledCondition.isOn(properties.enabled(), storageBackend);
     final var configured = cryptoProperties.keys().get(SecretCipherService.STORAGE_KEY_ID);
     this.environmentKey = configured == null || configured.isBlank() ? null : configured;
     this.keyFile = properties.keyFile();
@@ -348,6 +360,8 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
       return Optional.empty();
     }
 
+    checkOwnerOnly(file);
+
     try {
       return Optional.of(RecoveryFileUtils.parse(Files.readString(file, StandardCharsets.UTF_8)));
     } catch (final IOException e) {
@@ -398,13 +412,48 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
   }
 
   /**
-   * Writes the key file readable by its owner only, through a temporary file and an atomic move,
-   * and never over a file that exists.
+   * Refuses a key file that its group or others may read, where the file system has POSIX
+   * permissions: the master key would not be the owner's alone.
+   */
+  static void checkOwnerOnly(final Path file) {
+    final Set<PosixFilePermission> permissions;
+
+    try {
+      permissions = Files.getPosixFilePermissions(file);
+    } catch (final UnsupportedOperationException _) {
+      return;
+    } catch (final IOException e) {
+      throw new IllegalStateException(
+          "The storage master key file %s cannot be read".formatted(file), e);
+    }
+
+    if (permissions.stream().anyMatch(StorageMasterKeyService::isGroupOrOthers)) {
+      throw new IllegalStateException(
+          ("The storage master key file %s can be read by its group or by others (%s): make it"
+                  + " readable by its owner only (chmod 600) and restart.")
+              .formatted(file, PosixFilePermissions.toString(permissions)));
+    }
+  }
+
+  private static boolean isGroupOrOthers(final PosixFilePermission permission) {
+    return !permission.name().startsWith("OWNER_");
+  }
+
+  /**
+   * Writes the key file on the local disk, never through a {@code StorageStrategy}, so it cannot
+   * reach an object store: readable by its owner only (0600) from its creation, in a directory of
+   * its owner (0700) when this creates it, through a temporary file and an atomic move, and never
+   * over a file that exists. A new directory gets the marker {@value #NO_BACKUP_MARKER}, which
+   * tells backup and migration tools to leave it out.
    */
   static void writeKeyFile(final Path file, final String content) {
     try {
       final var parent = Objects.requireNonNull(file.toAbsolutePath().getParent());
-      Files.createDirectories(parent);
+
+      if (!Files.isDirectory(parent)) {
+        createOwnerOnlyDirectory(parent);
+        Files.writeString(parent.resolve(NO_BACKUP_MARKER), NO_BACKUP_TEXT, StandardCharsets.UTF_8);
+      }
 
       if (Files.exists(file)) {
         throw new FileAlreadyExistsException(file.toString());
@@ -412,13 +461,8 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
 
       final var temp = parent.resolve(file.getFileName() + ".tmp");
       Files.deleteIfExists(temp);
-      Files.writeString(
-          temp,
-          content,
-          StandardCharsets.UTF_8,
-          StandardOpenOption.CREATE_NEW,
-          StandardOpenOption.WRITE);
-      restrictToOwner(temp);
+      createOwnerOnlyFile(temp);
+      Files.writeString(temp, content, StandardCharsets.UTF_8, StandardOpenOption.WRITE);
       Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE);
     } catch (final IOException e) {
       throw new UncheckedIOException(
@@ -426,12 +470,42 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
     }
   }
 
-  private static void restrictToOwner(final Path path) throws IOException {
-    try {
-      Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"));
-    } catch (final UnsupportedOperationException | AccessDeniedException _) {
-      log.warn("Cannot restrict the permissions of {}: keep its directory private", path);
+  private static void createOwnerOnlyDirectory(final Path directory) throws IOException {
+    if (isPosix(directory)) {
+      Files.createDirectories(
+          directory,
+          PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+    } else {
+      Files.createDirectories(directory);
+      log.warn("No POSIX permissions for {}: keep the directory private", directory);
     }
+  }
+
+  private static void createOwnerOnlyFile(final Path file) throws IOException {
+    if (isPosix(file.getParent())) {
+      Files.createFile(
+          file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+    } else {
+      Files.createFile(file);
+      log.warn("No POSIX permissions for {}: keep its directory private", file);
+    }
+  }
+
+  private static boolean isPosix(final @Nullable Path path) {
+    final var existing = path == null ? null : nearestExisting(path);
+
+    return existing != null
+        && existing.getFileSystem().supportedFileAttributeViews().contains("posix");
+  }
+
+  private static @Nullable Path nearestExisting(final Path path) {
+    Path current = path.toAbsolutePath();
+
+    while (current != null && !Files.exists(current)) {
+      current = current.getParent();
+    }
+
+    return current;
   }
 
   private static void deleteQuietly(final Path file) {

@@ -1,0 +1,204 @@
+<!-- RPS-2951: the key page of the storage encryption, in the card layout of the single sign-on page. -->
+<div data-testid="storage-encryption" class="space-y-[24px]">
+  <h2 data-testid="storage-encryption-title" class="text-[16px] text-white">Storage encryption</h2>
+
+  @if (!isLoading && !hasLoadFailed && info) {
+    <section data-testid="storage-encryption-key">
+      <div
+        class="flex w-full items-center justify-between rounded-t-[12px] border border-[#404141] bg-[#101112] p-4 sm:p-6"
+      >
+        <h3 class="font-medium text-[#FDFDFD]">Master key</h3>
+        <span
+          data-testid="storage-encryption-state"
+          class="text-[14px]"
+          [class.text-[#69FFB4]]="info.state === states.Active"
+          [class.text-[#FFB84D]]="info.state === states.SetupRequired || info.state === states.RecoveryPending"
+          [class.text-[#9FA0A0]]="info.state === states.Disabled"
+        >
+          @switch (info.state) {
+            @case (states.Active) {
+              Active
+            }
+            @case (states.RecoveryPending) {
+              Recovery file not confirmed
+            }
+            @case (states.SetupRequired) {
+              Not set up
+            }
+            @default {
+              Off
+            }
+          }
+        </span>
+      </div>
+      <div
+        class="flex w-full flex-col gap-6 rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-4 text-[14px] text-[#9FA0A0] sm:p-6"
+      >
+        @switch (info.state) {
+          @case (states.Disabled) {
+            <p data-testid="storage-encryption-disabled">
+              The artifacts are stored as they are. Set STORAGE_ENCRYPTION_ENABLED=true on the server to encrypt them,
+              on an empty storage.
+            </p>
+          }
+          @case (states.SetupRequired) {
+            <p>
+              The storage encryption is on but has no master key, so nothing can be stored or read. Generate the master
+              key here, or set STORAGE_ENCRYPT_KEY on the server and restart it. The key wraps the key of every
+              repository; it is kept in the key file of the server and never shown here.
+            </p>
+            <p data-testid="storage-encryption-key-file-note">
+              A generated key is kept in the key file of the server (STORAGE_ENCRYPT_KEY_FILE), on its local disk. With
+              the file system storage that file sits next to the data: it protects against a stolen bucket, not a stolen
+              disk. To keep the key apart from the data, set STORAGE_ENCRYPT_KEY from a secret instead. The recovery
+              file is needed either way.
+            </p>
+            <div>
+              <button
+                data-testid="storage-encryption-generate"
+                type="button"
+                class="repsy-btn-confirm w-full sm:w-auto"
+                [disabled]="isWorking"
+                (click)="generateKey()"
+              >
+                Generate master key
+              </button>
+            </div>
+          }
+          @case (states.RecoveryPending) {
+            <p>
+              Save the recovery file before the key is used. Without it the stored artifacts cannot be read after the
+              loss of this server. Keep it offline, apart from the database and storage backups.
+            </p>
+            <ol class="flex list-decimal flex-col gap-4 pl-5">
+              <li>
+                <button
+                  data-testid="storage-encryption-download"
+                  type="button"
+                  class="repsy-btn-confirm w-full sm:w-auto"
+                  [disabled]="isWorking"
+                  (click)="downloadRecoveryFile()"
+                >
+                  Download recovery file
+                </button>
+              </li>
+              <li class="flex flex-col gap-2">
+                <label [for]="id('checksum')">Type the checksum the recovery file states</label>
+                <div class="flex flex-wrap gap-2">
+                  <input
+                    data-testid="storage-encryption-checksum"
+                    name="checksum"
+                    class="input-text-secondary max-w-[240px]"
+                    autocomplete="off"
+                    placeholder="xxxx-xxxx-xxxx"
+                    [id]="id('checksum')"
+                    [disabled]="!hasDownloaded"
+                    [(ngModel)]="checksum"
+                  />
+                  <button
+                    data-testid="storage-encryption-confirm"
+                    type="button"
+                    class="repsy-btn-confirm w-full sm:w-auto"
+                    [disabled]="!canConfirm"
+                    (click)="confirmRecovery()"
+                  >
+                    Confirm
+                  </button>
+                </div>
+              </li>
+            </ol>
+          }
+          @case (states.Active) {
+            <p>
+              Every artifact is stored encrypted with the key of its repository, wrapped by this master key. Keep its
+              recovery file safe: a new server reads the old data with it.
+            </p>
+            <dl class="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <dt>Key id</dt>
+                <dd data-testid="storage-encryption-key-id" class="text-white">{{ info.keyId }}</dd>
+              </div>
+              <div>
+                <dt>Set up</dt>
+                <dd class="text-white">
+                  {{ info.source === 'PANEL' ? 'Generated in the panel' : 'STORAGE_ENCRYPT_KEY' }},
+                  {{ info.createdAt | date: 'medium' }}
+                </dd>
+              </div>
+            </dl>
+            <div>
+              <button
+                data-testid="storage-encryption-download"
+                type="button"
+                class="repsy-btn-secondary w-full sm:w-auto"
+                [disabled]="isWorking"
+                (click)="downloadRecoveryFile()"
+              >
+                Download recovery file
+              </button>
+            </div>
+          }
+        }
+        @if (actionError) {
+          <p data-testid="storage-encryption-error" role="alert" class="text-error-500 text-[13px]">
+            {{ actionError }}
+          </p>
+        }
+      </div>
+    </section>
+
+    @if (diagnostics) {
+      <section data-testid="storage-encryption-diagnostics">
+        <div class="w-full rounded-t-[12px] border border-[#404141] bg-[#101112] p-4 sm:p-6">
+          <h3 class="font-medium text-[#FDFDFD]">Diagnostics</h3>
+        </div>
+        <div
+          class="flex w-full flex-col gap-4 rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-4 text-[14px] text-[#9FA0A0] sm:p-6"
+        >
+          <table class="w-full text-left">
+            <thead>
+              <tr>
+                <th class="py-1 font-normal">Master key id</th>
+                <th class="py-1 font-normal">Repositories</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (usage of diagnostics.masterKeys; track usage.keyId) {
+                <tr data-testid="storage-encryption-usage">
+                  <td class="py-1 text-white">{{ usage.keyId ?? 'not marked yet' }}</td>
+                  <td class="py-1 text-white">{{ usage.repoCount }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="2" class="py-1">No repository has stored anything yet.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          @if (diagnostics.sample; as sample) {
+            <p data-testid="storage-encryption-sample">
+              A stored object of {{ sample.repoName }}: format version {{ sample.formatVersion }}, algorithm
+              {{ sample.algorithmId }}, repository key {{ sample.repoKeyId }}.
+            </p>
+          } @else if (diagnostics.sampleError) {
+            <p data-testid="storage-encryption-sample-error" role="alert" class="text-error-500 text-[13px]">
+              The sample object could not be read: {{ diagnostics.sampleError }}
+            </p>
+          }
+        </div>
+      </section>
+    }
+  }
+
+  @if (hasLoadFailed) {
+    <div
+      data-testid="storage-encryption-load-failed"
+      class="flex flex-col items-start gap-3 text-[14px] text-[#9FA0A0]"
+    >
+      <p>The storage encryption could not be loaded.</p>
+      <button data-testid="storage-encryption-retry" type="button" class="repsy-btn-secondary" (click)="retry()">
+        Try again
+      </button>
+    </div>
+  }
+</div>

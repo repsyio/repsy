@@ -22,7 +22,7 @@ import io.repsy.os.generated.model.StorageEncryptionDiagnosticsInfo;
 import io.repsy.os.generated.model.StorageMasterKeyUsageItem;
 import io.repsy.os.generated.model.StorageObjectSampleInfo;
 import io.repsy.os.shared.repo.entities.Repo;
-import io.repsy.os.shared.repo.repositories.RepoRepository;
+import io.repsy.os.shared.repo.services.RepoTxService;
 import io.repsy.os.shared.storage.exceptions.StorageEncryptionNotReadyException;
 import io.repsy.protocols.shared.storage.StorageStrategyRegistry;
 import java.io.UncheckedIOException;
@@ -47,7 +47,7 @@ public class StorageEncryptionDiagnosticsService {
 
   private final StorageMasterKeyService storageMasterKeyService;
   private final StorageMasterKeyTxService storageMasterKeyTxService;
-  private final RepoRepository repoRepository;
+  private final RepoTxService repoTxService;
   private final StorageStrategyRegistry storageStrategyRegistry;
 
   public StorageEncryptionDiagnosticsInfo getDiagnostics() {
@@ -73,7 +73,8 @@ public class StorageEncryptionDiagnosticsService {
     final var repo =
         this.storageMasterKeyTxService
             .findNewestRepoKey()
-            .flatMap(key -> this.repoRepository.findById(key.getRepoId()));
+            .filter(key -> this.repoTxService.repoExists(key.getRepoId()))
+            .map(key -> this.repoTxService.requireRepo(key.getRepoId()));
 
     if (repo.isEmpty() || repo.get().getType() == null) {
       return;

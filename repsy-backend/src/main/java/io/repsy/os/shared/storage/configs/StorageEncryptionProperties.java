@@ -22,8 +22,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * The storage encryption (RPS-2950, epic RPS-2948): {@code repsy.storage.encryption.enabled} (env
  * {@code STORAGE_ENCRYPTION_ENABLED}), off by default and always on with the {@code repsy-cloud}
- * storage backend ({@link StorageEncryptionCondition}). While on, the content of every object is
- * stored encrypted, whichever storage backend holds it. The master key is {@code
+ * storage backend ({@link StorageEncryptionConfig.EnabledCondition}). While on, the content of
+ * every object is stored encrypted, whichever storage backend holds it. The master key is {@code
  * repsy.crypto.keys.storage} (env {@code STORAGE_ENCRYPT_KEY}) or, without it, the key file
  * (RPS-2951).
  *
