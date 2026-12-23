@@ -30,10 +30,17 @@ public final class InMemoryRepoKeyProvider implements RepoKeyProvider {
 
   private final Map<UUID, RepoKey> currentByRepo = new ConcurrentHashMap<>();
   private final Map<UUID, RepoKey> byKeyId = new ConcurrentHashMap<>();
+  private final Map<UUID, RepoKey> pathKeyByRepo = new ConcurrentHashMap<>();
 
   @Override
   public RepoKey getCurrentKey(final UUID repoId) {
     return this.currentByRepo.computeIfAbsent(repoId, _ -> this.newKey());
+  }
+
+  /** The first key of the repository: a rotation keeps the stored names. */
+  @Override
+  public RepoKey getPathKey(final UUID repoId) {
+    return this.pathKeyByRepo.computeIfAbsent(repoId, this::getCurrentKey);
   }
 
   @Override

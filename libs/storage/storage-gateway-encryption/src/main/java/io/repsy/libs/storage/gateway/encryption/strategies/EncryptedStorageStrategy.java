@@ -20,6 +20,7 @@ import io.repsy.libs.storage.core.dtos.StaleFile;
 import io.repsy.libs.storage.core.dtos.StorageItemInfo;
 import io.repsy.libs.storage.core.dtos.StoragePath;
 import io.repsy.libs.storage.core.dtos.TrashCleanupResult;
+import io.repsy.libs.storage.core.exceptions.InvalidStoragePathException;
 import io.repsy.libs.storage.core.exceptions.IsADirectoryException;
 import io.repsy.libs.storage.core.services.StorageStrategy;
 import io.repsy.libs.storage.gateway.encryption.contracts.RepoKeyProvider;
@@ -32,11 +33,14 @@ import java.io.InputStream;
 import java.io.SequenceInputStream;
 import java.io.UncheckedIOException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
 
 /**
@@ -60,9 +64,13 @@ import org.springframework.core.io.Resource;
  * direct path (the SBOM files, {@code sbom/<repoId>/...}) the first segment that is a UUID. A path
  * that names no repository cannot be written.
  *
- * <p>Every path goes through {@link #storedPath} before it reaches the wrapped strategy. It is the
- * identity today; the path encryption of RPS-2967 (AES-SIV per segment) plugs in there, with the
- * names of the listings mapped back the other way.
+ * <p>Every path goes through {@link #storedPath} before it reaches the wrapped strategy (RPS-2967):
+ * each segment below the repository is encrypted with AES-256-SIV under a path key derived from the
+ * repository key ({@link io.repsy.libs.storage.gateway.encryption.format.PathSegmentCipher}), so
+ * the storage holds no package name, version or file name. The listings answer the names in
+ * plaintext and leave out a name that does not decrypt (one stored without the encryption). The
+ * repository segment stays as it is, so the trash, a rename and a transfer of a repository work on
+ * the stored paths unchanged.
  */
 public class EncryptedStorageStrategy implements StorageStrategy {
 
@@ -73,11 +81,13 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   private final StorageStrategy delegate;
   private final RepoKeyProvider keys;
   private final EncryptionAlgorithm algorithm;
+  private final StoredPathMapper pathMapper;
 
   public EncryptedStorageStrategy(final StorageStrategy delegate, final RepoKeyProvider keys) {
     this.delegate = delegate;
     this.keys = keys;
     this.algorithm = EncryptionAlgorithm.AES256_GCM_HKDF_1MB;
+    this.pathMapper = new StoredPathMapper(keys);
   }
 
   /** The wrapped strategy, which holds the ciphertext. */
@@ -87,7 +97,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
 
   @Override
   public void createDirectory(final String name) {
-    this.delegate.createDirectory(name);
+    this.delegate.createDirectory(this.storedPath(StoragePath.ofPath(name)).getPath());
   }
 
   @Override
@@ -129,7 +139,11 @@ public class EncryptedStorageStrategy implements StorageStrategy {
    */
   @Override
   public BaseUsages renameObject(final StoragePath storagePath, final String digest) {
-    final var usages = this.delegate.renameObject(this.storedPath(storagePath), digest);
+    checkDigest(digest);
+
+    final var usages =
+        this.delegate.renameObject(
+            this.storedPath(storagePath), this.pathMapper.toStoredSiblingName(storagePath, digest));
     final long stored = usages.getDiskUsage();
 
     return BaseUsages.ofDisk(stored < 0 ? -EncryptionAlgorithm.plaintextSize(-stored) : stored);
@@ -164,7 +178,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
     try {
       content =
           new SequenceInputStream(
-              new DecryptedResource(existing.get(), this.keys).getInputStream(), inputStream);
+              new DecryptedResource(existing.get(), this.keys, null).getInputStream(), inputStream);
     } catch (final IOException e) {
       closeQuietly(inputStream, e);
       throw new UncheckedIOException("The object to append to cannot be read", e);
@@ -200,30 +214,42 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   @Override
   public List<StaleFile> listStaleFiles(
       final StoragePath directory, final Instant notModifiedSince) {
-    return this.delegate.listStaleFiles(this.storedPath(directory), notModifiedSince).stream()
+    return this.pathMapper
+        .staleFilesInDirectory(
+            directory, this.delegate.listStaleFiles(this.storedPath(directory), notModifiedSince))
+        .stream()
         .map(file -> new StaleFile(file.name(), EncryptionAlgorithm.plaintextSize(file.size())))
-        .toList();
+        .collect(Collectors.toCollection(ArrayList::new));
   }
 
   @Override
   public Optional<Resource> get(final StoragePath path, final String repoName) {
     return this.delegate
         .get(this.storedPath(path), repoName)
-        .map(stored -> new DecryptedResource(stored, this.keys));
+        .map(stored -> new DecryptedResource(stored, this.keys, fileNameOf(path)));
   }
 
+  /**
+   * The listings answer a list the caller may change, as the wrapped strategies do: the Maven
+   * directory page adds its up link to it.
+   */
   @Override
   public List<StorageItemInfo> listDirectoryContents(final StoragePath storagePath) {
-    return this.delegate.listDirectoryContents(this.storedPath(storagePath)).stream()
+    return this.pathMapper
+        .namesInDirectory(
+            storagePath, this.delegate.listDirectoryContents(this.storedPath(storagePath)))
+        .stream()
         .map(EncryptedStorageStrategy::withPlaintextSize)
-        .toList();
+        .collect(Collectors.toCollection(ArrayList::new));
   }
 
   @Override
   public List<StorageItemInfo> listStorageItems(final StoragePath storagePath) {
-    return this.delegate.listStorageItems(this.storedPath(storagePath)).stream()
+    return this.pathMapper
+        .itemsInTree(storagePath, this.delegate.listStorageItems(this.storedPath(storagePath)))
+        .stream()
         .map(EncryptedStorageStrategy::withPlaintextSize)
-        .toList();
+        .collect(Collectors.toCollection(ArrayList::new));
   }
 
   @Override
@@ -233,11 +259,34 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   }
 
   /**
-   * The path the wrapped strategy stores the object at. The identity until the path encryption of
-   * RPS-2967 maps each segment here.
+   * The path the wrapped strategy stores the object at {@code path} at: its segments below the
+   * repository encrypted (RPS-2967).
+   *
+   * @throws InvalidStoragePathException when a segment is {@code .} or {@code ..}, or the encrypted
+   *     path would be too long for the storage
    */
-  private StoragePath storedPath(final StoragePath path) {
-    return path;
+  public StoragePath storedPath(final StoragePath path) {
+    return this.pathMapper.toStored(path);
+  }
+
+  /**
+   * Refuses a digest that leaves the directory. The stored name is base64url, so the wrapped
+   * strategy can no longer refuse it: it is refused here, before it is encrypted.
+   */
+  private static void checkDigest(final String digest) {
+    if (digest.isEmpty()
+        || digest.equals(".")
+        || digest.contains("..")
+        || digest.contains("/")
+        || digest.contains("\\")) {
+      throw new InvalidStoragePathException("invalidStoragePath");
+    }
+  }
+
+  private static @Nullable String fileNameOf(final StoragePath path) {
+    final String fileName = path.getRelativePath().getFileName();
+
+    return fileName.isEmpty() ? null : fileName;
   }
 
   private long plaintextLength(final StoragePath storagePath, final String repoName) {

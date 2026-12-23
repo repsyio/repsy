@@ -42,10 +42,17 @@ public final class DecryptedResource extends AbstractResource {
 
   private final Resource stored;
   private final RepoKeyProvider keys;
+  private final @Nullable String filename;
 
-  public DecryptedResource(final Resource stored, final RepoKeyProvider keys) {
+  /**
+   * The plaintext of {@code stored}. {@code filename} is the plaintext name of the object: the
+   * stored one is encrypted (RPS-2967).
+   */
+  public DecryptedResource(
+      final Resource stored, final RepoKeyProvider keys, final @Nullable String filename) {
     this.stored = stored;
     this.keys = keys;
+    this.filename = filename;
   }
 
   @Override
@@ -70,7 +77,7 @@ public final class DecryptedResource extends AbstractResource {
 
   @Override
   public @Nullable String getFilename() {
-    return this.stored.getFilename();
+    return this.filename;
   }
 
   @Override
