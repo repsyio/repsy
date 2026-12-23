@@ -15,16 +15,14 @@
  */
 package io.repsy.protocols.shared.utils;
 
-import java.io.BufferedInputStream;
+import io.repsy.protocols.shared.storage.EncryptedTempFile;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -34,17 +32,19 @@ import org.jspecify.annotations.Nullable;
  * <p>The copy computes the size and the SHA-256 of the upload on the way, and {@link #openStream()}
  * reads the file again as often as needed: once to parse the archive for its metadata and once to
  * store it. {@link #close()} deletes the file, so use it in a try-with-resources block.
+ *
+ * <p>The file is an {@link EncryptedTempFile} (RPS-2953): its bytes are encrypted with a key that
+ * only this object holds, so the upload is never on the disk in plaintext.
  */
-@Slf4j
 public final class SpooledUpload implements Closeable {
 
   private static final int BUFFER_SIZE = 64 * 1024;
 
-  private final Path file;
+  private final EncryptedTempFile file;
   private final long size;
   private final String sha256Hex;
 
-  private SpooledUpload(final Path file, final long size, final String sha256Hex) {
+  private SpooledUpload(final EncryptedTempFile file, final long size, final String sha256Hex) {
     this.file = file;
     this.size = size;
     this.sha256Hex = sha256Hex;
@@ -75,16 +75,13 @@ public final class SpooledUpload implements Closeable {
       throws IOException {
 
     final var digest = newSha256();
-    final var file =
-        directory == null
-            ? Files.createTempFile("repsy-upload-", ".tmp")
-            : Files.createTempFile(directory, "repsy-upload-", ".tmp");
+    final var file = EncryptedTempFile.create(directory, "repsy-upload-");
 
     try {
       final var buffer = new byte[BUFFER_SIZE];
       long total = 0;
 
-      try (final var out = Files.newOutputStream(file)) {
+      try (final var out = file.openOutputStream()) {
         int read = source.read(buffer);
 
         while (read != -1) {
@@ -102,7 +99,7 @@ public final class SpooledUpload implements Closeable {
 
       return new SpooledUpload(file, total, HexFormat.of().formatHex(digest.digest()));
     } catch (final IOException | RuntimeException e) {
-      deleteQuietly(file);
+      file.close();
       throw e;
     }
   }
@@ -124,13 +121,13 @@ public final class SpooledUpload implements Closeable {
 
   /** Opens the spooled bytes from the start. The caller closes the stream. */
   public InputStream openStream() throws IOException {
-    return new BufferedInputStream(Files.newInputStream(this.file), BUFFER_SIZE);
+    return this.file.openInputStream();
   }
 
   /** Deletes the temporary file. */
   @Override
   public void close() {
-    deleteQuietly(this.file);
+    this.file.close();
   }
 
   private static MessageDigest newSha256() {
@@ -138,14 +135,6 @@ public final class SpooledUpload implements Closeable {
       return MessageDigest.getInstance("SHA-256");
     } catch (final NoSuchAlgorithmException e) {
       throw new IllegalStateException("Every Java runtime has to support SHA-256", e);
-    }
-  }
-
-  private static void deleteQuietly(final Path file) {
-    try {
-      Files.deleteIfExists(file);
-    } catch (final IOException e) {
-      log.warn("Could not delete the temporary upload file {}", file, e);
     }
   }
 }

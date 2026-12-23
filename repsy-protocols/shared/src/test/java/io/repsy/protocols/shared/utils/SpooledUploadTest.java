@@ -177,4 +177,51 @@ class SpooledUploadTest {
 
     assertThat(this.spooledFiles()).isEmpty();
   }
+
+  @Test
+  @DisplayName("the spooled file never holds the plaintext, during or after the upload (RPS-2953)")
+  void noPlaintextOnDisk() throws Exception {
+    final var marker = "the quick brown fox".getBytes(StandardCharsets.UTF_8);
+    final var seenMidUpload = new java.util.ArrayList<byte[]>();
+    final var source =
+        new java.io.FilterInputStream(new ByteArrayInputStream(CONTENT)) {
+          private boolean inspected;
+
+          @Override
+          public int read(final byte[] b, final int off, final int len) throws IOException {
+            if (!this.inspected && this.in.available() < CONTENT.length / 2) {
+              this.inspected = true;
+              for (final var file : spooledFiles()) {
+                seenMidUpload.add(Files.readAllBytes(file));
+              }
+            }
+            return super.read(b, off, len);
+          }
+        };
+
+    try (final var upload = SpooledUpload.spool(source, Long.MAX_VALUE, this.spoolDir)) {
+      assertThat(seenMidUpload).hasSize(1);
+      assertThat(seenMidUpload.getFirst()).isNotEmpty();
+      assertThat(contains(seenMidUpload.getFirst(), marker)).isFalse();
+
+      final var files = spooledFiles();
+      assertThat(files).hasSize(1);
+      assertThat(contains(Files.readAllBytes(files.getFirst()), marker)).isFalse();
+
+      try (final var in = upload.openStream()) {
+        assertThat(in.readAllBytes()).isEqualTo(CONTENT);
+      }
+    }
+
+    assertThat(spooledFiles()).isEmpty();
+  }
+
+  private static boolean contains(final byte[] haystack, final byte[] needle) {
+    for (int i = 0; i + needle.length <= haystack.length; i++) {
+      if (java.util.Arrays.equals(haystack, i, i + needle.length, needle, 0, needle.length)) {
+        return true;
+      }
+    }
+    return false;
+  }
 }

@@ -17,7 +17,6 @@ package io.repsy.protocols.nuget.protocol.facades;
 
 import static io.repsy.protocols.nuget.shared.mappers.NuGetResponseMapper.toLeafItem;
 import static io.repsy.protocols.nuget.shared.utils.NuGetPackageUtils.checkVersionAllowance;
-import static io.repsy.protocols.nuget.shared.utils.NuGetPackageUtils.copyStreamToFile;
 import static io.repsy.protocols.nuget.shared.utils.NuGetPackageUtils.extractPackageId;
 import static io.repsy.protocols.nuget.shared.utils.NuGetPackageUtils.extractPackageIdAndVersion;
 import static io.repsy.protocols.nuget.shared.utils.NuGetRegistrationPageUtils.FORMAT_JSON;
@@ -47,13 +46,12 @@ import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.storage.RepoRef;
 import io.repsy.protocols.shared.utils.ProtocolAuditUtils;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
+import io.repsy.protocols.shared.utils.SpooledUpload;
 import io.repsy.protocols.shared.utils.StoredUpload;
 import io.repsy.protocols.shared.utils.VersionPolicyUtils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
@@ -83,7 +81,7 @@ public abstract class AbstractNuGetProtocolFacade<I> implements NuGetProtocolFac
    * NuGetPackageService#publishVersion}.
    */
   protected BaseUsages doPublish(
-      final BaseRepoInfo<I> repoInfo, final NuspecMetadata metadata, final Path tempFile)
+      final BaseRepoInfo<I> repoInfo, final NuspecMetadata metadata, final SpooledUpload nupkg)
       throws IOException {
 
     return this.packageService.publishVersion(
@@ -92,7 +90,7 @@ public abstract class AbstractNuGetProtocolFacade<I> implements NuGetProtocolFac
         metadata.version(),
         metadata.nuspecXml(),
         metadata.readme(),
-        replacesExisting -> this.storePackage(repoInfo, metadata, tempFile, replacesExisting));
+        replacesExisting -> this.storePackage(repoInfo, metadata, nupkg, replacesExisting));
   }
 
   @Override
@@ -106,12 +104,13 @@ public abstract class AbstractNuGetProtocolFacade<I> implements NuGetProtocolFac
   public void publish(final ProtocolContext context, final InputStream pureZipStream)
       throws IOException {
 
-    final Path tempFile = Files.createTempFile("nuget-", ".nupkg");
+    // An encrypted spool (RPS-2953): the package is never on the disk in plaintext.
+    try (final var nupkg = SpooledUpload.spool(pureZipStream)) {
+      if (nupkg.size() == 0) {
+        throw new IllegalArgumentException("NuGet package stream is empty.");
+      }
 
-    try {
-      copyStreamToFile(pureZipStream, tempFile);
-
-      final var metadata = readNuspecMetadata(tempFile);
+      final var metadata = readNuspecMetadata(nupkg);
       final var repoInfo = ProtocolContextUtils.<I>getRepoInfo(context);
 
       checkVersionAllowance(metadata.version(), repoInfo);
@@ -136,7 +135,7 @@ public abstract class AbstractNuGetProtocolFacade<I> implements NuGetProtocolFac
                 + " already exists.");
       }
 
-      final var usages = this.doPublish(repoInfo, metadata, tempFile);
+      final var usages = this.doPublish(repoInfo, metadata, nupkg);
 
       log.info(
           "Successfully published and stored NuGet package {} {}",
@@ -154,8 +153,6 @@ public abstract class AbstractNuGetProtocolFacade<I> implements NuGetProtocolFac
               "packages/%s/%s/%s.%s.nupkg",
               normalizedId, normalizedVersion, normalizedId, normalizedVersion));
       context.addProperty(USAGES, usages);
-    } finally {
-      Files.deleteIfExists(tempFile);
     }
   }
 
@@ -356,7 +353,7 @@ public abstract class AbstractNuGetProtocolFacade<I> implements NuGetProtocolFac
   private BaseUsages storePackage(
       final BaseRepoInfo<I> repoInfo,
       final NuspecMetadata metadata,
-      final Path tempFile,
+      final SpooledUpload nupkg,
       final boolean replacesExisting)
       throws IOException {
 
@@ -366,7 +363,7 @@ public abstract class AbstractNuGetProtocolFacade<I> implements NuGetProtocolFac
     // files. A version being replaced keeps its row, so its files are left alone.
     return StoredUpload.storeOrDiscard(
         () -> {
-          try (final var nuPkgStream = Files.newInputStream(tempFile)) {
+          try (final var nuPkgStream = nupkg.openStream()) {
             return this.storageService.writePackage(
                 RepoRef.of(repoInfo),
                 metadata.packageId(),
