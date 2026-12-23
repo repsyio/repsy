@@ -21,6 +21,7 @@ import io.repsy.protocols.nuget.shared.packages.dtos.NuGetDependencyInfo;
 import io.repsy.protocols.shared.limits.FieldLimits;
 import io.repsy.protocols.shared.utils.BoundedEntryReader;
 import io.repsy.protocols.shared.utils.EntryTooLargeException;
+import io.repsy.protocols.shared.utils.SpooledUpload;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -224,6 +225,10 @@ public final class NuspecUtils {
    * {@code null} when there is none, it is missing from the archive, too large or not text.
    */
   public static @Nullable String extractReadme(final Path nupkg, final String nuspecXml) {
+    return extractReadme(() -> Files.newInputStream(nupkg), nuspecXml);
+  }
+
+  private static @Nullable String extractReadme(final PackageOpener nupkg, final String nuspecXml) {
     final var readmePath = extractXmlTag(nuspecXml, "readme");
     if (readmePath == null) {
       return null;
@@ -231,7 +236,7 @@ public final class NuspecUtils {
 
     final var wanted = normalizeEntryName(readmePath);
 
-    try (final var zipIn = new ZipInputStream(Files.newInputStream(nupkg))) {
+    try (final var zipIn = new ZipInputStream(nupkg.open())) {
       ZipEntry entry;
       while ((entry = zipIn.getNextEntry()) != null) {
         if (!entry.isDirectory() && matchesEntry(entry.getName(), wanted)) {
@@ -434,9 +439,18 @@ public final class NuspecUtils {
   }
 
   public static NuspecMetadata readNuspecMetadata(final Path tempFile) throws IOException {
+    return readNuspecMetadata(() -> Files.newInputStream(tempFile));
+  }
+
+  /** Reads the metadata of a package spooled by the push (RPS-2953), like the {@link Path} form. */
+  public static NuspecMetadata readNuspecMetadata(final SpooledUpload nupkg) throws IOException {
+    return readNuspecMetadata(nupkg::openStream);
+  }
+
+  private static NuspecMetadata readNuspecMetadata(final PackageOpener nupkg) throws IOException {
     final String nuspecXml;
 
-    try (final var is = Files.newInputStream(tempFile)) {
+    try (final var is = nupkg.open()) {
       nuspecXml = extractNuspec(is);
     }
 
@@ -460,7 +474,7 @@ public final class NuspecUtils {
     validateVersionLength(normalizedVersion);
 
     return new NuspecMetadata(
-        packageId, normalizedVersion, nuspecXml, extractReadme(tempFile, nuspecXml));
+        packageId, normalizedVersion, nuspecXml, extractReadme(nupkg, nuspecXml));
   }
 
   // Every metadata field, and the dependencies and repository URL, are read with the XML parser, so
@@ -523,5 +537,11 @@ public final class NuspecUtils {
           HttpStatus.BAD_REQUEST,
           "NuGet version is longer than " + NuGetPackageUtils.MAX_VERSION_LENGTH + " characters.");
     }
+  }
+
+  /** Opens the package archive from its start, as often as it is read. */
+  @FunctionalInterface
+  private interface PackageOpener {
+    InputStream open() throws IOException;
   }
 }
