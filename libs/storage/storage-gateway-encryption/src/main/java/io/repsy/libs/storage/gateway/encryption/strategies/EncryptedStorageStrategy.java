@@ -273,32 +273,48 @@ public class EncryptedStorageStrategy implements StorageStrategy {
       throws EncryptedObjectException {
     final var directories = new ArrayDeque<String>();
     directories.add("");
-    int listings = 0;
 
-    while (!directories.isEmpty() && listings < maxListings) {
-      final var directory = directories.poll();
-      listings++;
+    for (int listings = 0; !directories.isEmpty() && listings < maxListings; listings++) {
+      final var header = this.findHeaderIn(repoId, directories.poll(), directories);
 
-      for (final var item : this.listDirectoryContents(StoragePath.of(repoId, directory))) {
-        final var name = stripSlash(item.getName());
-
-        if (name.isEmpty() || name.equals("..")) {
-          continue;
-        }
-
-        if (item.isDirectory()) {
-          directories.add(directory + name + "/");
-        } else {
-          final var header = this.readHeader(StoragePath.of(repoId, directory + name));
-
-          if (header.isPresent()) {
-            return Optional.of(ObjectHeader.parse(header.get()));
-          }
-        }
+      if (header.isPresent()) {
+        return Optional.of(ObjectHeader.parse(header.get()));
       }
     }
 
     return Optional.empty();
+  }
+
+  /**
+   * The header bytes of the first object in {@code directory} that has one; the subdirectories it
+   * lists are added to {@code directories}.
+   */
+  private Optional<byte[]> findHeaderIn(
+      final UUID repoId, final String directory, final ArrayDeque<String> directories) {
+    for (final var item : this.listDirectoryContents(StoragePath.of(repoId, directory))) {
+      final var name = stripSlash(item.getName());
+
+      if (isNavigationEntry(name)) {
+        continue;
+      }
+
+      if (item.isDirectory()) {
+        directories.add(directory + name + "/");
+        continue;
+      }
+
+      final var header = this.readHeader(StoragePath.of(repoId, directory + name));
+
+      if (header.isPresent()) {
+        return header;
+      }
+    }
+
+    return Optional.empty();
+  }
+
+  private static boolean isNavigationEntry(final String name) {
+    return name.isEmpty() || "..".equals(name);
   }
 
   private Optional<byte[]> readHeader(final StoragePath path) {

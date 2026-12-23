@@ -36,6 +36,7 @@ import { RepositoryComponent } from './panel/pages/repository/repository.compone
 import { SecurityComponent } from './panel/pages/security/security.component';
 import { SecurityComponentsComponent } from './panel/pages/security-components/security-components.component';
 import { SsoSettingsComponent } from './panel/pages/sso-settings/sso-settings.component';
+import { StorageEncryptionComponent } from './panel/pages/storage-encryption/storage-encryption.component';
 import { UserManagementComponent } from './panel/pages/user/user-management/user-management.component';
 import { PanelLayoutComponent } from './panel/shared/layout/panel-layout.component';
 
@@ -87,6 +88,7 @@ describe('app routes', () => {
         'users/sso',
         'users/teams/:teamSlug',
         'security',
+        'security/storage-encryption',
         'security/components',
         'audit-log',
         'cli/auth',
@@ -103,6 +105,7 @@ describe('app routes', () => {
         ['repositories', RepositoryComponent, 'repsy | Repositories'],
         ['users', UserManagementComponent, 'repsy | User Management'],
         ['security', SecurityComponent, 'repsy | Security'],
+        ['security/storage-encryption', StorageEncryptionComponent, 'repsy | Storage encryption'],
         ['security/components', SecurityComponentsComponent, 'repsy | Components'],
         ['audit-log', AuditLogPageComponent, 'repsy | Audit Log'],
         ['users/sso', SsoSettingsComponent, 'repsy | Single Sign-On'],
@@ -123,6 +126,7 @@ describe('app routes', () => {
       expect(child('repositories').canActivate).toEqual([AuthGuard]);
       expect(child('users').canActivate).toEqual([AuthGuard, adminGuard]);
       expect(child('security').canActivate).toEqual([AuthGuard, adminGuard]);
+      expect(child('security/storage-encryption').canActivate).toEqual([AuthGuard, adminGuard]);
       expect(child('security/components').canActivate).toEqual([AuthGuard, adminGuard]);
       expect(child('audit-log').canActivate).toEqual([AuthGuard, adminGuard]);
       expect(child('users/sso').canActivate).toEqual([AuthGuard, adminGuard]);

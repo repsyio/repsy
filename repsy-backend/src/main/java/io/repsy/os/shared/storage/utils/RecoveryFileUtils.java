@@ -20,8 +20,11 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
@@ -136,42 +139,57 @@ public final class RecoveryFileUtils {
    *     short, or the key id or checksum the file states does not match the key
    */
   public static byte[] parse(final String content) {
-    String key = null;
-    String keyId = null;
-    String checksum = null;
-
-    for (final var raw : content.lines().toList()) {
-      final var line = raw.strip();
-
-      if (line.isEmpty() || line.startsWith("#")) {
-        continue;
-      }
-
-      if (line.startsWith(MASTER_KEY)) {
-        key = valueOf(line, MASTER_KEY);
-      } else if (line.startsWith(KEY_ID)) {
-        keyId = valueOf(line, KEY_ID);
-      } else if (line.startsWith(CHECKSUM)) {
-        checksum = valueOf(line, CHECKSUM);
-      } else if (key == null && !line.contains(":")) {
-        key = line;
-      }
-    }
+    final var fields = readFields(content);
+    final var key = fields.get(MASTER_KEY);
 
     if (key == null) {
       throw new IllegalArgumentException("The file holds no master-key line");
     }
 
     final var bytes = decodeKey(key);
-    checkStated("key id", keyId, keyIdOf(bytes));
+    checkStated("key id", fields.get(KEY_ID), keyIdOf(bytes));
+    checkChecksum(fields.get(CHECKSUM), bytes);
 
-    if (checksum != null
-        && !normalizeChecksum(checksum).equals(normalizeChecksum(checksumOf(bytes)))) {
+    return bytes;
+  }
+
+  /** The labelled lines of a recovery file by label; a bare line is the key. */
+  private static Map<String, String> readFields(final String content) {
+    final var fields = new HashMap<String, String>();
+
+    for (final var raw : content.lines().toList()) {
+      final var line = raw.strip();
+
+      if (!isCommentOrBlank(line)) {
+        readField(line, fields);
+      }
+    }
+
+    return fields;
+  }
+
+  private static void readField(final String line, final Map<String, String> fields) {
+    for (final var label : List.of(MASTER_KEY, KEY_ID, CHECKSUM)) {
+      if (line.startsWith(label)) {
+        fields.put(label, valueOf(line, label));
+        return;
+      }
+    }
+
+    if (!line.contains(":")) {
+      fields.putIfAbsent(MASTER_KEY, line);
+    }
+  }
+
+  private static boolean isCommentOrBlank(final String line) {
+    return line.isEmpty() || line.startsWith("#");
+  }
+
+  private static void checkChecksum(final @Nullable String stated, final byte[] key) {
+    if (stated != null && !normalizeChecksum(stated).equals(normalizeChecksum(checksumOf(key)))) {
       throw new IllegalArgumentException(
           "The checksum of the file does not match its master key: the key was changed");
     }
-
-    return bytes;
   }
 
   /**

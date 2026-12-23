@@ -346,12 +346,10 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
   }
 
   private Optional<byte[]> loadKey() {
-    if (this.environmentKey != null) {
-      try {
-        return Optional.of(RecoveryFileUtils.decodeKey(this.environmentKey));
-      } catch (final IllegalArgumentException e) {
-        throw new IllegalStateException("STORAGE_ENCRYPT_KEY: " + e.getMessage(), e);
-      }
+    final var environment = this.environmentKey;
+
+    if (environment != null) {
+      return Optional.of(decodeEnvironmentKey(environment));
     }
 
     final var file = this.keyFile;
@@ -360,10 +358,22 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
       return Optional.empty();
     }
 
+    return Optional.of(readKeyFile(file));
+  }
+
+  private static byte[] decodeEnvironmentKey(final String environment) {
+    try {
+      return RecoveryFileUtils.decodeKey(environment);
+    } catch (final IllegalArgumentException e) {
+      throw new IllegalStateException("STORAGE_ENCRYPT_KEY: " + e.getMessage(), e);
+    }
+  }
+
+  private static byte[] readKeyFile(final Path file) {
     checkOwnerOnly(file);
 
     try {
-      return Optional.of(RecoveryFileUtils.parse(Files.readString(file, StandardCharsets.UTF_8)));
+      return RecoveryFileUtils.parse(Files.readString(file, StandardCharsets.UTF_8));
     } catch (final IOException e) {
       throw new IllegalStateException(
           "The storage master key file %s cannot be read".formatted(file), e);

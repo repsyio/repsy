@@ -106,6 +106,8 @@ class StorageMasterKeyIT extends AbstractIT {
   }
 
   private int auditEvents(final String action) {
+    // The events are saved through JPA in the test's transaction: flush them before counting.
+    this.entityManager.flush();
     final Integer count =
         this.jdbcTemplate.queryForObject(
             "select count(*) from audit_event where action = ?", Integer.class, action);
