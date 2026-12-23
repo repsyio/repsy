@@ -367,8 +367,13 @@ repsy:
     # file and directory names below each repository (AES-256-SIV, RPS-2967). Off by
     # default. Turning it on does not encrypt what is already stored, and such files are not served
     # while it is on: enable it on an empty storage.
+    # RPS-2951: always on with STORAGE_BACKEND=repsy-cloud. Without STORAGE_ENCRYPT_KEY, the master
+    # key is read from key-file, which an ADMIN fills by generating the key on the key page at the
+    # first setup (in the format of the recovery file; copy a recovery file there to restore). A
+    # missing or wrong key fails the start once the installation has a key.
     encryption:
       enabled: ${STORAGE_ENCRYPTION_ENABLED:false}
+      key-file: ${STORAGE_ENCRYPT_KEY_FILE:${storage-gateway.fs.base-path}/keys/storage-master-key.txt}
     # Deletes the Docker layer and Helm OCI blob uploads that were started and never finalized, and
     # releases the disk usage they were charged for. An upload counts as abandoned once its temp
     # file has not been written to for `ttl`. Durations are ISO-8601 (PT24H = 24 hours).

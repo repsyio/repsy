@@ -93,6 +93,9 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<AuditAction, string>> = {
   'sso.member.suspend': 'Suspended a single sign-on user',
   'sso.member.reactivate': 'Reactivated a single sign-on user',
   'sso.member.release': 'Released a user from single sign-on',
+  'storage-key.create': 'Set up the storage master key',
+  'storage-key.recovery-export': 'Downloaded the storage recovery file',
+  'storage-key.recovery-confirm': 'Confirmed the storage recovery file',
 };
 
 /** A filter choice of the audit log: a group of actions by what they act on. */
@@ -108,6 +111,7 @@ export const AUDIT_ACTION_GROUPS: readonly AuditActionGroup[] = [
   { label: 'Users', prefixes: ['user.'] },
   { label: 'Teams', prefixes: ['team.'] },
   { label: 'Single sign-on', prefixes: ['sso.'] },
+  { label: 'Storage encryption', prefixes: ['storage-key.'] },
   { label: 'Tokens and applications', prefixes: ['access-token.', 'deploy-token.', 'connector.'] },
   { label: 'Repositories', prefixes: ['repo.', 'key-store.'] },
   { label: 'Policies and runs', prefixes: ['retention-', 'cleanup-'] },

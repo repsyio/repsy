@@ -31,6 +31,7 @@ public final class AuditTargetTypes {
   public static final String CLEANUP_POLICY = "cleanup-policy";
   public static final String TEAM = "team";
   public static final String SSO_CONNECTION = "sso-connection";
+  public static final String STORAGE_MASTER_KEY = "storage-master-key";
   public static final String PACKAGE_VERSION = ProtocolAuditActions.TARGET_PACKAGE_VERSION;
   public static final String PACKAGE = ProtocolAuditActions.TARGET_PACKAGE;
 

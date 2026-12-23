@@ -955,6 +955,149 @@ paths:
           "$ref": "#/components/responses/BadRequest"
         '401':
           "$ref": "#/components/responses/Unauthorized"
+  "/api/storage-encryption":
+    get:
+      tags:
+        - storage-encryption
+      operationId: getStorageEncryption
+      summary: Get the state of the storage encryption
+      description: >-
+        The state of the storage encryption and its master key (RPS-2951), never the key itself:
+        `DISABLED` while `STORAGE_ENCRYPTION_ENABLED` is off (it is always on with the
+        `repsy-cloud` storage backend), `SETUP_REQUIRED` while no master key is set up,
+        `RECOVERY_PENDING` while the recovery file of a key generated in the panel is not
+        confirmed, and `ACTIVE`. Until `ACTIVE`, every read and write of the storage is answered
+        503 `storageEncryptionSetupRequired`. ADMIN only, with a login: a personal access token is
+        refused with 403 whatever its scopes.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/StorageEncryptionInfo"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+  "/api/storage-encryption/actions/generate-key":
+    post:
+      tags:
+        - storage-encryption
+      operationId: generateStorageMasterKey
+      summary: Generate the storage master key
+      description: >-
+        The first setup of the storage encryption in the panel (RPS-2951): generates a 256-bit
+        master key, keeps it in the key file (`STORAGE_ENCRYPT_KEY_FILE`, readable by its owner
+        only) and records its id. The state becomes `RECOVERY_PENDING`: the key is not used until
+        its recovery file is downloaded and confirmed. Only in `SETUP_REQUIRED`, otherwise 409
+        `storageMasterKeyExists`; 409 `storageEncryptionDisabled` while the encryption is off.
+        Recorded in the audit log as `storage-key.create`. ADMIN only, with a login.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '200':
+          description: The key is generated; its recovery file is to be confirmed.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/StorageEncryptionInfo"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+  "/api/storage-encryption/recovery-file":
+    get:
+      tags:
+        - storage-encryption
+      operationId: downloadStorageRecoveryFile
+      summary: Download the recovery file of the storage master key
+      description: >-
+        The recovery file (RPS-2951): the master key, its id and a checksum, as text, with
+        `Cache-Control: no-store`. With it, a new installation reads the data of a lost one: set
+        `STORAGE_ENCRYPT_KEY` to its `master-key`, or copy the file to `STORAGE_ENCRYPT_KEY_FILE`.
+        Every download is recorded in the audit log as `storage-key.recovery-export`. 503
+        `storageEncryptionSetupRequired` while no key is set up; 409 `storageEncryptionDisabled`
+        while the encryption is off. ADMIN only, with a login.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '200':
+          description: The recovery file, as an attachment (`Content-Disposition`).
+          content:
+            text/plain:
+              schema:
+                type: string
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+  "/api/storage-encryption/actions/confirm-recovery":
+    post:
+      tags:
+        - storage-encryption
+      operationId: confirmStorageRecovery
+      summary: Confirm the recovery file of the storage master key
+      description: >-
+        Confirms that the recovery file was saved (RPS-2951), with the checksum it states (case,
+        spaces and dashes do not matter). A key generated in the panel becomes `ACTIVE`; confirming
+        an active key again changes nothing. A checksum that does not match is 400
+        `storageRecoveryChecksumMismatch`. Recorded in the audit log as
+        `storage-key.recovery-confirm`. 503 `storageEncryptionSetupRequired` while no key is set
+        up; 409 `storageEncryptionDisabled` while the encryption is off. ADMIN only, with a login.
+      x-forbidden-by: [role, token-scope]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/StorageRecoveryConfirmForm"
+        required: true
+      responses:
+        '200':
+          description: The recovery file is confirmed.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/StorageEncryptionInfo"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+  "/api/storage-encryption/diagnostics":
+    get:
+      tags:
+        - storage-encryption
+      operationId: getStorageEncryptionDiagnostics
+      summary: Get the diagnostics of the storage encryption
+      description: >-
+        The diagnostics of the key page (RPS-2951): the master key id, the number of repositories
+        that have a data key under each master key id (a key stored before RPS-2951 and not yet
+        marked has no id), and the header of one stored object of the repository whose data key is
+        the newest, read without decrypting it: its format version, algorithm id and repository
+        key id. `sampleError` says why the header could not be read. ADMIN only, with a login.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/StorageEncryptionDiagnosticsInfo"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
   "/api/sso/connection":
     get:
       tags:
@@ -8272,6 +8415,9 @@ components:
         - sso.member.suspend
         - sso.member.reactivate
         - sso.member.release
+        - storage-key.create
+        - storage-key.recovery-export
+        - storage-key.recovery-confirm
     AuditActorType:
       type: string
       enum:
@@ -8327,7 +8473,7 @@ components:
           description: >-
             What was acted on: `session`, `user`, `access-token`, `deploy-token`, `repo`,
             `key-store`, `public-key`, `retention-policy`, `cleanup-policy`, `team`,
-            `sso-connection`, `package` or `package-version`.
+            `sso-connection`, `storage-master-key`, `package` or `package-version`.
         targetName:
           type: string
         repoName:
@@ -8651,6 +8797,10 @@ components:
             - ssoConnectionNotFound
             - ssoEncryptKeyNotConfigured
             - ssoSamlNotConfigured
+            - storageEncryptionDisabled
+            - storageEncryptionSetupRequired
+            - storageMasterKeyExists
+            - storageRecoveryChecksumMismatch
             - tagNotFound
             - teamExists
             - teamGrantNotFound
@@ -9151,6 +9301,100 @@ components:
           - type: 'null'
       required:
         - enabled
+    StorageEncryptionState:
+      type: string
+      description: The state of the storage encryption (RPS-2951).
+      enum:
+        - DISABLED
+        - SETUP_REQUIRED
+        - RECOVERY_PENDING
+        - ACTIVE
+    StorageMasterKeySource:
+      type: string
+      description: >-
+        Where the master key was set up: `ENVIRONMENT` (`STORAGE_ENCRYPT_KEY`, or a key file the
+        operator wrote) or `PANEL` (generated on the key page).
+      enum:
+        - ENVIRONMENT
+        - PANEL
+    StorageEncryptionInfo:
+      type: object
+      description: The storage encryption and its master key; never the key itself.
+      properties:
+        enabled:
+          type: boolean
+        state:
+          "$ref": "#/components/schemas/StorageEncryptionState"
+        keyId:
+          type: string
+          description: The id of the master key (`mk-` and 16 hex digits); it tells nothing about the key.
+        source:
+          "$ref": "#/components/schemas/StorageMasterKeySource"
+        createdAt:
+          type: string
+          format: date-time
+        recoveryConfirmedAt:
+          type: string
+          format: date-time
+      required:
+        - enabled
+        - state
+    StorageRecoveryConfirmForm:
+      type: object
+      properties:
+        checksum:
+          type: string
+          minLength: 1
+          maxLength: 32
+          description: The checksum the recovery file states (`xxxx-xxxx-xxxx`).
+      required:
+        - checksum
+    StorageMasterKeyUsageItem:
+      type: object
+      properties:
+        keyId:
+          type: string
+          description: The master key id; absent on data keys stored before RPS-2951 and not yet marked.
+        repoCount:
+          type: integer
+          format: int64
+      required:
+        - repoCount
+    StorageObjectSampleInfo:
+      type: object
+      description: The header of one stored object, read without decrypting it.
+      properties:
+        repoName:
+          type: string
+        formatVersion:
+          type: integer
+          format: int32
+        algorithmId:
+          type: integer
+          format: int32
+        repoKeyId:
+          type: string
+          format: uuid
+      required:
+        - repoName
+        - formatVersion
+        - algorithmId
+        - repoKeyId
+    StorageEncryptionDiagnosticsInfo:
+      type: object
+      properties:
+        keyId:
+          type: string
+        masterKeys:
+          type: array
+          items:
+            "$ref": "#/components/schemas/StorageMasterKeyUsageItem"
+        sample:
+          "$ref": "#/components/schemas/StorageObjectSampleInfo"
+        sampleError:
+          type: string
+      required:
+        - masterKeys
     SsoConnectionInfo:
       type: object
       properties:

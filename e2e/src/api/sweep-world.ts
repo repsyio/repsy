@@ -194,6 +194,8 @@ export function bodyFor(operationId: string, world: Pick<SweepWorld, 'fresh'>): 
       return { permission: 'READ' };
     case 'saveSsoConnection':
       return { protocol: 'OIDC', enabled: false };
+    case 'confirmStorageRecovery':
+      return { checksum: 'e2e-sweep-none' };
     default:
       return {};
   }

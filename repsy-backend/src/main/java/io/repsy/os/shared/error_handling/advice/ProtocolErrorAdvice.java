@@ -31,6 +31,7 @@ import io.repsy.core.web_error.MaskedPathRequest;
 import io.repsy.libs.storage.core.exceptions.InvalidStoragePathException;
 import io.repsy.libs.storage.core.exceptions.StorageUnavailableException;
 import io.repsy.os.shared.error_handling.services.ErrorResponseService;
+import io.repsy.os.shared.storage.exceptions.StorageEncryptionNotReadyException;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import io.repsy.protocols.shared.exceptions.TooManyRequestsException;
 import jakarta.persistence.LockTimeoutException;
@@ -554,6 +555,33 @@ public class ProtocolErrorAdvice {
     return this.errors.retryLater(
         this.errors.error(
             request, HttpStatus.SERVICE_UNAVAILABLE, ProtocolErrorCodes.ERROR_OCCURRED),
+        request);
+  }
+
+  /**
+   * Handles a read or write of the storage while the storage encryption has no master key yet
+   * (RPS-2951): 503 {@code storageEncryptionSetupRequired} with {@code Retry-After}, until an ADMIN
+   * sets the key up on the key page.
+   */
+  @ExceptionHandler(StorageEncryptionNotReadyException.class)
+  @Nullable ResponseEntity<Object> handleStorageEncryptionNotReady(
+      final StorageEncryptionNotReadyException ex,
+      final HttpServletRequest request,
+      final @Nullable HttpServletResponse response) {
+
+    log.warn(ex.getMessage());
+
+    if (response == null || response.isCommitted()) {
+      return null;
+    }
+
+    response.resetBuffer();
+
+    return this.errors.retryLater(
+        this.errors.error(
+            request,
+            HttpStatus.SERVICE_UNAVAILABLE,
+            ProtocolErrorCodes.STORAGE_ENCRYPTION_SETUP_REQUIRED),
         request);
   }
 

@@ -201,6 +201,7 @@ ssoNotConfigured
 ssoRequired
 ssoStateInvalid
 ssoTokenInvalid
+storageEncryptionSetupRequired
 tagNotFound
 tokenNotFound
 tooManyRequests

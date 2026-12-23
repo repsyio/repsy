@@ -36,10 +36,12 @@ public class RepoStorageKeyTxService {
    * before the caller's transaction ends, so the key has to survive a rollback of that transaction.
    */
   @Transactional(propagation = Propagation.REQUIRES_NEW)
-  public RepoStorageKey createKey(final UUID repoId, final String wrappedKey) {
+  public RepoStorageKey createKey(
+      final UUID repoId, final String wrappedKey, final String masterKeyId) {
     final var key = new RepoStorageKey();
     key.setRepoId(repoId);
     key.setWrappedKey(wrappedKey);
+    key.setMasterKeyId(masterKeyId);
 
     return this.repoStorageKeyRepository.saveAndFlush(key);
   }

@@ -17,36 +17,40 @@ package io.repsy.os.shared.storage.configs;
 
 import io.repsy.libs.storage.core.services.StorageStrategy;
 import io.repsy.libs.storage.gateway.encryption.strategies.EncryptedStorageStrategy;
-import io.repsy.os.shared.crypto.SecretCipherService;
 import io.repsy.os.shared.storage.keys.RepoKeyProvider;
 import io.repsy.os.shared.storage.services.RepoStorageKeyTxService;
+import io.repsy.os.shared.storage.services.StorageMasterKeyService;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import io.repsy.protocols.shared.storage.StorageStrategyRegistry;
 import java.util.EnumMap;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.autoconfigure.condition.ConditionOutcome;
+import org.springframework.boot.autoconfigure.condition.SpringBootCondition;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /**
  * Turns the storage encryption on (RPS-2950): every strategy of the {@link StorageStrategyRegistry}
  * is wrapped in an {@link EncryptedStorageStrategy}. The registry is wrapped wherever it comes
  * from, the file system wiring of this application or a storage plugin ({@code STORAGE_BACKEND}),
  * so the encryption does not depend on the backend. Everything that reads or writes artifact bytes
- * goes through the registry.
+ * goes through the registry: the file system strategies and those of a storage plugin such as the
+ * S3 one (repsy-mono) or the {@code repsy-cloud} one, which turns the encryption on by itself
+ * (RPS-2951, {@link EnabledCondition}).
  */
 @Configuration
-@ConditionalOnProperty(name = "repsy.storage.encryption.enabled", havingValue = "true")
-@EnableConfigurationProperties(StorageEncryptionProperties.class)
+@Conditional(StorageEncryptionConfig.EnabledCondition.class)
 public class StorageEncryptionConfig {
 
   @Bean
   public RepoKeyProvider repoKeyProvider(
       final RepoStorageKeyTxService repoStorageKeyTxService,
-      final SecretCipherService secretCipherService) {
-    return new RepoKeyProvider(repoStorageKeyTxService, secretCipherService);
+      final StorageMasterKeyService storageMasterKeyService) {
+    return new RepoKeyProvider(repoStorageKeyTxService, storageMasterKeyService);
   }
 
   /**
@@ -78,5 +82,38 @@ public class StorageEncryptionConfig {
         return new StorageStrategyRegistry(encrypted);
       }
     };
+  }
+
+  /**
+   * Whether the storage encryption is on (RPS-2951): {@code repsy.storage.encryption.enabled}, or
+   * the {@code repsy-cloud} storage backend ({@code STORAGE_BACKEND}), which stores the objects in
+   * Repsy Cloud and must never hand it plaintext, whatever {@code STORAGE_ENCRYPTION_ENABLED} says.
+   */
+  public static class EnabledCondition extends SpringBootCondition {
+
+    /** The storage backend of Repsy Cloud (RPS-2969), which forces the encryption on. */
+    public static final String REPSY_CLOUD_BACKEND = "repsy-cloud";
+
+    @Override
+    public ConditionOutcome getMatchOutcome(
+        final ConditionContext context, final AnnotatedTypeMetadata metadata) {
+      final var environment = context.getEnvironment();
+      final boolean enabled =
+          environment.getProperty("repsy.storage.encryption.enabled", Boolean.class, false);
+      final var backend = environment.getProperty("os.app.storage.backend", "file-system");
+
+      if (REPSY_CLOUD_BACKEND.equals(backend)) {
+        return ConditionOutcome.match("the repsy-cloud storage backend forces the encryption on");
+      }
+
+      return enabled
+          ? ConditionOutcome.match("repsy.storage.encryption.enabled is true")
+          : ConditionOutcome.noMatch("repsy.storage.encryption.enabled is false");
+    }
+
+    /** The same decision from the two settings, for code that is not a condition. */
+    public static boolean isOn(final boolean enabled, final String backend) {
+      return enabled || REPSY_CLOUD_BACKEND.equals(backend);
+    }
   }
 }

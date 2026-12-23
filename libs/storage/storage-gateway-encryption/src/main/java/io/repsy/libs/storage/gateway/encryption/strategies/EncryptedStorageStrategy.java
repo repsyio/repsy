@@ -24,7 +24,9 @@ import io.repsy.libs.storage.core.exceptions.InvalidStoragePathException;
 import io.repsy.libs.storage.core.exceptions.IsADirectoryException;
 import io.repsy.libs.storage.core.services.StorageStrategy;
 import io.repsy.libs.storage.gateway.encryption.contracts.RepoKeyProvider;
+import io.repsy.libs.storage.gateway.encryption.exceptions.EncryptedObjectException;
 import io.repsy.libs.storage.gateway.encryption.format.EncryptionAlgorithm;
+import io.repsy.libs.storage.gateway.encryption.format.ObjectHeader;
 import io.repsy.libs.storage.gateway.encryption.streams.DecryptedResource;
 import io.repsy.libs.storage.gateway.encryption.streams.EncryptingInputStream;
 import java.io.ByteArrayInputStream;
@@ -33,6 +35,7 @@ import java.io.InputStream;
 import java.io.SequenceInputStream;
 import java.io.UncheckedIOException;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -256,6 +259,89 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   public BaseUsages getUsages(
       final StoragePath storagePath, final String repoName, final long contentLength) {
     return BaseUsages.ofDisk(contentLength - this.plaintextLength(storagePath, repoName));
+  }
+
+  /**
+   * The header of one stored object of the repository, read from the wrapped strategy without
+   * decrypting anything (RPS-2951, the diagnostics of the key page): the first file found going
+   * down the directory listings of the repository, in at most {@code maxListings} listings.
+   *
+   * @return empty when no object was found within the listings
+   * @throws EncryptedObjectException when the object found has no valid header
+   */
+  public Optional<ObjectHeader> findSampleHeader(final UUID repoId, final int maxListings)
+      throws EncryptedObjectException {
+    final var directories = new ArrayDeque<String>();
+    directories.add("");
+
+    for (int listings = 0; !directories.isEmpty() && listings < maxListings; listings++) {
+      final var header = this.findHeaderIn(repoId, directories.poll(), directories);
+
+      if (header.isPresent()) {
+        return Optional.of(ObjectHeader.parse(header.get()));
+      }
+    }
+
+    return Optional.empty();
+  }
+
+  /**
+   * The header bytes of the first object in {@code directory} that has one; the subdirectories it
+   * lists are added to {@code directories}.
+   */
+  private Optional<byte[]> findHeaderIn(
+      final UUID repoId, final String directory, final ArrayDeque<String> directories) {
+    for (final var item : this.listDirectoryContents(StoragePath.of(repoId, directory))) {
+      final var header = this.visit(repoId, directory, item, directories);
+
+      if (header.isPresent()) {
+        return header;
+      }
+    }
+
+    return Optional.empty();
+  }
+
+  /** The header of {@code item} if it is an object that has one; a directory is queued instead. */
+  private Optional<byte[]> visit(
+      final UUID repoId,
+      final String directory,
+      final StorageItemInfo item,
+      final ArrayDeque<String> directories) {
+    final var name = stripSlash(item.getName());
+
+    if (isNavigationEntry(name)) {
+      return Optional.empty();
+    }
+
+    if (item.isDirectory()) {
+      directories.add(directory + name + "/");
+      return Optional.empty();
+    }
+
+    return this.readHeader(StoragePath.of(repoId, directory + name));
+  }
+
+  private static boolean isNavigationEntry(final String name) {
+    return name.isEmpty() || "..".equals(name);
+  }
+
+  private Optional<byte[]> readHeader(final StoragePath path) {
+    final var stored = this.delegate.get(this.storedPath(path), "");
+
+    if (stored.isEmpty()) {
+      return Optional.empty();
+    }
+
+    try (var in = stored.get().getInputStream()) {
+      return Optional.of(in.readNBytes(ObjectHeader.LENGTH));
+    } catch (final IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  private static String stripSlash(final String name) {
+    return name.endsWith("/") ? name.substring(0, name.length() - 1) : name;
   }
 
   /**

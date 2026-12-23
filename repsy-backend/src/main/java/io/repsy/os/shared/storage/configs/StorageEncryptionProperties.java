@@ -15,15 +15,22 @@
  */
 package io.repsy.os.shared.storage.configs;
 
+import java.nio.file.Path;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * The storage encryption (RPS-2950, epic RPS-2948): {@code repsy.storage.encryption.enabled} (env
- * {@code STORAGE_ENCRYPTION_ENABLED}), off by default. While on, the content of every object is
- * stored encrypted, whichever storage backend holds it; the master key is {@code
- * repsy.crypto.keys.storage} (env {@code STORAGE_ENCRYPT_KEY}).
+ * {@code STORAGE_ENCRYPTION_ENABLED}), off by default and always on with the {@code repsy-cloud}
+ * storage backend ({@link StorageEncryptionConfig.EnabledCondition}). While on, the content of
+ * every object is stored encrypted, whichever storage backend holds it. The master key is {@code
+ * repsy.crypto.keys.storage} (env {@code STORAGE_ENCRYPT_KEY}) or, without it, the key file
+ * (RPS-2951).
  *
  * @param enabled whether new objects are encrypted and every object is decrypted on read
+ * @param keyFile the file the master key generated in the panel is kept in, in the format of the
+ *     recovery file (env {@code STORAGE_ENCRYPT_KEY_FILE}); read at startup when {@code
+ *     STORAGE_ENCRYPT_KEY} is not set
  */
 @ConfigurationProperties(prefix = "repsy.storage.encryption")
-public record StorageEncryptionProperties(boolean enabled) {}
+public record StorageEncryptionProperties(boolean enabled, @Nullable Path keyFile) {}

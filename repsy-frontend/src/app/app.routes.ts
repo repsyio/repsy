@@ -35,6 +35,7 @@ import { SecurityComponent } from './panel/pages/security/security.component';
 import { SecurityComponentsComponent } from './panel/pages/security-components/security-components.component';
 import { SettingsComponent } from './panel/pages/settings/settings.component';
 import { SsoSettingsComponent } from './panel/pages/sso-settings/sso-settings.component';
+import { StorageEncryptionComponent } from './panel/pages/storage-encryption/storage-encryption.component';
 import { TeamComponent } from './panel/pages/team/team/team.component';
 import { TeamsComponent } from './panel/pages/team/teams/teams.component';
 import { UserManagementComponent } from './panel/pages/user/user-management/user-management.component';
@@ -133,6 +134,15 @@ export const routes: Routes = [
         component: SecurityComponent,
       },
       // RPS-2818: the component search across the SBOMs of every repository.
+      // RPS-2951: the key page of the storage encryption, nested under the reserved `security` so no new reserved
+      // repository name is needed.
+      {
+        path: 'security/storage-encryption',
+        pathMatch: 'full',
+        canActivate: [AuthGuard, adminGuard],
+        title: 'repsy | Storage encryption',
+        component: StorageEncryptionComponent,
+      },
       {
         path: 'security/components',
         pathMatch: 'full',
