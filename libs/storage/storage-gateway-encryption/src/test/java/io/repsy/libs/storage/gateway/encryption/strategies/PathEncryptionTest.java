@@ -22,7 +22,6 @@ import io.repsy.libs.storage.core.dtos.StaleFile;
 import io.repsy.libs.storage.core.dtos.StorageItemInfo;
 import io.repsy.libs.storage.core.dtos.StoragePath;
 import io.repsy.libs.storage.core.exceptions.InvalidStoragePathException;
-import io.repsy.libs.storage.gateway.encryption.format.PathSegmentCipher;
 import io.repsy.libs.storage.gateway.filesystem.services.FileSystemStorageStrategy;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -259,14 +258,10 @@ class PathEncryptionTest {
   }
 
   @Test
-  @DisplayName("A segment or a path too long once encrypted is refused with the reason")
+  @DisplayName("A path of more segments than any protocol allows is refused with the reason")
   void lengthIsCapped() {
-    final var longSegment = this.path("dir/" + "x".repeat(PathSegmentCipher.MAX_NAME_LENGTH + 1));
-    final var deep = this.path(String.join("/", java.util.Collections.nCopies(8, "y".repeat(100))));
+    final var deep = this.path(String.join("/", java.util.Collections.nCopies(40, "y")));
 
-    assertThatThrownBy(() -> this.storage.storedPath(longSegment))
-        .isInstanceOf(InvalidStoragePathException.class)
-        .hasMessageContaining("an encrypted name can hold");
     assertThatThrownBy(() -> this.storage.storedPath(deep))
         .isInstanceOf(InvalidStoragePathException.class)
         .hasMessageContaining("above the " + StoredPathMapper.MAX_STORED_PATH_LENGTH);

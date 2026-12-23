@@ -21,13 +21,16 @@ import io.repsy.libs.storage.core.dtos.StoragePath;
 import io.repsy.libs.storage.core.exceptions.InvalidStoragePathException;
 import io.repsy.libs.storage.gateway.encryption.contracts.RepoKeyProvider;
 import io.repsy.libs.storage.gateway.encryption.format.PathSegmentCipher;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -38,6 +41,16 @@ import org.jspecify.annotations.Nullable;
  * including the first segment that is a UUID. A rename or a transfer of a repository therefore
  * moves no object. Every segment below the repository is encrypted by the {@link PathSegmentCipher}
  * of the repository's path key, with the plaintext path of its parent as the associated data.
+ *
+ * <p>A segment is stored under its AES-SIV name when that name is at most {@value
+ * PathSegmentCipher#HASHED_NAME_LENGTH} characters, or when it is at most {@value
+ * PathSegmentCipher#MAX_SEGMENT_LENGTH} characters and the stored path below the repository stays
+ * within {@value #SIV_PATH_BUDGET} characters with it. Any other segment is stored under its hashed
+ * name ({@value PathSegmentCipher#HASHED_NAME_LENGTH} characters), whose name record beside it
+ * holds the encrypted name for the listings. The choice depends only on the segment and the ones
+ * above it, so a directory is stored under one name whatever lies below it, and every name a
+ * protocol accepts fits: a long name costs no more than a hash, and past the budget no segment
+ * costs more.
  *
  * <p>A path that names no repository (the storage root, {@code sbom}) is stored as it is: what lies
  * there are repository directories, whose names are UUIDs.
@@ -50,6 +63,15 @@ final class StoredPathMapper {
    * and the trash prefix ({@code trash/<date>/<timestamp>/}, about 45 characters).
    */
   static final int MAX_STORED_PATH_LENGTH = 850;
+
+  /**
+   * The length the stored path below the repository may reach with AES-SIV names that are longer
+   * than a hashed name; past it, such names are hashed. Chosen so that the deepest paths of the
+   * protocols at their limits (a Go module path of 512 characters with a version of 100) stay below
+   * {@link #MAX_STORED_PATH_LENGTH}, while the paths of ordinary packages keep their SIV names and
+   * need no name record.
+   */
+  static final int SIV_PATH_BUDGET = 400;
 
   private static final Pattern UUID_SEGMENT =
       Pattern.compile(
@@ -67,10 +89,17 @@ final class StoredPathMapper {
   private static final String INVALID_STORAGE_PATH = "invalidStoragePath";
 
   private final RepoKeyProvider keys;
+  private final Function<StoragePath, Optional<byte[]>> nameRecordReader;
   private final Map<UUID, PathSegmentCipher> ciphersByKeyId = new ConcurrentHashMap<>();
 
-  StoredPathMapper(final RepoKeyProvider keys) {
+  /**
+   * @param nameRecordReader reads the content of the name record at a stored path, empty when there
+   *     is none
+   */
+  StoredPathMapper(
+      final RepoKeyProvider keys, final Function<StoragePath, Optional<byte[]>> nameRecordReader) {
     this.keys = keys;
+    this.nameRecordReader = nameRecordReader;
   }
 
   /** The path the wrapped strategy stores {@code path} at. */
@@ -81,20 +110,11 @@ final class StoredPathMapper {
       return path;
     }
 
-    final var cipher = this.cipher(anchored.repoId());
-    final var stored = new ArrayList<String>(anchored.segments().size());
-
-    for (int i = 0; i < anchored.segments().size(); i++) {
-      stored.add(cipher.encrypt(anchored.segments().get(i), anchored.parentOf(i)));
-    }
-
-    final String relative =
-        String.join(SEPARATOR, stored) + (anchored.trailingSlash() ? SEPARATOR : "");
-    final UUID storageKey = path.getStorageKey();
+    final var mapped = this.map(anchored);
     final var storedPath =
-        storageKey == null
-            ? StoragePath.ofPath(joinDirect(anchored.prefix(), relative))
-            : StoragePath.of(storageKey, relative);
+        anchored.storedPath(
+            mapped.relative(mapped.segments().size())
+                + (anchored.trailingSlash() ? SEPARATOR : ""));
 
     if (storedPath.getPath().length() > MAX_STORED_PATH_LENGTH) {
       throw new InvalidStoragePathException(
@@ -105,10 +125,46 @@ final class StoredPathMapper {
     return storedPath;
   }
 
-  private static String joinDirect(final String prefix, final String relative) {
-    return relative.isEmpty() || relative.equals(SEPARATOR)
-        ? prefix + relative
-        : prefix + SEPARATOR + relative;
+  /** The name records of the hashed segments of {@code path}, from the top down. */
+  List<NameRecord> nameRecordsOf(final StoragePath path) {
+    final var anchored = Anchored.of(path);
+
+    if (anchored == null) {
+      return List.of();
+    }
+
+    final var mapped = this.map(anchored);
+    final var records = new ArrayList<NameRecord>();
+
+    for (int i = 0; i < mapped.segments().size(); i++) {
+      final var segment = mapped.segments().get(i);
+
+      if (segment.hashed()) {
+        records.add(
+            new NameRecord(
+                mapped.nameRecordPath(i, segment.stored()),
+                mapped.cipher().encryptToBytes(segment.name(), anchored.parentOf(i))));
+      }
+    }
+
+    return records;
+  }
+
+  /** The stored path of the name record of the last segment of {@code path}, if it is hashed. */
+  Optional<StoragePath> nameRecordPathOf(final StoragePath path) {
+    final var anchored = Anchored.of(path);
+
+    if (anchored == null || anchored.segments().isEmpty()) {
+      return Optional.empty();
+    }
+
+    final var mapped = this.map(anchored);
+    final int last = mapped.segments().size() - 1;
+    final var segment = mapped.segments().get(last);
+
+    return segment.hashed()
+        ? Optional.of(mapped.nameRecordPath(last, segment.stored()))
+        : Optional.empty();
   }
 
   /** The stored name of {@code name} next to the object at {@code sibling}. */
@@ -119,8 +175,38 @@ final class StoredPathMapper {
       return name;
     }
 
-    return this.cipher(anchored.repoId())
-        .encrypt(name, anchored.parentOf(anchored.segments().size() - 1));
+    return this.siblingSegment(anchored, name).stored();
+  }
+
+  /** The name record of {@code name} next to the object at {@code sibling}, if it is hashed. */
+  Optional<NameRecord> siblingNameRecord(final StoragePath sibling, final String name) {
+    final var anchored = Anchored.of(sibling);
+
+    if (anchored == null || anchored.segments().isEmpty()) {
+      return Optional.empty();
+    }
+
+    final var segment = this.siblingSegment(anchored, name);
+
+    if (!segment.hashed()) {
+      return Optional.empty();
+    }
+
+    final var mapped = this.map(anchored);
+    final int index = anchored.segments().size() - 1;
+
+    return Optional.of(
+        new NameRecord(
+            mapped.nameRecordPath(index, segment.stored()),
+            mapped.cipher().encryptToBytes(name, anchored.parentOf(index))));
+  }
+
+  private StoredSegment siblingSegment(final Anchored anchored, final String name) {
+    final var mapped = this.map(anchored);
+    final int index = anchored.segments().size() - 1;
+
+    return storedSegment(
+        mapped.cipher(), name, anchored.parentOf(index), mapped.relative(index).length());
   }
 
   /** The names in the directory {@code directory} in plaintext, without the ones that are not. */
@@ -132,14 +218,15 @@ final class StoredPathMapper {
       return items;
     }
 
-    final var cipher = this.cipher(anchored.repoId());
-    final var parent = anchored.parentOf(anchored.segments().size());
+    final var resolver = new Resolver(this.map(anchored));
+    final int depth = anchored.segments().size();
 
     return items.stream()
         .flatMap(
             item ->
-                decryptName(cipher, item.getName(), parent)
-                    .map(name -> copy(item, name, this.plainPath(anchored, item.getPath())))
+                resolver
+                    .listedName(depth, item.getName())
+                    .map(name -> copy(item, name, resolver.plainPath(item.getPath())))
                     .stream())
         .sorted(DIRECTORIES_FIRST_BY_NAME)
         .toList();
@@ -153,15 +240,15 @@ final class StoredPathMapper {
       return files;
     }
 
-    final var cipher = this.cipher(anchored.repoId());
-    final var parent = anchored.parentOf(anchored.segments().size());
+    final var resolver = new Resolver(this.map(anchored));
+    final int depth = anchored.segments().size();
 
     return files.stream()
         .flatMap(
             file ->
-                cipher
-                    .decrypt(file.name(), parent)
-                    .map(n -> new StaleFile(n, file.size()))
+                resolver
+                    .listedName(depth, file.name())
+                    .map(name -> new StaleFile(name, file.size()))
                     .stream())
         .toList();
   }
@@ -169,7 +256,7 @@ final class StoredPathMapper {
   /**
    * The items of a tree listing under {@code root} with their paths and names in plaintext. A path
    * is located by the repository segment it holds, whatever the backend puts in front of it; an
-   * item whose names do not decrypt is left out.
+   * item whose names do not decrypt, a name record among them, is left out.
    */
   List<StorageItemInfo> itemsInTree(final StoragePath root, final List<StorageItemInfo> items) {
     final var anchored = Anchored.of(root);
@@ -178,103 +265,76 @@ final class StoredPathMapper {
       return items;
     }
 
+    final var resolver = new Resolver(this.map(anchored));
     final var result = new ArrayList<StorageItemInfo>(items.size());
 
     for (final var item : items) {
-      this.treeItem(anchored, item).ifPresent(result::add);
+      resolver.treeItem(item).ifPresent(result::add);
     }
 
     return result;
   }
 
-  private Optional<StorageItemInfo> treeItem(final Anchored anchored, final StorageItemInfo item) {
-    final String storedPath = item.getPath();
-    final Optional<String> path =
-        storedPath == null ? Optional.empty() : this.decryptBelowRepo(anchored, storedPath);
+  /** Whether the last segment of a stored name or path is a name record. */
+  static boolean isNameRecord(final String stored) {
+    return PathSegmentCipher.isNameRecord(lastSegment(stripTrailingSeparator(stored)));
+  }
 
-    if (storedPath != null && path.isEmpty()) {
-      return Optional.empty();
+  private Mapped map(final Anchored anchored) {
+    final var cipher = this.cipher(anchored.repoId());
+    final var segments = new ArrayList<StoredSegment>(anchored.segments().size());
+    int length = 0;
+
+    for (int i = 0; i < anchored.segments().size(); i++) {
+      final var segment =
+          storedSegment(cipher, anchored.segments().get(i), anchored.parentOf(i), length);
+      segments.add(segment);
+      length += (i == 0 ? 0 : 1) + segment.stored().length();
     }
 
-    return this.treeName(anchored, item.getName(), storedPath, path)
-        .map(name -> copy(item, name, path.orElse(null)));
+    return new Mapped(anchored, cipher, List.copyOf(segments));
   }
 
   /**
-   * The plaintext name of a tree item: a whole key decrypted like a path, else the last segment of
-   * the decrypted path, else the name as it is (a segment at or above the repository).
+   * The stored segment of {@code name} under {@code parent}, whose stored path below the repository
+   * is {@code storedParentLength} characters long.
    */
-  private Optional<String> treeName(
-      final Anchored anchored,
-      final String storedName,
-      final @Nullable String storedPath,
-      final Optional<String> path) {
-    if (storedName.contains(SEPARATOR)) {
-      return this.decryptBelowRepo(anchored, storedName);
-    }
-
-    return path.filter(p -> !p.equals(storedPath))
-        .map(StoredPathMapper::lastSegment)
-        .or(() -> Optional.of(storedName));
-  }
-
-  private @Nullable String plainPath(final Anchored anchored, final @Nullable String storedPath) {
-    return storedPath == null ? null : this.decryptBelowRepo(anchored, storedPath).orElse(null);
-  }
-
-  /**
-   * {@code stored} with the segments after its repository segment decrypted, {@code stored} itself
-   * when it holds no repository segment, or empty when a segment does not decrypt.
-   */
-  private Optional<String> decryptBelowRepo(final Anchored anchored, final String stored) {
-    final String repo = anchored.repoId().toString();
-    final int start = repoSegmentIndex(stored, repo);
-
-    if (start < 0) {
-      return Optional.of(stored);
-    }
-
-    final int end = start + repo.length();
-
-    if (end == stored.length()) {
-      return Optional.of(stored);
-    }
-
-    return decryptSegments(
-        this.cipher(anchored.repoId()),
-        stored.substring(0, end),
-        stored.substring(end + 1),
-        stored.charAt(end));
-  }
-
-  /**
-   * {@code prefix} followed by the segments of {@code stored}, split at {@code separator}, each
-   * decrypted under the plaintext path of the ones before it; empty when one does not decrypt.
-   */
-  private static Optional<String> decryptSegments(
+  private static StoredSegment storedSegment(
       final PathSegmentCipher cipher,
-      final String prefix,
-      final String stored,
-      final char separator) {
-    final var plain = new StringBuilder(prefix);
-    final var parent = new StringBuilder();
+      final String name,
+      final String parent,
+      final int storedParentLength) {
+    final long sivLength =
+        PathSegmentCipher.encodedLength(name.getBytes(StandardCharsets.UTF_8).length);
+    final boolean hashed =
+        sivLength > PathSegmentCipher.HASHED_NAME_LENGTH
+            && (sivLength > PathSegmentCipher.MAX_SEGMENT_LENGTH
+                || storedParentLength + 1L + sivLength > SIV_PATH_BUDGET);
 
-    for (final String segment : stored.split(Pattern.quote(String.valueOf(separator)), -1)) {
-      plain.append(separator);
+    return new StoredSegment(
+        name, hashed ? cipher.hashedName(name, parent) : cipher.encrypt(name, parent), hashed);
+  }
 
-      if (!segment.isEmpty()) {
-        final var name = cipher.decrypt(segment, parent.toString());
+  private static String child(final String parent, final String name) {
+    return parent.isEmpty() ? name : parent + SEPARATOR + name;
+  }
 
-        if (name.isEmpty()) {
-          return Optional.empty();
-        }
+  private static boolean isSeparator(final char c) {
+    return c == '/' || c == '\\';
+  }
 
-        plain.append(name.get());
-        parent.append(parent.isEmpty() ? "" : SEPARATOR).append(name.get());
-      }
+  private static String stripTrailingSeparator(final String name) {
+    return name.endsWith(SEPARATOR) ? name.substring(0, name.length() - 1) : name;
+  }
+
+  private static String lastSegment(final String path) {
+    int index = path.length() - 1;
+
+    while (index >= 0 && !isSeparator(path.charAt(index))) {
+      index--;
     }
 
-    return Optional.of(plain.toString());
+    return path.substring(index + 1);
   }
 
   /** Where the segment {@code repo} starts in {@code path}, or -1. */
@@ -289,32 +349,6 @@ final class StoredPathMapper {
     }
 
     return -1;
-  }
-
-  private static boolean isSeparator(final char c) {
-    return c == '/' || c == '\\';
-  }
-
-  private static String lastSegment(final String path) {
-    int index = path.length() - 1;
-
-    while (index >= 0 && !isSeparator(path.charAt(index))) {
-      index--;
-    }
-
-    return path.substring(index + 1);
-  }
-
-  /** A listed name: a directory name may end with a slash, which is kept. */
-  private static Optional<String> decryptName(
-      final PathSegmentCipher cipher, final String stored, final String parent) {
-    if (stored.endsWith(SEPARATOR)) {
-      return cipher
-          .decrypt(stored.substring(0, stored.length() - 1), parent)
-          .map(name -> name + SEPARATOR);
-    }
-
-    return cipher.decrypt(stored, parent);
   }
 
   private static StorageItemInfo copy(
@@ -334,12 +368,195 @@ final class StoredPathMapper {
     return this.ciphersByKeyId.computeIfAbsent(key.keyId(), _ -> new PathSegmentCipher(key.key()));
   }
 
+  /** A name record to write: its stored path and the encrypted name it holds. */
+  static final class NameRecord {
+
+    private final StoragePath path;
+    private final byte[] content;
+
+    NameRecord(final StoragePath path, final byte[] content) {
+      this.path = path;
+      this.content = content.clone();
+    }
+
+    StoragePath path() {
+      return this.path;
+    }
+
+    byte[] content() {
+      return this.content.clone();
+    }
+  }
+
+  /** A segment below the repository: its plaintext name and the name it is stored under. */
+  private record StoredSegment(String name, String stored, boolean hashed) {}
+
+  /** A path with its segments mapped to their stored names. */
+  private record Mapped(Anchored anchored, PathSegmentCipher cipher, List<StoredSegment> segments) {
+
+    /** The stored path below the repository of the first {@code count} segments. */
+    String relative(final int count) {
+      final var stored = new ArrayList<String>(count);
+
+      for (int i = 0; i < count; i++) {
+        stored.add(this.segments.get(i).stored());
+      }
+
+      return String.join(SEPARATOR, stored);
+    }
+
+    /** The stored path of the name record of the stored name {@code stored} at {@code index}. */
+    StoragePath nameRecordPath(final int index, final String stored) {
+      return this.anchored.storedPath(
+          child(this.relative(index), stored + PathSegmentCipher.NAME_RECORD_SUFFIX));
+    }
+  }
+
+  /**
+   * Reads the names of one listing back, each name record at most once: a listing names the same
+   * hashed directories again and again in its paths.
+   */
+  private final class Resolver {
+
+    private final Mapped root;
+    private final Map<String, Optional<String>> hashedNames = new HashMap<>();
+
+    Resolver(final Mapped root) {
+      this.root = root;
+    }
+
+    /** A name listed in the directory {@code depth} segments below the repository. */
+    Optional<String> listedName(final int depth, final String stored) {
+      final String parent = this.root.anchored().parentOf(depth);
+      final String storedParent = this.root.relative(depth);
+
+      if (stored.endsWith(SEPARATOR)) {
+        return this.name(storedParent, stripTrailingSeparator(stored), parent)
+            .map(name -> name + SEPARATOR);
+      }
+
+      return this.name(storedParent, stored, parent);
+    }
+
+    /**
+     * The plaintext name of the stored name {@code stored} in the stored directory {@code
+     * storedParent} (below the repository), whose plaintext path is {@code parent}; empty for a
+     * name record and for a name that does not decrypt.
+     */
+    Optional<String> name(final String storedParent, final String stored, final String parent) {
+      if (PathSegmentCipher.isNameRecord(stored)) {
+        return Optional.empty();
+      }
+
+      if (!PathSegmentCipher.isHashedName(stored)) {
+        return this.root.cipher().decrypt(stored, parent);
+      }
+
+      final var recordPath =
+          this.root
+              .anchored()
+              .storedPath(child(storedParent, stored + PathSegmentCipher.NAME_RECORD_SUFFIX));
+
+      return this.hashedNames.computeIfAbsent(
+          recordPath.getPath(),
+          _ ->
+              StoredPathMapper.this
+                  .nameRecordReader
+                  .apply(recordPath)
+                  .flatMap(content -> this.root.cipher().decrypt(content, parent))
+                  .filter(name -> this.root.cipher().hashedName(name, parent).equals(stored)));
+    }
+
+    @Nullable String plainPath(final @Nullable String storedPath) {
+      return storedPath == null ? null : this.decryptBelowRepo(storedPath).orElse(null);
+    }
+
+    Optional<StorageItemInfo> treeItem(final StorageItemInfo item) {
+      final String storedPath = item.getPath();
+      final Optional<String> path =
+          storedPath == null ? Optional.empty() : this.decryptBelowRepo(storedPath);
+
+      if (storedPath != null && path.isEmpty()) {
+        return Optional.empty();
+      }
+
+      return this.treeName(item.getName(), storedPath, path)
+          .map(name -> copy(item, name, path.orElse(null)));
+    }
+
+    /**
+     * The plaintext name of a tree item: a whole key decrypted like a path, else the last segment
+     * of the decrypted path, else the name as it is (a segment at or above the repository).
+     */
+    private Optional<String> treeName(
+        final String storedName, final @Nullable String storedPath, final Optional<String> path) {
+      if (storedName.contains(SEPARATOR)) {
+        return this.decryptBelowRepo(storedName);
+      }
+
+      return path.filter(p -> !p.equals(storedPath))
+          .map(StoredPathMapper::lastSegment)
+          .or(() -> Optional.of(storedName));
+    }
+
+    /**
+     * {@code stored} with the segments after its repository segment decrypted, {@code stored}
+     * itself when it holds no repository segment, or empty when a segment does not decrypt.
+     */
+    private Optional<String> decryptBelowRepo(final String stored) {
+      final String repo = this.root.anchored().repoId().toString();
+      final int start = repoSegmentIndex(stored, repo);
+
+      if (start < 0) {
+        return Optional.of(stored);
+      }
+
+      final int end = start + repo.length();
+
+      if (end == stored.length()) {
+        return Optional.of(stored);
+      }
+
+      return this.decryptSegments(
+          stored.substring(0, end), stored.substring(end + 1), stored.charAt(end));
+    }
+
+    /**
+     * {@code prefix} followed by the segments of {@code stored}, split at {@code separator}, each
+     * decrypted under the plaintext path of the ones before it; empty when one does not decrypt.
+     */
+    private Optional<String> decryptSegments(
+        final String prefix, final String stored, final char separator) {
+      final var plain = new StringBuilder(prefix);
+      final var parent = new StringBuilder();
+      final var storedParent = new StringBuilder();
+
+      for (final String segment : stored.split(Pattern.quote(String.valueOf(separator)), -1)) {
+        plain.append(separator);
+
+        if (!segment.isEmpty()) {
+          final var name = this.name(storedParent.toString(), segment, parent.toString());
+
+          if (name.isEmpty()) {
+            return Optional.empty();
+          }
+
+          plain.append(name.get());
+          parent.append(parent.isEmpty() ? "" : SEPARATOR).append(name.get());
+          storedParent.append(storedParent.isEmpty() ? "" : SEPARATOR).append(segment);
+        }
+      }
+
+      return Optional.of(plain.toString());
+    }
+  }
+
   /**
    * A path split at its repository: the plaintext prefix up to and including the repository
    * segment, and the non-empty segments below it.
    */
   private record Anchored(
-      String prefix, UUID repoId, List<String> segments, boolean trailingSlash) {
+      String prefix, UUID repoId, boolean direct, List<String> segments, boolean trailingSlash) {
 
     static @Nullable Anchored of(final StoragePath path) {
       final UUID storageKey = path.getStorageKey();
@@ -349,6 +566,7 @@ final class StoredPathMapper {
         return new Anchored(
             storageKey.toString(),
             storageKey,
+            false,
             segments(relative.split(SEPARATOR, -1), 0),
             relative.endsWith(SEPARATOR));
       }
@@ -361,6 +579,7 @@ final class StoredPathMapper {
           return new Anchored(
               String.join(SEPARATOR, List.of(all).subList(0, i + 1)),
               UUID.fromString(all[i]),
+              true,
               segments(all, i + 1),
               i + 1 < all.length && direct.endsWith(SEPARATOR));
         }
@@ -372,6 +591,18 @@ final class StoredPathMapper {
     /** The plaintext path of the parent of the segment at {@code index}. */
     String parentOf(final int index) {
       return String.join(SEPARATOR, this.segments.subList(0, index));
+    }
+
+    /** The stored path whose part below the repository is {@code relative}. */
+    StoragePath storedPath(final String relative) {
+      if (!this.direct) {
+        return StoragePath.of(this.repoId, relative);
+      }
+
+      return StoragePath.ofPath(
+          relative.isEmpty() || relative.equals(SEPARATOR)
+              ? this.prefix + relative
+              : this.prefix + SEPARATOR + relative);
     }
 
     private static List<String> segments(final String[] all, final int from) {

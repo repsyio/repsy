@@ -18,11 +18,13 @@ package io.repsy.libs.storage.gateway.encryption.format;
 import com.google.crypto.tink.DeterministicAead;
 import com.google.crypto.tink.subtle.AesSiv;
 import com.google.crypto.tink.subtle.Hkdf;
-import io.repsy.libs.storage.core.exceptions.InvalidStoragePathException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.Base64;
 import java.util.Optional;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * Encrypts the name of one path segment (RPS-2967): AES-256-SIV (Tink's {@link DeterministicAead}),
@@ -37,26 +39,43 @@ import java.util.Optional;
  * which directories hold the same names.
  *
  * <p>The stored name of an {@code n}-byte name is {@link #encodedLength}{@code (n)} = {@code ceil(4
- * (n + 16) / 3)} characters. A stored name longer than {@value #MAX_SEGMENT_LENGTH} characters (the
- * file name limit of the common file systems) is refused with an {@link
- * InvalidStoragePathException}: names of up to {@value #MAX_NAME_LENGTH} bytes fit.
+ * (n + 16) / 3)} characters. A name too long for that (the path mapper decides) is stored under its
+ * {@linkplain #hashedName hashed name} instead: {@value #HASHED_NAME_PREFIX} and the base64url
+ * HMAC-SHA256 of the parent and the name, {@value #HASHED_NAME_LENGTH} characters whatever the
+ * name. Its ciphertext ({@link #encryptToBytes}) is kept in a name record next to it, the object of
+ * the same name with {@value #NAME_RECORD_SUFFIX} appended, from which a listing reads the name
+ * back. Neither {@code ~} nor {@code .} is a base64url character, so the three kinds of stored
+ * names never collide.
  */
 public final class PathSegmentCipher {
 
   /** The longest stored name: the file name limit of ext4, XFS, APFS and NTFS. */
   public static final int MAX_SEGMENT_LENGTH = 255;
 
-  /** The longest plaintext name, in UTF-8 bytes, whose stored name fits. */
-  public static final int MAX_NAME_LENGTH = 175;
+  /** The first character of a hashed name. */
+  public static final String HASHED_NAME_PREFIX = "~";
+
+  /** What the name record of a hashed name appends to it. */
+  public static final String NAME_RECORD_SUFFIX = ".name";
+
+  /** The length of a hashed name: the prefix and 32 bytes of HMAC in base64url. */
+  public static final int HASHED_NAME_LENGTH = 44;
 
   /** The HKDF {@code info} of the path key. Part of the stored format: never change it. */
   static final String PATH_KEY_INFO = "repsy-storage-path-v1";
+
+  /** The HKDF {@code info} of the key of the hashed names. Part of the stored format. */
+  static final String HASH_KEY_INFO = "repsy-storage-path-hash-v1";
+
+  private static final String HMAC = "HmacSHA256";
 
   /** The synthetic IV that AES-SIV puts in front of the ciphertext. */
   private static final int SIV_LENGTH = 16;
 
   /** AES-256-SIV takes two AES-256 keys. */
   private static final int SIV_KEY_LENGTH = 64;
+
+  private static final int HASH_KEY_LENGTH = 32;
 
   /** Base64 writes 4 characters for every 3 bytes. */
   private static final int ENCODED_GROUP = 4;
@@ -67,41 +86,34 @@ public final class PathSegmentCipher {
   private static final Base64.Decoder DECODER = Base64.getUrlDecoder();
 
   private final DeterministicAead siv;
+  private final SecretKeySpec hashKey;
 
   /** The cipher of the path key derived from {@code repoKey}. */
   public PathSegmentCipher(final byte[] repoKey) {
     try {
-      this.siv =
-          new AesSiv(
-              Hkdf.computeHkdf(
-                  "HMACSHA256",
-                  repoKey,
-                  new byte[0],
-                  PATH_KEY_INFO.getBytes(StandardCharsets.UTF_8),
-                  SIV_KEY_LENGTH));
+      this.siv = new AesSiv(derive(repoKey, PATH_KEY_INFO, SIV_KEY_LENGTH));
+      this.hashKey = new SecretKeySpec(derive(repoKey, HASH_KEY_INFO, HASH_KEY_LENGTH), HMAC);
     } catch (final GeneralSecurityException e) {
       throw new IllegalStateException("AES-SIV is not available", e);
     }
   }
 
-  /**
-   * The stored name of {@code name} in the directory {@code parent}.
-   *
-   * @throws InvalidStoragePathException when the stored name would be longer than {@value
-   *     #MAX_SEGMENT_LENGTH} characters
-   */
+  private static byte[] derive(final byte[] repoKey, final String info, final int length)
+      throws GeneralSecurityException {
+    return Hkdf.computeHkdf(
+        "HMACSHA256", repoKey, new byte[0], info.getBytes(StandardCharsets.UTF_8), length);
+  }
+
+  /** The stored name of {@code name} in the directory {@code parent}, of any length. */
   public String encrypt(final String name, final String parent) {
-    final byte[] plaintext = name.getBytes(StandardCharsets.UTF_8);
+    return ENCODER.encodeToString(this.encryptToBytes(name, parent));
+  }
 
-    if (plaintext.length > MAX_NAME_LENGTH) {
-      throw new InvalidStoragePathException(
-          "A path segment of %d bytes is above the %d bytes an encrypted name can hold"
-              .formatted(plaintext.length, MAX_NAME_LENGTH));
-    }
-
+  /** The ciphertext of {@code name} in the directory {@code parent}: what a name record holds. */
+  public byte[] encryptToBytes(final String name, final String parent) {
     try {
-      return ENCODER.encodeToString(
-          this.siv.encryptDeterministically(plaintext, associatedData(parent)));
+      return this.siv.encryptDeterministically(
+          name.getBytes(StandardCharsets.UTF_8), associatedData(parent));
     } catch (final GeneralSecurityException e) {
       throw new IllegalStateException("The path segment cannot be encrypted", e);
     }
@@ -114,15 +126,52 @@ public final class PathSegmentCipher {
    */
   public Optional<String> decrypt(final String stored, final String parent) {
     try {
-      final byte[] ciphertext = DECODER.decode(stored);
+      return this.decrypt(DECODER.decode(stored), parent);
+    } catch (final IllegalArgumentException _) {
+      return Optional.empty();
+    }
+  }
 
+  /** The name of the ciphertext {@code ciphertext} in {@code parent}, or empty if it is not one. */
+  public Optional<String> decrypt(final byte[] ciphertext, final String parent) {
+    try {
       return Optional.of(
           new String(
               this.siv.decryptDeterministically(ciphertext, associatedData(parent)),
               StandardCharsets.UTF_8));
-    } catch (final IllegalArgumentException | GeneralSecurityException _) {
+    } catch (final GeneralSecurityException _) {
       return Optional.empty();
     }
+  }
+
+  /**
+   * The hashed name of {@code name} in the directory {@code parent}: {@value #HASHED_NAME_PREFIX}
+   * and the HMAC-SHA256 of the length of the parent, the parent and the name.
+   */
+  public String hashedName(final String name, final String parent) {
+    final byte[] parentBytes = associatedData(parent);
+
+    try {
+      final Mac mac = Mac.getInstance(HMAC);
+      mac.init(this.hashKey);
+      mac.update(ByteBuffer.allocate(Integer.BYTES).putInt(parentBytes.length).array());
+      mac.update(parentBytes);
+      mac.update(name.getBytes(StandardCharsets.UTF_8));
+
+      return HASHED_NAME_PREFIX + ENCODER.encodeToString(mac.doFinal());
+    } catch (final GeneralSecurityException e) {
+      throw new IllegalStateException("HMAC-SHA256 is not available", e);
+    }
+  }
+
+  /** Whether {@code stored} is a hashed name. */
+  public static boolean isHashedName(final String stored) {
+    return stored.startsWith(HASHED_NAME_PREFIX) && !stored.endsWith(NAME_RECORD_SUFFIX);
+  }
+
+  /** Whether {@code stored} is the name record of a hashed name. */
+  public static boolean isNameRecord(final String stored) {
+    return stored.startsWith(HASHED_NAME_PREFIX) && stored.endsWith(NAME_RECORD_SUFFIX);
   }
 
   /** The length of the stored name of a name of {@code nameBytes} UTF-8 bytes. */
