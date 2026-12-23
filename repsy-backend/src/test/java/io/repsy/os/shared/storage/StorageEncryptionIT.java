@@ -49,6 +49,8 @@ import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockPart;
 import org.springframework.test.context.TestPropertySource;
@@ -158,6 +160,54 @@ class StorageEncryptionIT extends AbstractIT {
                 .listDirectoryContents(StoragePath.of(this.repo.getId(), "com/example/enc")))
         .extracting(StorageItemInfo::getName)
         .contains("1.0/");
+  }
+
+  /** The first and the last byte a {@code Range} header asks for in an object of {@code SIZE}. */
+  private static long[] bounds(final String range) {
+    final var spec = range.substring("bytes=".length());
+    final int dash = spec.indexOf('-');
+
+    if (dash == 0) {
+      return new long[] {SIZE + Long.parseLong(spec), SIZE - 1L};
+    }
+
+    final long first = Long.parseLong(spec.substring(0, dash));
+    final var last = spec.substring(dash + 1);
+
+    return new long[] {first, last.isEmpty() ? SIZE - 1L : Long.parseLong(last)};
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @ValueSource(
+      strings = {
+        "bytes=-1048576",
+        "bytes=2097000-",
+        "bytes=1048500-1048700",
+        "bytes=0-0",
+        "bytes=1048000-2098000"
+      })
+  @DisplayName("a range download answers the plaintext slice (RPS-2957)")
+  void rangeDownloadsAnswerTheSlice(final String range) throws Exception {
+    this.repo = this.seedRepo(RepoType.MAVEN, uniqueRepoName("enc-rng"));
+    final var content = new byte[SIZE];
+    new Random(11).nextBytes(content);
+    this.deploy(JAR, content);
+
+    final var response =
+        this.mockMvc
+            .perform(
+                get("/{repo}/{path}", this.repo.getName(), JAR)
+                    .header(RANGE, range)
+                    .with(protocolPort()))
+            .andReturn()
+            .getResponse();
+
+    final var bounds = bounds(range);
+    assertThat(response.getStatus()).isEqualTo(206);
+    assertThat(response.getHeader("Content-Range"))
+        .isEqualTo("bytes " + bounds[0] + "-" + bounds[1] + "/" + SIZE);
+    assertThat(response.getContentAsByteArray())
+        .isEqualTo(Arrays.copyOfRange(content, (int) bounds[0], (int) bounds[1] + 1));
   }
 
   @Test
