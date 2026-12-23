@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.protocols.shared.utils;
+package io.repsy.protocols.shared.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

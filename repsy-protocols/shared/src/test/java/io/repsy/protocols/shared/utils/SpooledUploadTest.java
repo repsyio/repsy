@@ -202,12 +202,11 @@ class SpooledUploadTest {
     try (final var upload = SpooledUpload.spool(source, Long.MAX_VALUE, this.spoolDir)) {
       assertThat(seenMidUpload).hasSize(1);
       assertThat(seenMidUpload.getFirst()).isNotEmpty();
-      assertThat(EncryptedTempFileTest.contains(seenMidUpload.getFirst(), marker)).isFalse();
+      assertThat(contains(seenMidUpload.getFirst(), marker)).isFalse();
 
       final var files = spooledFiles();
       assertThat(files).hasSize(1);
-      assertThat(EncryptedTempFileTest.contains(Files.readAllBytes(files.getFirst()), marker))
-          .isFalse();
+      assertThat(contains(Files.readAllBytes(files.getFirst()), marker)).isFalse();
 
       try (final var in = upload.openStream()) {
         assertThat(in.readAllBytes()).isEqualTo(CONTENT);
@@ -215,5 +214,14 @@ class SpooledUploadTest {
     }
 
     assertThat(spooledFiles()).isEmpty();
+  }
+
+  private static boolean contains(final byte[] haystack, final byte[] needle) {
+    for (int i = 0; i + needle.length <= haystack.length; i++) {
+      if (java.util.Arrays.equals(haystack, i, i + needle.length, needle, 0, needle.length)) {
+        return true;
+      }
+    }
+    return false;
   }
 }

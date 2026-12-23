@@ -15,6 +15,7 @@
  */
 package io.repsy.protocols.shared.utils;
 
+import io.repsy.protocols.shared.storage.EncryptedTempFile;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
