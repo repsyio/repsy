@@ -216,7 +216,9 @@ public final class StorageMigrationCopyUtils {
       final var written = write(copy, stored.get(), to);
       final var readBack = readBack(copy, to);
 
-      if (!MessageDigest.isEqual(written.digest(), readBack)) {
+      // The digests compare what the target read; the length proves it read the whole object.
+      if (written.bytes() != stored.get().contentLength()
+          || !MessageDigest.isEqual(written.digest(), readBack)) {
         copy.target().delete(to);
         tally.fail(to, "the SHA-256 of the copy differs from the source");
         return false;
@@ -237,8 +239,6 @@ public final class StorageMigrationCopyUtils {
       final Copy copy, final Resource stored, final StoragePath to) throws IOException {
     try (var in = new DigestingInputStream(stored.getInputStream())) {
       copy.target().write(copy.repoName(), to, in);
-      // A strategy may stop reading at the end of the content: drain what it left, if anything.
-      in.transferTo(OutputStream.nullOutputStream());
       return in;
     }
   }

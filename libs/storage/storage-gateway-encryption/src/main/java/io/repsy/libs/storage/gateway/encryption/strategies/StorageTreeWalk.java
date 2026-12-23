@@ -17,7 +17,7 @@ package io.repsy.libs.storage.gateway.encryption.strategies;
 
 import io.repsy.libs.storage.core.dtos.StorageItemInfo;
 import io.repsy.libs.storage.core.dtos.StoragePath;
-import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -78,41 +78,54 @@ public final class StorageTreeWalk {
       final @Nullable String after,
       final BooleanSupplier stopRequested,
       final Visitor visitor) {
-    final var pending = new ArrayList<StoragePath>();
-    pending.add(root);
+    final var open = new ArrayDeque<Listing>();
+    open.push(Listing.of(root, lister, visitor));
 
-    while (!pending.isEmpty() && !stopRequested.getAsBoolean()) {
-      final var directory = pending.removeLast();
-      final var entries = entriesOf(lister.list(directory));
-      visitor.directory(directory, entries);
-      final var subdirectories = visitEntries(directory, entries, after, stopRequested, visitor);
+    while (!open.isEmpty() && !stopRequested.getAsBoolean()) {
+      final var listing = open.peek();
 
-      // Depth first in path order: the first subdirectory is walked next.
-      pending.addAll(subdirectories.reversed());
-    }
-  }
+      if (!listing.hasNext()) {
+        open.pop();
+        continue;
+      }
 
-  /** Visits the files of one directory and answers its subdirectories still to walk. */
-  private static List<StoragePath> visitEntries(
-      final StoragePath directory,
-      final List<StorageItemInfo> entries,
-      final @Nullable String after,
-      final BooleanSupplier stopRequested,
-      final Visitor visitor) {
-    final var subdirectories = new ArrayList<StoragePath>();
-
-    for (int i = 0; i < entries.size() && !stopRequested.getAsBoolean(); i++) {
-      final var item = entries.get(i);
-      final var path = child(directory, stripSlash(item.getName()), item.isDirectory());
+      final var item = listing.next();
+      final var path = child(listing.directory, stripSlash(item.getName()), item.isDirectory());
 
       if (!item.isDirectory()) {
         visitFile(path, item, after, visitor);
       } else if (isAfterOrHolds(path.getPath(), after)) {
-        subdirectories.add(path);
+        // Depth first: the subdirectory is walked before the entries after it.
+        open.push(Listing.of(path, lister, visitor));
       }
     }
+  }
 
-    return subdirectories;
+  /** A directory being walked: its sorted entries and how far the walk got. */
+  private static final class Listing {
+
+    private final StoragePath directory;
+    private final List<StorageItemInfo> entries;
+    private int next;
+
+    private Listing(final StoragePath directory, final List<StorageItemInfo> entries) {
+      this.directory = directory;
+      this.entries = entries;
+    }
+
+    static Listing of(final StoragePath directory, final Lister lister, final Visitor visitor) {
+      final var entries = entriesOf(lister.list(directory));
+      visitor.directory(directory, entries);
+      return new Listing(directory, entries);
+    }
+
+    boolean hasNext() {
+      return this.next < this.entries.size();
+    }
+
+    StorageItemInfo next() {
+      return this.entries.get(this.next++);
+    }
   }
 
   private static void visitFile(
