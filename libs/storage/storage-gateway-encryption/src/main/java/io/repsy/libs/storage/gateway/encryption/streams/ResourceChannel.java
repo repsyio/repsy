@@ -18,9 +18,6 @@ package io.repsy.libs.storage.gateway.encryption.streams;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
-import java.nio.channels.ClosedChannelException;
-import java.nio.channels.NonWritableChannelException;
-import java.nio.channels.SeekableByteChannel;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
 
@@ -31,7 +28,7 @@ import org.springframework.core.io.Resource;
  * object only as a stream: storage that reads it as a seekable channel goes through {@link
  * OffsetChannel} instead (RPS-2957).
  */
-final class ResourceChannel implements SeekableByteChannel {
+final class ResourceChannel extends ReadOnlyChannel {
 
   private static final int READ_SIZE = 64 * 1024;
 
@@ -41,7 +38,6 @@ final class ResourceChannel implements SeekableByteChannel {
 
   private @Nullable InputStream stream;
   private long streamPosition;
-  private long position;
   private boolean open = true;
 
   /**
@@ -66,7 +62,7 @@ final class ResourceChannel implements SeekableByteChannel {
   public int read(final ByteBuffer target) throws IOException {
     this.checkOpen();
 
-    if (this.position >= this.size) {
+    if (this.at() >= this.size) {
       return -1;
     }
 
@@ -79,7 +75,7 @@ final class ResourceChannel implements SeekableByteChannel {
     }
 
     target.put(chunk, 0, n);
-    this.position += n;
+    this.advance(n);
     this.streamPosition += n;
 
     return n;
@@ -88,13 +84,13 @@ final class ResourceChannel implements SeekableByteChannel {
   private InputStream streamAtPosition() throws IOException {
     final var current = this.stream;
 
-    if (current != null && this.position == this.streamPosition) {
+    if (current != null && this.at() == this.streamPosition) {
       return current;
     }
 
-    if (current != null && this.position > this.streamPosition) {
-      skipFully(current, this.position - this.streamPosition);
-      this.streamPosition = this.position;
+    if (current != null && this.at() > this.streamPosition) {
+      skipFully(current, this.at() - this.streamPosition);
+      this.streamPosition = this.at();
       return current;
     }
 
@@ -104,8 +100,8 @@ final class ResourceChannel implements SeekableByteChannel {
 
     final var reopened = this.resource.getInputStream();
     this.stream = reopened;
-    skipFully(reopened, this.offset + this.position);
-    this.streamPosition = this.position;
+    skipFully(reopened, this.offset + this.at());
+    this.streamPosition = this.at();
 
     return reopened;
   }
@@ -127,38 +123,9 @@ final class ResourceChannel implements SeekableByteChannel {
   }
 
   @Override
-  public long position() throws IOException {
-    this.checkOpen();
-    return this.position;
-  }
-
-  @Override
-  public SeekableByteChannel position(final long newPosition) throws IOException {
-    this.checkOpen();
-
-    if (newPosition < 0) {
-      throw new IllegalArgumentException("A negative position");
-    }
-
-    this.position = newPosition;
-
-    return this;
-  }
-
-  @Override
   public long size() throws IOException {
     this.checkOpen();
     return this.size;
-  }
-
-  @Override
-  public int write(final ByteBuffer source) {
-    throw new NonWritableChannelException();
-  }
-
-  @Override
-  public SeekableByteChannel truncate(final long newSize) {
-    throw new NonWritableChannelException();
   }
 
   @Override
@@ -175,12 +142,6 @@ final class ResourceChannel implements SeekableByteChannel {
 
     if (current != null) {
       current.close();
-    }
-  }
-
-  private void checkOpen() throws ClosedChannelException {
-    if (!this.open) {
-      throw new ClosedChannelException();
     }
   }
 }

@@ -17,8 +17,6 @@ package io.repsy.libs.storage.gateway.encryption.streams;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.channels.ClosedChannelException;
-import java.nio.channels.NonWritableChannelException;
 import java.nio.channels.SeekableByteChannel;
 
 /**
@@ -28,11 +26,10 @@ import java.nio.channels.SeekableByteChannel;
  * decryption moves the stored channel, so a range decrypts only the segments it covers and fetches
  * nothing else.
  */
-final class OffsetChannel implements SeekableByteChannel {
+final class OffsetChannel extends ReadOnlyChannel {
 
   private final SeekableByteChannel stored;
   private final long offset;
-  private long position;
 
   OffsetChannel(final SeekableByteChannel stored, final long offset) {
     this.stored = stored;
@@ -43,53 +40,24 @@ final class OffsetChannel implements SeekableByteChannel {
   public int read(final ByteBuffer target) throws IOException {
     this.checkOpen();
 
-    final long at = this.offset + this.position;
+    final long storedPosition = this.offset + this.at();
 
-    if (this.stored.position() != at) {
-      this.stored.position(at);
+    if (this.stored.position() != storedPosition) {
+      this.stored.position(storedPosition);
     }
 
     final int n = this.stored.read(target);
 
     if (n > 0) {
-      this.position += n;
+      this.advance(n);
     }
 
     return n;
   }
 
   @Override
-  public long position() throws IOException {
-    this.checkOpen();
-    return this.position;
-  }
-
-  @Override
-  public SeekableByteChannel position(final long newPosition) throws IOException {
-    this.checkOpen();
-
-    if (newPosition < 0) {
-      throw new IllegalArgumentException("A negative position");
-    }
-
-    this.position = newPosition;
-
-    return this;
-  }
-
-  @Override
   public long size() throws IOException {
     return Math.max(0, this.stored.size() - this.offset);
-  }
-
-  @Override
-  public int write(final ByteBuffer source) {
-    throw new NonWritableChannelException();
-  }
-
-  @Override
-  public SeekableByteChannel truncate(final long newSize) {
-    throw new NonWritableChannelException();
   }
 
   @Override
@@ -100,11 +68,5 @@ final class OffsetChannel implements SeekableByteChannel {
   @Override
   public void close() throws IOException {
     this.stored.close();
-  }
-
-  private void checkOpen() throws ClosedChannelException {
-    if (!this.stored.isOpen()) {
-      throw new ClosedChannelException();
-    }
   }
 }
