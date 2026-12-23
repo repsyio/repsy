@@ -30,7 +30,10 @@ package io.repsy.protocols.shared.storage;
  */
 public interface StorageMigrationTarget {
 
-  /** The value of {@code STORAGE_BACKEND} that serves the migrated objects, e.g. {@code repsy-cloud}. */
+  /**
+   * The value of {@code STORAGE_BACKEND} that serves the migrated objects, e.g. {@code
+   * repsy-cloud}.
+   */
   String backend();
 
   /** The strategies of the target, one per repository type, without the encryption. */
