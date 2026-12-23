@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.zip.GZIPOutputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
@@ -106,18 +107,35 @@ abstract class AbstractMultipartLimitIT extends AbstractIT {
     this.createdUserIds.clear();
   }
 
-  /** Pushes a chart archive of about {@code archiveBytes} and returns the HTTP status. */
-  protected int pushChart(final int protocolPort, final int archiveBytes) {
-    final var name = uniqueRepoName("mp-limit");
-    final var repo = this.repoTxService.createRepo(name, RepoType.HELM, false, null);
+  /** A repo with its storage, and a protocol token of an admin who may write to it. */
+  protected record Target(String repoName, String token) {}
+
+  /**
+   * Creates a repo of {@code type}, its storage through {@code createStorage}, and an admin; both
+   * are deleted after the test.
+   */
+  protected Target newTarget(
+      final RepoType type, final String prefix, final Consumer<UUID> createStorage) {
+    final var name = uniqueRepoName(prefix);
+    final var repo = this.repoTxService.createRepo(name, type, false, null);
     this.createdRepoIds.add(repo.getId());
-    this.helmStorageService.createRepo(repo.getId());
+    createStorage.accept(repo.getId());
 
     final var userInfo =
         this.userTxService.create(uniqueUsername("mp-admin"), UserRole.ADMIN, VALID_PASSWORD_HASH);
     this.createdUserIds.add(userInfo.getId());
     final var token =
         this.protocolBearerTokenFor(this.userRepository.findById(userInfo.getId()).orElseThrow());
+
+    return new Target(name, token);
+  }
+
+  /** Pushes a chart archive of about {@code archiveBytes} and returns the HTTP status. */
+  protected int pushChart(final int protocolPort, final int archiveBytes) {
+    final var target =
+        this.newTarget(RepoType.HELM, "mp-limit", this.helmStorageService::createRepo);
+    final var name = target.repoName();
+    final var token = target.token();
 
     final var archive = chartArchive("limit-chart", archiveBytes);
     final var body = new LinkedMultiValueMap<String, Object>();
@@ -142,7 +160,7 @@ abstract class AbstractMultipartLimitIT extends AbstractIT {
    * A chart archive of roughly {@code archiveBytes}: a valid {@code Chart.yaml} plus a file of
    * pseudo-random bytes, which gzip cannot compress.
    */
-  private static byte[] chartArchive(final String chartName, final int archiveBytes) {
+  protected static byte[] chartArchive(final String chartName, final int archiveBytes) {
     final var noise = new byte[archiveBytes];
     new Random(SEED).nextBytes(noise);
 
