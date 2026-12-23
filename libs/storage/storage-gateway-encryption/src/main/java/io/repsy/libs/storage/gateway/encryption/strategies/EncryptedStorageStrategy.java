@@ -247,9 +247,11 @@ public class EncryptedStorageStrategy implements StorageStrategy {
     }
   }
 
-  private void writeNameRecord(final String repoName, final StoredPathMapper.NameRecord record) {
-    if (this.delegate.get(record.path(), repoName).isEmpty()) {
-      this.delegate.write(repoName, record.path(), new ByteArrayInputStream(record.content()));
+  private void writeNameRecord(
+      final String repoName, final StoredPathMapper.NameRecord nameRecord) {
+    if (this.delegate.get(nameRecord.path(), repoName).isEmpty()) {
+      this.delegate.write(
+          repoName, nameRecord.path(), new ByteArrayInputStream(nameRecord.content()));
     }
   }
 
