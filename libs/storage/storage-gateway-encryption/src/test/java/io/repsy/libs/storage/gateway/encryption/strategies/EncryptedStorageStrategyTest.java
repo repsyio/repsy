@@ -70,8 +70,9 @@ class EncryptedStorageStrategyTest {
     return StoragePath.of(this.repoId, relative);
   }
 
+  /** Where the object at {@code relative} is on disk: under its encrypted path. */
   private Path stored(final String relative) {
-    return this.base.resolve(this.repoId.toString()).resolve(relative);
+    return this.base.resolve(this.storage.storedPath(this.path(relative)).getPath());
   }
 
   private static byte[] random(final int size) {
@@ -340,7 +341,10 @@ class EncryptedStorageStrategyTest {
       assertThat(in.readAllBytes()).isEqualTo(content);
     }
     assertThat(this.storage.calculatePathUsage(sbom)).isEqualTo(300);
-    assertThat(ObjectHeader.parse(Files.readAllBytes(this.base.resolve(sbom.getPath()))).keyId())
+    assertThat(
+            ObjectHeader.parse(
+                    Files.readAllBytes(this.base.resolve(this.storage.storedPath(sbom).getPath())))
+                .keyId())
         .isEqualTo(this.keys.getCurrentKey(this.repoId).keyId());
     assertThat(resource.isFile()).isFalse();
     assertThatThrownBy(resource::getFile).isInstanceOf(IOException.class);

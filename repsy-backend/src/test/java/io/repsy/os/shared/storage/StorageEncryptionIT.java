@@ -22,6 +22,7 @@ import static org.springframework.http.HttpHeaders.RANGE;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import io.repsy.libs.storage.core.dtos.StorageItemInfo;
 import io.repsy.libs.storage.core.dtos.StoragePath;
 import io.repsy.libs.storage.gateway.encryption.format.EncryptionAlgorithm;
 import io.repsy.libs.storage.gateway.encryption.format.ObjectHeader;
@@ -31,9 +32,13 @@ import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.os.shared.storage.repositories.RepoStorageKeyRepository;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import io.repsy.protocols.shared.storage.StorageStrategyRegistry;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Random;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,7 +47,8 @@ import org.springframework.test.context.TestPropertySource;
 
 /**
  * RPS-2950: with the storage encryption on, a Maven deploy stores only ciphertext, a download and a
- * range download answer the plaintext, and the usage counts plaintext bytes.
+ * range download answer the plaintext, and the usage counts plaintext bytes. RPS-2967: the stored
+ * paths hold no package name, version or file name, and the listings answer them in plaintext.
  */
 @DisplayName("Storage encryption")
 // The same properties as HstsHeaderIT, so the two classes share one context (ContextBudgetIT); the
@@ -52,6 +58,16 @@ import org.springframework.test.context.TestPropertySource;
 class StorageEncryptionIT extends AbstractIT {
 
   private static final String JAR = "com/example/enc/1.0/enc-1.0.jar";
+  private static final String POM = "com/example/enc/1.0/enc-1.0.pom";
+  private static final String POM_XML =
+      """
+      <project xmlns="http://maven.apache.org/POM/4.0.0">
+        <modelVersion>4.0.0</modelVersion>
+        <groupId>com.example</groupId>
+        <artifactId>enc</artifactId>
+        <version>1.0</version>
+      </project>
+      """;
   private static final int SIZE = 3 * 1024 * 1024 + 123;
 
   @Autowired private StorageStrategyRegistry storageStrategyRegistry;
@@ -67,6 +83,62 @@ class StorageEncryptionIT extends AbstractIT {
               .filter(key -> key.getRepoId().equals(this.repo.getId()))
               .toList());
     }
+  }
+
+  /** The file the object at {@code relative} of the repo is stored in: its path is encrypted. */
+  private Path storedFile(final String relative) {
+    final var strategy =
+        (EncryptedStorageStrategy) this.storageStrategyRegistry.get(this.repo.getType());
+    final var stored = strategy.storedPath(StoragePath.of(this.repo.getId(), relative));
+
+    return storageDirOf(this.repo).resolve(stored.getRelativePath().getPath());
+  }
+
+  private void deploy(final String relative, final byte[] content) throws Exception {
+    final var status =
+        this.mockMvc
+            .perform(
+                put("/{repo}/{path}", this.repo.getName(), relative)
+                    .header(AUTHORIZATION, this.adminProtocolBearerToken())
+                    .content(content)
+                    .with(protocolPort()))
+            .andReturn()
+            .getResponse()
+            .getStatus();
+
+    assertThat(status).isEqualTo(201);
+  }
+
+  @Test
+  @DisplayName("the stored paths name no package, version or file, and the listings do")
+  void storedPathsNameNothing() throws Exception {
+    this.repo = this.seedRepo(RepoType.MAVEN, uniqueRepoName("enc-path"));
+    this.deploy(JAR, new byte[] {1, 2, 3});
+    this.deploy(POM, POM_XML.getBytes(StandardCharsets.UTF_8));
+
+    final List<String> stored;
+    try (Stream<Path> walk = Files.walk(storageDirOf(this.repo))) {
+      stored = walk.map(storageDirOf(this.repo)::relativize).map(Path::toString).toList();
+    }
+    assertThat(stored).hasSizeGreaterThanOrEqualTo(7);
+    assertThat(String.join("\n", stored))
+        .doesNotContain("example", "enc-1.0", "1.0/", ".jar", ".pom", "maven-metadata");
+
+    final var listing =
+        this.mockMvc
+            .perform(
+                get("/{repo}/{path}/", this.repo.getName(), "com/example/enc/1.0")
+                    .with(protocolPort()))
+            .andReturn()
+            .getResponse();
+    assertThat(listing.getStatus()).isEqualTo(200);
+    assertThat(listing.getContentAsString()).contains("enc-1.0.jar", "enc-1.0.pom");
+    assertThat(
+            this.storageStrategyRegistry
+                .get(RepoType.MAVEN)
+                .listDirectoryContents(StoragePath.of(this.repo.getId(), "com/example/enc")))
+        .extracting(StorageItemInfo::getName)
+        .contains("1.0/");
   }
 
   @Test
@@ -92,7 +164,7 @@ class StorageEncryptionIT extends AbstractIT {
                 .with(protocolPort()))
         .andReturn();
 
-    final var stored = Files.readAllBytes(storageDirOf(this.repo).resolve(JAR));
+    final var stored = Files.readAllBytes(this.storedFile(JAR));
     assertThat(stored).hasSize((int) EncryptionAlgorithm.objectSize(SIZE));
     final var header = ObjectHeader.parse(stored);
     assertThat(this.repoStorageKeyRepository.findById(header.keyId()))

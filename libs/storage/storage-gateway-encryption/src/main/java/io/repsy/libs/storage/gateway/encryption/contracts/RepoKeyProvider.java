@@ -40,4 +40,15 @@ public interface RepoKeyProvider {
    *     objects it encrypted are gone for good)
    */
   RepoKey getKey(UUID keyId);
+
+  /**
+   * The key the path key of the repository is derived from (RPS-2967): the names of its objects are
+   * encrypted with it. The stored names depend on it, so it must stay the same while objects are
+   * stored under those names: a rotation of the repository key that keeps the old objects
+   * (RPS-2952) answers the key the names were made with, not the new current key. Defaults to the
+   * current key, which is right while a repository has one key.
+   */
+  default RepoKey getPathKey(final UUID repoId) {
+    return this.getCurrentKey(repoId);
+  }
 }

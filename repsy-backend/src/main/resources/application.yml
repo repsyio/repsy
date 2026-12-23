@@ -363,7 +363,8 @@ repsy:
 
   storage:
     # RPS-2950: stores the content of every artifact encrypted (AES-256-GCM, Tink streaming AEAD,
-    # 1 MiB segments), with one data key per repository wrapped by crypto.keys.storage. Off by
+    # 1 MiB segments), with one data key per repository wrapped by crypto.keys.storage, and the
+    # file and directory names below each repository (AES-256-SIV, RPS-2967). Off by
     # default. Turning it on does not encrypt what is already stored, and such files are not served
     # while it is on: enable it on an empty storage.
     encryption:
