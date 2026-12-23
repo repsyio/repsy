@@ -93,6 +93,23 @@ class EncryptedTempFileTest {
   }
 
   @Test
+  @DisplayName("every write uses a new initial counter, and the file reads back as written last")
+  void rewriteUsesANewCounter() throws Exception {
+    try (final var file = this.written()) {
+      final var first = Files.readAllBytes(file.path());
+
+      try (final var out = file.openOutputStream()) {
+        out.write(CONTENT);
+      }
+
+      assertThat(Files.readAllBytes(file.path())).isNotEqualTo(first);
+      try (final var in = file.openInputStream(17)) {
+        assertThat(in.readAllBytes()).isEqualTo(Arrays.copyOfRange(CONTENT, 17, CONTENT.length));
+      }
+    }
+  }
+
+  @Test
   @DisplayName("close() deletes the file, and a second close() does nothing")
   void closeDeletes() throws Exception {
     final var file = this.written();
@@ -117,8 +134,8 @@ class EncryptedTempFileTest {
   @DisplayName("create(null, ...) uses the default temporary directory")
   void defaultDirectory() throws Exception {
     try (final var file = EncryptedTempFile.create(null, "enc-test-")) {
-      assertThat(file.path().getParent())
-          .isEqualTo(Path.of(System.getProperty("java.io.tmpdir")).toAbsolutePath());
+      assertThat(file.path())
+          .hasParentRaw(Path.of(System.getProperty("java.io.tmpdir")).toAbsolutePath());
     }
   }
 }
