@@ -16,6 +16,7 @@
 package io.repsy.libs.storage.gateway.encryption.contracts;
 
 import io.repsy.libs.storage.gateway.encryption.dtos.RepoKey;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -43,12 +44,20 @@ public interface RepoKeyProvider {
 
   /**
    * The key the path key of the repository is derived from (RPS-2967): the names of its objects are
-   * encrypted with it. The stored names depend on it, so it must stay the same while objects are
-   * stored under those names: a rotation of the repository key that keeps the old objects
-   * (RPS-2952) answers the key the names were made with, not the new current key. Defaults to the
-   * current key, which is right while a repository has one key.
+   * encrypted with it. Defaults to the current key: a repository has one key, and while a rekey
+   * (RPS-2952) gives it a second one, new names are made with the new key and the old ones are
+   * found through {@link #findPreviousPathKey}.
    */
   default RepoKey getPathKey(final UUID repoId) {
     return this.getCurrentKey(repoId);
+  }
+
+  /**
+   * The key the names of the repository's objects were made with before its rekey (RPS-2952), while
+   * the rekey moves them to the names of {@link #getPathKey}; empty when no rekey runs. Until then
+   * an object is looked for under both names.
+   */
+  default Optional<RepoKey> findPreviousPathKey(final UUID repoId) {
+    return Optional.empty();
   }
 }

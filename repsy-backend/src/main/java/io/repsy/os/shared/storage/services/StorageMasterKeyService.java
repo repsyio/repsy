@@ -48,6 +48,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -75,12 +77,27 @@ import org.springframework.stereotype.Service;
  *
  * <p>The key itself is held in memory by a {@link KeyWrapper}, and leaves the process only as the
  * recovery file an ADMIN downloads.
+ *
+ * <p>A rotation (RPS-2952) rewraps every repository key under a new master key in one transaction
+ * and retires the old key; no object is rewritten. A key generated in the panel is rotated in two
+ * steps: {@link #startRotation} generates the new key into a pending key file, whose recovery file
+ * an ADMIN has to download and confirm with {@link #confirmRotation} before anything changes. A key
+ * from {@code STORAGE_ENCRYPT_KEY} is rotated at startup: the new key there, the old one in {@code
+ * STORAGE_ENCRYPT_KEY_PREVIOUS}. New repository keys are wrapped, and stored keys unwrapped, under
+ * the read lock of the rotation ({@link #withWrapper}), so none is wrapped by a key that is
+ * retiring.
  */
 @Service
 @Slf4j
 public class StorageMasterKeyService implements SmartInitializingSingleton {
 
   private static final SecureRandom RANDOM = new SecureRandom();
+
+  /** The crypto key id of {@code STORAGE_ENCRYPT_KEY_PREVIOUS}, the key a rotation replaces. */
+  public static final String PREVIOUS_KEY_ID = "storage-previous";
+
+  /** What the pending key file of a rotation in the panel appends to the key file's name. */
+  static final String PENDING_SUFFIX = ".next";
 
   /** The marker of the key directory: backup and migration tools leave the directory out. */
   static final String NO_BACKUP_MARKER = ".repsy-no-backup";
@@ -99,13 +116,18 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
   private final StorageMasterKeyTxService txService;
   private final boolean enabled;
   private final @Nullable String environmentKey;
+  private final @Nullable String previousEnvironmentKey;
   private final @Nullable Path keyFile;
+  private final ReentrantReadWriteLock rotationLock = new ReentrantReadWriteLock();
 
   private final AtomicReference<@Nullable KeyWrapper> wrapper = new AtomicReference<>();
   private final AtomicReference<@Nullable StorageMasterKey> keyRecord = new AtomicReference<>();
 
   /** The master key read at startup or generated, kept for the recovery file only. */
   private final AtomicReference<byte @Nullable []> masterKey = new AtomicReference<>();
+
+  /** The new key of a rotation started in the panel, until its recovery file is confirmed. */
+  private final AtomicReference<byte @Nullable []> pendingKey = new AtomicReference<>();
 
   public StorageMasterKeyService(
       final StorageMasterKeyTxService txService,
@@ -116,7 +138,8 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
     this.enabled =
         StorageEncryptionConfig.EnabledCondition.isOn(properties.enabled(), storageBackend);
     final var configured = cryptoProperties.keys().get(SecretCipherService.STORAGE_KEY_ID);
-    this.environmentKey = configured == null || configured.isBlank() ? null : configured;
+    this.environmentKey = blankToNull(configured);
+    this.previousEnvironmentKey = blankToNull(cryptoProperties.keys().get(PREVIOUS_KEY_ID));
     this.keyFile = properties.keyFile();
   }
 
@@ -137,8 +160,9 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
       return;
     }
 
-    final var loaded = this.loadKey();
     final var current = this.txService.findCurrentKey();
+    this.recoverRotation(current);
+    final var loaded = this.loadKey();
 
     if (current.isPresent()) {
       this.activate(loaded, current.get());
@@ -158,6 +182,21 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
     return current;
   }
 
+  /**
+   * Runs {@code action} with the wrapper of the master key, never during the rewrap of a rotation:
+   * a key wrapped here is wrapped by the master key the rotation rewraps from, or by the new one.
+   */
+  public <T> T withWrapper(final Function<KeyWrapper, T> action) {
+    final var lock = this.rotationLock.readLock();
+    lock.lock();
+
+    try {
+      return action.apply(this.requireWrapper());
+    } finally {
+      lock.unlock();
+    }
+  }
+
   public boolean isEnabled() {
     return this.enabled;
   }
@@ -171,6 +210,12 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
           .source(StorageMasterKeySource.fromValue(current.getSource()))
           .createdAt(current.getCreatedAt())
           .recoveryConfirmedAt(current.getRecoveryConfirmedAt());
+    }
+
+    final var pending = this.pendingKey.get();
+
+    if (pending != null) {
+      info.pendingKeyId(RecoveryFileUtils.keyIdOf(pending));
     }
 
     return info;
@@ -208,9 +253,19 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
     return this.getInfo();
   }
 
-  /** The recovery file of the master key; recorded in the audit log. */
+  /**
+   * The recovery file of the master key, or while a rotation waits for it, of its new key; recorded
+   * in the audit log.
+   */
   public String exportRecoveryFile() {
     this.checkEnabled();
+
+    final var pending = this.pendingKey.get();
+
+    if (pending != null) {
+      this.txService.recordRecoveryExport(RecoveryFileUtils.keyIdOf(pending));
+      return RecoveryFileUtils.format(pending, Instant.now());
+    }
 
     final var key = this.masterKey.get();
     final var current = this.keyRecord.get();
@@ -222,6 +277,73 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
     this.txService.recordRecoveryExport(current.getKeyId());
 
     return RecoveryFileUtils.format(key, current.getCreatedAt());
+  }
+
+  /** The id of the key {@link #exportRecoveryFile} answers the recovery file of. */
+  public @Nullable String recoveryKeyId() {
+    final var pending = this.pendingKey.get();
+    final var current = this.keyRecord.get();
+
+    if (pending != null) {
+      return RecoveryFileUtils.keyIdOf(pending);
+    }
+
+    return current == null ? null : current.getKeyId();
+  }
+
+  /**
+   * Starts a rotation of a master key generated in the panel (RPS-2952): generates the new key into
+   * the pending key file. Nothing changes until its recovery file is confirmed.
+   */
+  public synchronized StorageEncryptionInfo startRotation() {
+    this.checkRotatable();
+
+    if (this.pendingKey.get() != null) {
+      throw new ItemAlreadyExistException(ErrorConstants.STORAGE_KEY_ROTATION_PENDING);
+    }
+
+    final var key = new byte[RecoveryFileUtils.GENERATED_KEY_LENGTH];
+    RANDOM.nextBytes(key);
+
+    final var file = pendingFileOf(this.requireKeyFile());
+    deleteQuietly(file);
+    writeKeyFile(file, RecoveryFileUtils.format(key, Instant.now()));
+    this.pendingKey.set(key);
+    this.txService.recordRotationStart(RecoveryFileUtils.keyIdOf(key));
+    log.info("Rotation of the storage master key to {} started", RecoveryFileUtils.keyIdOf(key));
+
+    return this.getInfo();
+  }
+
+  /**
+   * Confirms the recovery file of the new key of a rotation with its checksum, then rotates: every
+   * repository key is rewrapped under the new key, the old key is retired and the pending key file
+   * replaces the key file.
+   */
+  public synchronized StorageEncryptionInfo confirmRotation(final String checksum) {
+    this.checkRotatable();
+
+    final var key = this.requirePendingKey();
+    checkChecksum(checksum, key);
+
+    final var file = this.requireKeyFile();
+    this.rotate(new LocalKeyWrapper(key), key, StorageMasterKey.SOURCE_PANEL);
+    replaceKeyFile(pendingFileOf(file), file);
+    this.pendingKey.set(null);
+
+    return this.getInfo();
+  }
+
+  /** Cancels a rotation that waits for its recovery file; its new key is deleted. */
+  public synchronized StorageEncryptionInfo cancelRotation() {
+    this.checkEnabled();
+
+    final var key = this.requirePendingKey();
+    deleteQuietly(pendingFileOf(this.requireKeyFile()));
+    this.pendingKey.set(null);
+    this.txService.recordRotationCancel(RecoveryFileUtils.keyIdOf(key));
+
+    return this.getInfo();
   }
 
   /**
@@ -238,10 +360,7 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
       throw new StorageEncryptionNotReadyException();
     }
 
-    if (!RecoveryFileUtils.normalizeChecksum(checksum)
-        .equals(RecoveryFileUtils.normalizeChecksum(RecoveryFileUtils.checksumOf(key)))) {
-      throw new BadRequestException(ErrorConstants.STORAGE_RECOVERY_CHECKSUM_MISMATCH);
-    }
+    checkChecksum(checksum, key);
 
     if (current.getRecoveryConfirmedAt() == null) {
       this.keyRecord.set(this.txService.confirmRecovery(current.getId()));
@@ -277,6 +396,12 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
                             + RESTORE_HINT)
                         .formatted(current.getKeyId(), this.keyFileName())));
     final var candidate = new LocalKeyWrapper(key);
+    final var previous = this.findPreviousWrapper(current);
+
+    if (previous.isPresent() && !candidate.keyId().equals(current.getKeyId())) {
+      this.rotateAtStartup(previous.get(), candidate, key, current);
+      return;
+    }
 
     if (!candidate.keyId().equals(current.getKeyId())
         || !unwraps(candidate, current.getCheckValue())) {
@@ -287,7 +412,154 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
               .formatted(current.getKeyId(), candidate.keyId(), this.keyFileName()));
     }
 
+    if (this.previousEnvironmentKey != null) {
+      log.warn(
+          "STORAGE_ENCRYPT_KEY_PREVIOUS is set, but the storage master key {} is current already:"
+              + " remove STORAGE_ENCRYPT_KEY_PREVIOUS",
+          candidate.keyId());
+    }
+
     this.ready(candidate, key, current);
+  }
+
+  /**
+   * The key of {@code STORAGE_ENCRYPT_KEY_PREVIOUS} when it is the current key of the installation:
+   * {@code STORAGE_ENCRYPT_KEY} then holds the key to rotate to (RPS-2952).
+   */
+  private Optional<KeyWrapper> findPreviousWrapper(final StorageMasterKey current) {
+    final var previous = this.previousEnvironmentKey;
+
+    if (previous == null) {
+      return Optional.empty();
+    }
+
+    final KeyWrapper previousWrapper = new LocalKeyWrapper(decodeEnvironmentKey(previous));
+
+    return previousWrapper.keyId().equals(current.getKeyId())
+            && unwraps(previousWrapper, current.getCheckValue())
+        ? Optional.of(previousWrapper)
+        : Optional.empty();
+  }
+
+  /** Rotates from the key of {@code STORAGE_ENCRYPT_KEY_PREVIOUS} to the one of the environment. */
+  private void rotateAtStartup(
+      final KeyWrapper previous,
+      final KeyWrapper candidate,
+      final byte[] key,
+      final StorageMasterKey current) {
+    final var rotated =
+        this.txService.rotate(
+            current.getId(),
+            previous,
+            candidate,
+            checkValue(candidate),
+            StorageMasterKey.SOURCE_ENVIRONMENT);
+    log.info(
+        "Storage master key rotated from {} to {}: every repository key is rewrapped and {} is"
+            + " retired. Remove STORAGE_ENCRYPT_KEY_PREVIOUS.",
+        previous.keyId(),
+        candidate.keyId(),
+        previous.keyId());
+
+    this.ready(candidate, key, rotated);
+  }
+
+  /**
+   * Rewraps every repository key under {@code to} and retires the current master key, under the
+   * write lock of the rotation: no key is wrapped or unwrapped meanwhile.
+   */
+  private void rotate(final KeyWrapper to, final byte[] key, final String source) {
+    final var lock = this.rotationLock.writeLock();
+    lock.lock();
+
+    try {
+      final var from = this.requireWrapper();
+      final var current = Objects.requireNonNull(this.keyRecord.get());
+      final var rotated = this.txService.rotate(current.getId(), from, to, checkValue(to), source);
+
+      this.wrapper.set(to);
+      this.masterKey.set(key);
+      this.keyRecord.set(rotated);
+      log.info("Storage master key rotated from {} to {}", from.keyId(), to.keyId());
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  /**
+   * Finishes or restores a rotation in the panel that a stop interrupted (RPS-2952). A pending key
+   * file whose key is already the current one was rewrapped to and has to replace the key file; any
+   * other is a rotation that waits for its recovery file.
+   */
+  private void recoverRotation(final Optional<StorageMasterKey> current) {
+    final var file = this.keyFile;
+
+    if (this.environmentKey != null || file == null || !Files.isRegularFile(pendingFileOf(file))) {
+      return;
+    }
+
+    final var pending = pendingFileOf(file);
+    final var key = readKeyFile(pending);
+    final var keyId = RecoveryFileUtils.keyIdOf(key);
+
+    if (current.isPresent() && current.get().getKeyId().equals(keyId)) {
+      replaceKeyFile(pending, file);
+      log.info(
+          "The rotation to storage master key {} is finished: its key file is in place", keyId);
+    } else {
+      this.pendingKey.set(key);
+      log.info("A rotation to storage master key {} waits for its recovery file", keyId);
+    }
+  }
+
+  private void checkRotatable() {
+    this.checkEnabled();
+
+    if (this.environmentKey != null) {
+      throw new ItemAlreadyExistException(ErrorConstants.STORAGE_MASTER_KEY_FROM_ENVIRONMENT);
+    }
+
+    if (this.state() != StorageEncryptionState.ACTIVE) {
+      throw new StorageEncryptionNotReadyException();
+    }
+  }
+
+  private byte[] requirePendingKey() {
+    final var key = this.pendingKey.get();
+
+    if (key == null) {
+      throw new ItemAlreadyExistException(ErrorConstants.STORAGE_KEY_ROTATION_NOT_PENDING);
+    }
+
+    return key;
+  }
+
+  private static void checkChecksum(final String checksum, final byte[] key) {
+    if (!RecoveryFileUtils.normalizeChecksum(checksum)
+        .equals(RecoveryFileUtils.normalizeChecksum(RecoveryFileUtils.checksumOf(key)))) {
+      throw new BadRequestException(ErrorConstants.STORAGE_RECOVERY_CHECKSUM_MISMATCH);
+    }
+  }
+
+  static Path pendingFileOf(final Path keyFile) {
+    return keyFile.resolveSibling(keyFile.getFileName() + PENDING_SUFFIX);
+  }
+
+  /** Moves the pending key file over the key file, in one step. */
+  static void replaceKeyFile(final Path pending, final Path keyFile) {
+    try {
+      Files.move(
+          pending, keyFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+    } catch (final IOException e) {
+      throw new UncheckedIOException(
+          "The storage master key file %s cannot be replaced: move %s over it"
+              .formatted(keyFile, pending),
+          e);
+    }
+  }
+
+  private static @Nullable String blankToNull(final @Nullable String value) {
+    return value == null || value.isBlank() ? null : value;
   }
 
   private void setUpFromEnvironment(final Optional<byte[]> loaded) {

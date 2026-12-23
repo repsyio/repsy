@@ -16,6 +16,7 @@
 package io.repsy.os.shared.storage.repositories;
 
 import io.repsy.os.shared.storage.entities.RepoStorageKey;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -52,6 +53,24 @@ public interface RepoStorageKeyRepository extends JpaRepository<RepoStorageKey, 
   @Modifying
   @Query("update RepoStorageKey k set k.masterKeyId = :masterKeyId where k.masterKeyId is null")
   int updateUnmarkedMasterKeyId(@Param("masterKeyId") String masterKeyId);
+
+  /** The repository keys wrapped by a master key, which its rotation rewraps (RPS-2952). */
+  List<RepoStorageKey> findAllByMasterKeyId(String masterKeyId);
+
+  /** The keys of a repository, the oldest first (RPS-2952). */
+  List<RepoStorageKey> findAllByRepoIdOrderByCreatedAtAscIdAsc(UUID repoId);
+
+  /** The keys whose shredding is due (RPS-2952). */
+  List<RepoStorageKey> findAllByShredAfterBefore(Instant now);
+
+  /**
+   * Schedules the shredding of the keys of a deleted repository (RPS-2952), or cancels it with a
+   * null {@code shredAfter}.
+   */
+  @Modifying
+  @Query("update RepoStorageKey k set k.shredAfter = :shredAfter where k.repoId = :repoId")
+  int updateShredAfter(
+      @Param("repoId") UUID repoId, @Param("shredAfter") @Nullable Instant shredAfter);
 
   /** A row of {@link #countReposByMasterKeyId}. */
   interface MasterKeyUsage {

@@ -51,8 +51,13 @@ export const ERROR_CODES = {
   SSO_STATE_INVALID: 'ssoStateInvalid',
   SSO_TOKEN_INVALID: 'ssoTokenInvalid',
   STORAGE_ENCRYPTION_SETUP_REQUIRED: 'storageEncryptionSetupRequired',
+  STORAGE_KEY_ROTATION_NOT_PENDING: 'storageKeyRotationNotPending',
+  STORAGE_KEY_ROTATION_PENDING: 'storageKeyRotationPending',
   STORAGE_MASTER_KEY_EXISTS: 'storageMasterKeyExists',
+  STORAGE_MASTER_KEY_FROM_ENVIRONMENT: 'storageMasterKeyFromEnvironment',
   STORAGE_RECOVERY_CHECKSUM_MISMATCH: 'storageRecoveryChecksumMismatch',
+  STORAGE_REKEY_RUNNING: 'storageRekeyRunning',
+  STORAGE_REPO_KEY_MISSING: 'storageRepoKeyMissing',
   TEAM_NOT_FOUND: 'teamNotFound',
   USERNAME_IN_USE: 'usernameInUse',
 } as const;

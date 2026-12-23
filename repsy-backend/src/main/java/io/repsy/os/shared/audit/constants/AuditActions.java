@@ -119,6 +119,42 @@ public final class AuditActions {
   /** The recovery file of a master key generated in the panel confirmed (RPS-2951). */
   public static final String STORAGE_KEY_RECOVERY_CONFIRM = "storage-key.recovery-confirm";
 
+  /**
+   * A rotation of the storage master key started in the panel (RPS-2952): the new key is generated
+   * and waits for its recovery file. The target is the new key id.
+   */
+  public static final String STORAGE_KEY_ROTATION_START = "storage-key.rotation-start";
+
+  /** A rotation started in the panel cancelled; its new key is discarded (RPS-2952). */
+  public static final String STORAGE_KEY_ROTATION_CANCEL = "storage-key.rotation-cancel";
+
+  /**
+   * The storage master key rotated (RPS-2952): every repository key rewrapped under the new key,
+   * the old one retired, no object rewritten. The target is the new key id; details: {@code from}
+   * and {@code to} key ids, {@code count} of keys rewrapped, {@code method} {@code panel} or {@code
+   * environment} (actor {@code system}, {@code STORAGE_ENCRYPT_KEY_PREVIOUS} at startup).
+   */
+  public static final String STORAGE_KEY_ROTATE = "storage-key.rotate";
+
+  /**
+   * A rekey of a repository started (RPS-2952): a new repository key, the objects moved to it in
+   * the background. Details: {@code from} and {@code to} repository key ids.
+   */
+  public static final String STORAGE_KEY_REKEY_START = "storage-key.rekey-start";
+
+  /**
+   * A rekey of a repository finished and its previous key deleted (RPS-2952, actor {@code system}).
+   * Details: {@code count} of objects moved.
+   */
+  public static final String STORAGE_KEY_REKEY_FINISH = "storage-key.rekey-finish";
+
+  /**
+   * The keys of a deleted repository deleted once its trash window ended: what is left of its
+   * objects can no longer be decrypted (RPS-2952, crypto-shredding, actor {@code system}). The
+   * target is the repository id; details: {@code count} of keys.
+   */
+  public static final String STORAGE_KEY_SHRED = "storage-key.shred";
+
   /** A user the connection manages suspended: sessions ended, tokens revoked. */
   public static final String SSO_MEMBER_SUSPEND = "sso.member.suspend";
 

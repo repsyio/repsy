@@ -18,6 +18,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 
 import {
+  RepoStorageKeyInfo,
+  RepoStorageRekeyState,
   StorageEncryptionApi,
   StorageEncryptionDiagnosticsInfo,
   StorageEncryptionInfo,
@@ -42,6 +44,28 @@ const PENDING: StorageEncryptionInfo = {
   state: StorageEncryptionState.RecoveryPending,
   source: 'PANEL',
   recoveryConfirmedAt: undefined,
+};
+
+const PANEL: StorageEncryptionInfo = { ...ACTIVE, source: 'PANEL' };
+
+const ROTATING: StorageEncryptionInfo = { ...PANEL, pendingKeyId: 'mk-fedcba9876543210' };
+
+const REPO_KEY: RepoStorageKeyInfo = {
+  repoName: 'releases',
+  keyId: '0193c1a0-0000-7000-8000-000000000001',
+  createdAt: '2026-12-23T10:00:00Z',
+};
+
+const REKEYING: RepoStorageKeyInfo = {
+  ...REPO_KEY,
+  keyId: '0193c1a0-0000-7000-8000-000000000002',
+  rekey: {
+    state: RepoStorageRekeyState.Running,
+    previousKeyId: '0193c1a0-0000-7000-8000-000000000001',
+    newKeyId: '0193c1a0-0000-7000-8000-000000000002',
+    movedObjects: 12,
+    startedAt: '2026-12-23T11:00:00Z',
+  },
 };
 
 const DIAGNOSTICS: StorageEncryptionDiagnosticsInfo = {
@@ -87,6 +111,11 @@ describe('StorageEncryptionComponent', () => {
       'generateStorageMasterKey',
       'downloadStorageRecoveryFile',
       'confirmStorageRecovery',
+      'startStorageKeyRotation',
+      'confirmStorageKeyRotation',
+      'cancelStorageKeyRotation',
+      'getRepoStorageKey',
+      'rekeyRepoStorage',
     ]);
     api.getStorageEncryption.and.returnValue(of(ACTIVE) as never);
     api.getStorageEncryptionDiagnostics.and.returnValue(of(DIAGNOSTICS) as never);
@@ -210,5 +239,159 @@ describe('StorageEncryptionComponent', () => {
   it('names the refusals of the key page', () => {
     expect(storageKeyErrorOf('storageMasterKeyExists')).toContain('already set up');
     expect(storageKeyErrorOf('errorOccurred')).toBeNull();
+  });
+
+  describe('rotation (RPS-2952)', () => {
+    it('explains the rotation of a key from STORAGE_ENCRYPT_KEY instead of offering it', async () => {
+      await create();
+
+      expect(query('storage-encryption-rotation-environment')!.textContent).toContain('STORAGE_ENCRYPT_KEY_PREVIOUS');
+      expect(query('storage-encryption-rotation-start')).toBeNull();
+    });
+
+    it('rotates a generated key once the new recovery file is confirmed', async () => {
+      api.getStorageEncryption.and.returnValue(of(PANEL) as never);
+      api.startStorageKeyRotation.and.returnValue(of(ROTATING) as never);
+      api.confirmStorageKeyRotation.and.returnValue(
+        of({ ...PANEL, keyId: 'mk-fedcba9876543210' } as StorageEncryptionInfo) as never,
+      );
+      await create();
+
+      query('storage-encryption-rotation-start')!.click();
+      await settle();
+      expect(query('storage-encryption-rotation-pending')!.textContent).toContain('mk-fedcba9876543210');
+      expect(query<HTMLButtonElement>('storage-encryption-rotation-confirm')!.disabled).toBeTrue();
+
+      query('storage-encryption-rotation-download')!.click();
+      await settle();
+      const anchor = (HTMLAnchorElement.prototype.click as jasmine.Spy).calls.mostRecent().object as HTMLAnchorElement;
+      expect(anchor.download).toBe('repsy-storage-recovery-mk-fedcba9876543210.txt');
+
+      const input = query<HTMLInputElement>('storage-encryption-rotation-checksum')!;
+      input.value = 'ab12-cd34-ef56';
+      input.dispatchEvent(new Event('input'));
+      await settle();
+      query('storage-encryption-rotation-confirm')!.click();
+      await settle();
+
+      expect(api.confirmStorageKeyRotation.calls.mostRecent().args[0]).toEqual({ checksum: 'ab12-cd34-ef56' });
+      expect(query('storage-encryption-key-id')!.textContent).toContain('mk-fedcba9876543210');
+      expect(query('storage-encryption-rotation-start')).not.toBeNull();
+      expect(toast.show).toHaveBeenCalledWith('Master key rotated', 'success');
+    });
+
+    it('does not rotate before the download', async () => {
+      api.getStorageEncryption.and.returnValue(of(ROTATING) as never);
+      await create();
+      fixture.componentInstance.checksum = 'ab12-cd34-ef56';
+      fixture.componentInstance.confirmRotation();
+
+      expect(api.confirmStorageKeyRotation).not.toHaveBeenCalled();
+    });
+
+    it('cancels a waiting rotation', async () => {
+      api.getStorageEncryption.and.returnValue(of(ROTATING) as never);
+      api.cancelStorageKeyRotation.and.returnValue(of(PANEL) as never);
+      await create();
+
+      query('storage-encryption-rotation-cancel')!.click();
+      await settle();
+
+      expect(query('storage-encryption-rotation-pending')).toBeNull();
+      expect(toast.show).toHaveBeenCalledWith('Rotation cancelled', 'success');
+    });
+
+    it('reports a rotation the server refused', async () => {
+      api.getStorageEncryption.and.returnValue(of(PANEL) as never);
+      api.startStorageKeyRotation.and.returnValue(throwError(() => problem(409, 'storageMasterKeyFromEnvironment')));
+      await create();
+
+      query('storage-encryption-rotation-start')!.click();
+      await settle();
+
+      expect(query('storage-encryption-error')!.textContent).toContain('STORAGE_ENCRYPT_KEY_PREVIOUS');
+    });
+  });
+
+  describe('repository rekey (RPS-2952)', () => {
+    async function lookUp(name: string): Promise<void> {
+      const input = query<HTMLInputElement>('storage-encryption-repo-name')!;
+      input.value = name;
+      input.dispatchEvent(new Event('input'));
+      await settle();
+      query('storage-encryption-repo-show')!.click();
+      await settle();
+    }
+
+    it('shows the key of a repository and starts its rekey', async () => {
+      api.getRepoStorageKey.and.returnValue(of(REPO_KEY) as never);
+      api.rekeyRepoStorage.and.returnValue(of(REKEYING) as never);
+      await create();
+      expect(query<HTMLButtonElement>('storage-encryption-repo-show')!.disabled).toBeTrue();
+
+      await lookUp(' releases ');
+      expect(api.getRepoStorageKey.calls.mostRecent().args[0]).toBe('releases');
+      expect(query('storage-encryption-repo-key-id')!.textContent).toContain(REPO_KEY.keyId!);
+      expect(query('storage-encryption-rekey-state')).toBeNull();
+
+      query('storage-encryption-rekey-start')!.click();
+      await settle();
+
+      expect(api.rekeyRepoStorage.calls.mostRecent().args[0]).toBe('releases');
+      expect(query('storage-encryption-rekey-state')!.textContent).toContain('12 objects moved');
+      expect(query<HTMLButtonElement>('storage-encryption-rekey-start')!.disabled).toBeTrue();
+    });
+
+    it('shows a finished rekey and offers the next one', async () => {
+      api.getRepoStorageKey.and.returnValue(
+        of({
+          ...REKEYING,
+          rekey: { ...REKEYING.rekey!, state: RepoStorageRekeyState.Done, finishedAt: '2026-12-23T12:00:00Z' },
+        }) as never,
+      );
+      await create();
+      await lookUp('releases');
+
+      expect(query('storage-encryption-rekey-state')!.textContent).toContain('Finished');
+      expect(query<HTMLButtonElement>('storage-encryption-rekey-start')!.disabled).toBeFalse();
+    });
+
+    it('does not rekey a repository without a key', async () => {
+      api.getRepoStorageKey.and.returnValue(of({ repoName: 'empty' }) as never);
+      await create();
+      await lookUp('empty');
+
+      expect(query('storage-encryption-repo-key-id')!.textContent).toContain('None yet');
+      expect(query<HTMLButtonElement>('storage-encryption-rekey-start')!.disabled).toBeTrue();
+      fixture.componentInstance.rekeyRepo();
+      expect(api.rekeyRepoStorage).not.toHaveBeenCalled();
+    });
+
+    it('reports a refused rekey and an unknown repository', async () => {
+      api.getRepoStorageKey.and.returnValue(of(REPO_KEY) as never);
+      api.rekeyRepoStorage.and.returnValue(throwError(() => problem(409, 'storageRekeyRunning')));
+      await create();
+      await lookUp('releases');
+      query('storage-encryption-rekey-start')!.click();
+      await settle();
+      expect(query('storage-encryption-repo-error')!.textContent).toContain('already running');
+
+      api.getRepoStorageKey.and.returnValue(throwError(() => problem(404, 'repoNotFound')));
+      await lookUp('missing');
+      expect(query('storage-encryption-repo-error')!.textContent).toContain('detail of repoNotFound');
+    });
+
+    it('is not offered while the encryption is not active', async () => {
+      api.getStorageEncryption.and.returnValue(of(SETUP) as never);
+      await create();
+
+      expect(query('storage-encryption-rekey')).toBeNull();
+    });
+  });
+
+  it('names the refusals of the rotation and the rekey', () => {
+    expect(storageKeyErrorOf('storageKeyRotationPending')).toContain('Reload');
+    expect(storageKeyErrorOf('storageKeyRotationNotPending')).toContain('Reload');
+    expect(storageKeyErrorOf('storageRepoKeyMissing')).toContain('stored nothing');
   });
 });

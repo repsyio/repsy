@@ -1018,7 +1018,9 @@ paths:
         The recovery file (RPS-2951): the master key, its id and a checksum, as text, with
         `Cache-Control: no-store`. With it, a new installation reads the data of a lost one: set
         `STORAGE_ENCRYPT_KEY` to its `master-key`, or copy the file to `STORAGE_ENCRYPT_KEY_FILE`.
-        Every download is recorded in the audit log as `storage-key.recovery-export`. 503
+        While a rotation waits for its recovery file (RPS-2952), the file of its new key, whose id
+        the file name carries. Every download is recorded in the audit log as
+        `storage-key.recovery-export`. 503
         `storageEncryptionSetupRequired` while no key is set up; 409 `storageEncryptionDisabled`
         while the encryption is off. ADMIN only, with a login.
       x-forbidden-by: [role, token-scope]
@@ -1098,6 +1100,170 @@ paths:
           "$ref": "#/components/responses/Unauthorized"
         '403':
           "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+  "/api/storage-encryption/actions/start-rotation":
+    post:
+      tags:
+        - storage-encryption
+      operationId: startStorageKeyRotation
+      summary: Start a rotation of the storage master key
+      description: >-
+        Starts the rotation of a master key generated in the panel (RPS-2952): generates the new key
+        into a pending key file next to `STORAGE_ENCRYPT_KEY_FILE` and answers its id as
+        `pendingKeyId`. Nothing changes until its recovery file, which `recovery-file` now answers,
+        is confirmed with `confirm-rotation`. 409 `storageMasterKeyFromEnvironment` for a key from
+        `STORAGE_ENCRYPT_KEY`, which is rotated at startup with `STORAGE_ENCRYPT_KEY_PREVIOUS`; 409
+        `storageKeyRotationPending` while a rotation waits; 409 `storageEncryptionDisabled` while
+        the encryption is off; 503 `storageEncryptionSetupRequired` until the key is `ACTIVE`.
+        Recorded in the audit log as `storage-key.rotation-start`. ADMIN only, with a login.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '200':
+          description: The new key is generated; its recovery file is to be confirmed.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/StorageEncryptionInfo"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+  "/api/storage-encryption/actions/confirm-rotation":
+    post:
+      tags:
+        - storage-encryption
+      operationId: confirmStorageKeyRotation
+      summary: Confirm the recovery file of the new master key and rotate
+      description: >-
+        Confirms the recovery file of the new key of a rotation with the checksum it states, then
+        rotates (RPS-2952): every repository key is rewrapped under the new key in one transaction,
+        the old key is retired and the new key file replaces the old one. No stored object is
+        rewritten, and the data stays readable throughout. A checksum that does not match is 400
+        `storageRecoveryChecksumMismatch` and changes nothing; 409 `storageKeyRotationNotPending`
+        without a rotation to confirm. Recorded in the audit log as `storage-key.rotate`, with the
+        old and new key ids and the number of keys rewrapped. ADMIN only, with a login.
+      x-forbidden-by: [role, token-scope]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/StorageRecoveryConfirmForm"
+        required: true
+      responses:
+        '200':
+          description: The master key is rotated.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/StorageEncryptionInfo"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+  "/api/storage-encryption/actions/cancel-rotation":
+    post:
+      tags:
+        - storage-encryption
+      operationId: cancelStorageKeyRotation
+      summary: Cancel a rotation of the storage master key
+      description: >-
+        Cancels a rotation that waits for its recovery file (RPS-2952): its new key and pending key
+        file are deleted, and the current key stays. 409 `storageKeyRotationNotPending` without one.
+        Recorded in the audit log as `storage-key.rotation-cancel`. ADMIN only, with a login.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '200':
+          description: The rotation is cancelled.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/StorageEncryptionInfo"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+  "/api/repos/{repoName}/storage-key":
+    get:
+      tags:
+        - storage-encryption
+      operationId: getRepoStorageKey
+      summary: Get the storage key of a repository and its rekey
+      description: >-
+        The id of the data key of the repository (RPS-2950), never the key, and its newest rekey
+        (RPS-2952) with the number of objects it has moved. 409 `storageEncryptionDisabled` while
+        the encryption is off. ADMIN only, with a login.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RepoStorageKeyInfo"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/storage-key/actions/rekey":
+    post:
+      tags:
+        - storage-encryption
+      operationId: rekeyRepoStorage
+      summary: Rekey the storage of a repository
+      description: >-
+        Gives the repository a new data key, for a master key and a database that leaked together
+        (RPS-2952). What is written from now on is encrypted with it, and in the background every
+        object of the repository is encrypted again, content and names: copied to its new name, then
+        deleted under the old one. Reads go on meanwhile. The work survives a restart, which takes
+        it up where it stopped; once every object has moved, the old key is deleted. The `Location`
+        header is the storage key of the repository, which reports the progress. 409
+        `storageRekeyRunning` while a rekey of the repository runs; 409 `storageRepoKeyMissing` when
+        the repository has stored nothing encrypted yet; 409 `storageEncryptionDisabled` while the
+        encryption is off. Recorded in the audit log as `storage-key.rekey-start`, and its end as
+        `storage-key.rekey-finish`. ADMIN only, with a login.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '202':
+          "$ref": "#/components/responses/Accepted"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+        '503':
+          "$ref": "#/components/responses/ServiceUnavailable"
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
   "/api/sso/connection":
     get:
       tags:
@@ -8418,6 +8584,12 @@ components:
         - storage-key.create
         - storage-key.recovery-export
         - storage-key.recovery-confirm
+        - storage-key.rotation-start
+        - storage-key.rotation-cancel
+        - storage-key.rotate
+        - storage-key.rekey-start
+        - storage-key.rekey-finish
+        - storage-key.shred
     AuditActorType:
       type: string
       enum:
@@ -8473,7 +8645,8 @@ components:
           description: >-
             What was acted on: `session`, `user`, `access-token`, `deploy-token`, `repo`,
             `key-store`, `public-key`, `retention-policy`, `cleanup-policy`, `team`,
-            `sso-connection`, `storage-master-key`, `package` or `package-version`.
+            `sso-connection`, `storage-master-key`, `storage-repo-key`, `package` or
+            `package-version`.
         targetName:
           type: string
         repoName:
@@ -8799,8 +8972,13 @@ components:
             - ssoSamlNotConfigured
             - storageEncryptionDisabled
             - storageEncryptionSetupRequired
+            - storageKeyRotationNotPending
+            - storageKeyRotationPending
             - storageMasterKeyExists
+            - storageMasterKeyFromEnvironment
             - storageRecoveryChecksumMismatch
+            - storageRekeyRunning
+            - storageRepoKeyMissing
             - tagNotFound
             - teamExists
             - teamGrantNotFound
@@ -9336,9 +9514,66 @@ components:
         recoveryConfirmedAt:
           type: string
           format: date-time
+        pendingKeyId:
+          type: string
+          description: >-
+            The id of the new key of a rotation that waits for its recovery file (RPS-2952);
+            absent otherwise.
       required:
         - enabled
         - state
+    RepoStorageRekeyState:
+      type: string
+      description: >-
+        `RUNNING` while the objects move to the new key (taken up again after a restart), `DONE`
+        once they all moved and the previous key is deleted (RPS-2952).
+      enum:
+        - RUNNING
+        - DONE
+    RepoStorageRekeyInfo:
+      type: object
+      properties:
+        state:
+          "$ref": "#/components/schemas/RepoStorageRekeyState"
+        previousKeyId:
+          type: string
+          format: uuid
+        newKeyId:
+          type: string
+          format: uuid
+        movedObjects:
+          type: integer
+          format: int64
+          description: The objects moved so far; saved every hundred objects.
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+      required:
+        - state
+        - previousKeyId
+        - newKeyId
+        - movedObjects
+        - startedAt
+    RepoStorageKeyInfo:
+      type: object
+      description: The data key of a repository, never the key itself (RPS-2952).
+      properties:
+        repoName:
+          type: string
+        keyId:
+          type: string
+          format: uuid
+          description: The current data key; absent while the repository has stored nothing.
+        createdAt:
+          type: string
+          format: date-time
+        rekey:
+          "$ref": "#/components/schemas/RepoStorageRekeyInfo"
+      required:
+        - repoName
     StorageRecoveryConfirmForm:
       type: object
       properties:

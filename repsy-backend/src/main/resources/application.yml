@@ -193,6 +193,10 @@ repsy:
       # losing it makes every encrypted artifact unreadable: back it up. Required while the
       # encryption is on.
       storage: ${STORAGE_ENCRYPT_KEY:}
+      # RPS-2952: the master key STORAGE_ENCRYPT_KEY replaces. Set the new key in STORAGE_ENCRYPT_KEY
+      # and the old one here, and restart: every repository key is rewrapped under the new key and
+      # the old one is retired. Remove it after that start.
+      storage-previous: ${STORAGE_ENCRYPT_KEY_PREVIOUS:}
   sso:
     # RPS-2933: the recovery switch of a locked-out instance, read at startup. True switches the
     # SSO connection off and stops requiring SSO; the ADMINs with a password sign in as always.

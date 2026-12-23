@@ -96,6 +96,12 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<AuditAction, string>> = {
   'storage-key.create': 'Set up the storage master key',
   'storage-key.recovery-export': 'Downloaded the storage recovery file',
   'storage-key.recovery-confirm': 'Confirmed the storage recovery file',
+  'storage-key.rotation-start': 'Started a rotation of the storage master key',
+  'storage-key.rotation-cancel': 'Cancelled a rotation of the storage master key',
+  'storage-key.rotate': 'Rotated the storage master key',
+  'storage-key.rekey-start': 'Started the rekey of a repository',
+  'storage-key.rekey-finish': 'Finished the rekey of a repository',
+  'storage-key.shred': 'Shredded the storage keys of a deleted repository',
 };
 
 /** A filter choice of the audit log: a group of actions by what they act on. */

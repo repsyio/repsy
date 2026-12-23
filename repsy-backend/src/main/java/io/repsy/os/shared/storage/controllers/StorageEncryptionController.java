@@ -18,16 +18,21 @@ package io.repsy.os.shared.storage.controllers;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 
 import io.repsy.core.web.http.NoStore;
+import io.repsy.core.web.http.ResponseEntities;
 import io.repsy.libs.multiport.annotations.RestApiPort;
+import io.repsy.os.generated.model.RepoStorageKeyInfo;
 import io.repsy.os.generated.model.StorageEncryptionDiagnosticsInfo;
 import io.repsy.os.generated.model.StorageEncryptionInfo;
 import io.repsy.os.generated.model.StorageRecoveryConfirmForm;
 import io.repsy.os.shared.auth.PanelAuthHelper;
+import io.repsy.os.shared.storage.services.RepoStorageKeyService;
+import io.repsy.os.shared.storage.services.RepoStorageRekeyService;
 import io.repsy.os.shared.storage.services.StorageEncryptionDiagnosticsService;
 import io.repsy.os.shared.storage.services.StorageMasterKeyService;
 import io.repsy.os.shared.utils.MultiPortNames;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
@@ -35,6 +40,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -42,8 +48,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * The key page of the storage encryption (RPS-2951): the state of the master key, its first setup
- * in the panel (generate, download the recovery file, confirm it) and the diagnostics. An ADMIN
- * with a login only: a personal access token is refused with 403 whatever its scopes, as is a USER.
+ * in the panel (generate, download the recovery file, confirm it) and the diagnostics; its
+ * rotation, and the storage key and rekey of a repository (RPS-2952). An ADMIN with a login only: a
+ * personal access token is refused with 403 whatever its scopes, as is a USER.
  */
 @RestApiPort(MultiPortNames.PORT_API)
 @RestController
@@ -51,10 +58,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class StorageEncryptionController {
 
   private static final String ROOT = "/api/storage-encryption";
+  private static final String REPO_KEY = "/api/repos/{repoName}/storage-key";
 
   private final PanelAuthHelper panelAuth;
   private final StorageMasterKeyService storageMasterKeyService;
   private final StorageEncryptionDiagnosticsService diagnosticsService;
+  private final RepoStorageKeyService repoStorageKeyService;
+  private final RepoStorageRekeyService repoStorageRekeyService;
 
   @GetMapping(ROOT)
   public StorageEncryptionInfo getStorageEncryption(
@@ -82,7 +92,7 @@ public class StorageEncryptionController {
     this.panelAuth.authenticateAdminLogin(authHeader);
     NoStore.apply(response);
 
-    final var keyId = this.storageMasterKeyService.getInfo().getKeyId();
+    final var keyId = this.storageMasterKeyService.recoveryKeyId();
     final var content = this.storageMasterKeyService.exportRecoveryFile();
 
     return ResponseEntity.ok()
@@ -113,5 +123,54 @@ public class StorageEncryptionController {
     this.panelAuth.authenticateAdminLogin(authHeader);
 
     return this.diagnosticsService.getDiagnostics();
+  }
+
+  @PostMapping(ROOT + "/actions/start-rotation")
+  public StorageEncryptionInfo startStorageKeyRotation(
+      @RequestHeader(AUTHORIZATION) final String authHeader) {
+
+    this.panelAuth.authenticateAdminLogin(authHeader);
+
+    return this.storageMasterKeyService.startRotation();
+  }
+
+  @PostMapping(ROOT + "/actions/confirm-rotation")
+  public StorageEncryptionInfo confirmStorageKeyRotation(
+      @RequestHeader(AUTHORIZATION) final String authHeader,
+      @Valid @RequestBody final StorageRecoveryConfirmForm form) {
+
+    this.panelAuth.authenticateAdminLogin(authHeader);
+
+    return this.storageMasterKeyService.confirmRotation(form.getChecksum());
+  }
+
+  @PostMapping(ROOT + "/actions/cancel-rotation")
+  public StorageEncryptionInfo cancelStorageKeyRotation(
+      @RequestHeader(AUTHORIZATION) final String authHeader) {
+
+    this.panelAuth.authenticateAdminLogin(authHeader);
+
+    return this.storageMasterKeyService.cancelRotation();
+  }
+
+  @GetMapping(REPO_KEY)
+  public RepoStorageKeyInfo getRepoStorageKey(
+      @RequestHeader(AUTHORIZATION) final String authHeader, @PathVariable final String repoName) {
+
+    this.panelAuth.authenticateAdminLogin(authHeader);
+
+    return this.repoStorageKeyService.getInfo(repoName);
+  }
+
+  @PostMapping(REPO_KEY + "/actions/rekey")
+  public ResponseEntity<Void> rekeyRepoStorage(
+      @RequestHeader(AUTHORIZATION) final String authHeader, @PathVariable final String repoName) {
+
+    this.panelAuth.authenticateAdminLogin(authHeader);
+
+    final var info = this.repoStorageRekeyService.startRekey(repoName);
+
+    return ResponseEntities.accepted(
+        URI.create("/api/repos/" + info.getRepoName() + "/storage-key"));
   }
 }

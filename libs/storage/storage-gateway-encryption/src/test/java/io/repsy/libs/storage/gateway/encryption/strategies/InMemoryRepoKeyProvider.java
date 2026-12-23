@@ -20,6 +20,7 @@ import io.repsy.libs.storage.gateway.encryption.dtos.RepoKey;
 import java.security.SecureRandom;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -31,6 +32,7 @@ public final class InMemoryRepoKeyProvider implements RepoKeyProvider {
   private final Map<UUID, RepoKey> currentByRepo = new ConcurrentHashMap<>();
   private final Map<UUID, RepoKey> byKeyId = new ConcurrentHashMap<>();
   private final Map<UUID, RepoKey> pathKeyByRepo = new ConcurrentHashMap<>();
+  private final Map<UUID, RepoKey> previousPathKeyByRepo = new ConcurrentHashMap<>();
 
   @Override
   public RepoKey getCurrentKey(final UUID repoId) {
@@ -59,6 +61,28 @@ public final class InMemoryRepoKeyProvider implements RepoKeyProvider {
     final var key = this.newKey();
     this.currentByRepo.put(repoId, key);
     return key;
+  }
+
+  @Override
+  public Optional<RepoKey> findPreviousPathKey(final UUID repoId) {
+    return Optional.ofNullable(this.previousPathKeyByRepo.get(repoId));
+  }
+
+  /**
+   * Starts a rekey (RPS-2952): a new current key that makes the new names, the old path key kept as
+   * the previous one.
+   */
+  public RepoKey beginRekey(final UUID repoId) {
+    final var previous = this.getPathKey(repoId);
+    final var key = this.rotate(repoId);
+    this.pathKeyByRepo.put(repoId, key);
+    this.previousPathKeyByRepo.put(repoId, previous);
+    return key;
+  }
+
+  /** Ends a rekey: the previous path key is no longer looked at. */
+  public void endRekey(final UUID repoId) {
+    this.previousPathKeyByRepo.remove(repoId);
   }
 
   /** Forgets every key of the repository, as a purge does (crypto-shredding). */

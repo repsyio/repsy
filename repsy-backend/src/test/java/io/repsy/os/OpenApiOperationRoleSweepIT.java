@@ -218,7 +218,7 @@ class OpenApiOperationRoleSweepIT extends AbstractIT {
       case "createTeam" -> "{\"name\":\"sweep-team\"}";
       case "grantTeamRepo", "grantTeamAllRepos" -> "{\"permission\":\"READ\"}";
       case "saveSsoConnection" -> "{\"protocol\":\"OIDC\",\"enabled\":false}";
-      case "confirmStorageRecovery" -> "{\"checksum\":\"sweep-none\"}";
+      case "confirmStorageRecovery", "confirmStorageKeyRotation" -> "{\"checksum\":\"sweep-none\"}";
       default -> "{}";
     };
   }

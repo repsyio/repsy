@@ -95,6 +95,13 @@ class AuditCoverageTest {
           Map.entry("StorageEncryptionController#generateStorageMasterKey", "storage-key.create"),
           Map.entry(
               "StorageEncryptionController#confirmStorageRecovery", "storage-key.recovery-confirm"),
+          Map.entry(
+              "StorageEncryptionController#startStorageKeyRotation", "storage-key.rotation-start"),
+          Map.entry("StorageEncryptionController#confirmStorageKeyRotation", "storage-key.rotate"),
+          Map.entry(
+              "StorageEncryptionController#cancelStorageKeyRotation",
+              "storage-key.rotation-cancel"),
+          Map.entry("StorageEncryptionController#rekeyRepoStorage", "storage-key.rekey-start"),
           Map.entry("KeyStoreController#create", "key-store.create"),
           Map.entry("KeyStoreController#delete", "key-store.delete"),
           Map.entry("KeyStoreController#createPublicKey", "key-store.public-key-add"),

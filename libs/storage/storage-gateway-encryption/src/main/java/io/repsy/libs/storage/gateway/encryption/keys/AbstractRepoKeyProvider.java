@@ -59,6 +59,20 @@ public abstract class AbstractRepoKeyProvider implements RepoKeyProvider {
     return key;
   }
 
+  /**
+   * Forgets the current key of the repository, so the next lookup reads it again: a rekey
+   * (RPS-2952) gave the repository a new one.
+   */
+  public void evictCurrentKey(final UUID repoId) {
+    this.currentKeysByRepo.remove(repoId);
+  }
+
+  /** Forgets the key with this id: a rekey or a purge deleted it (RPS-2952). */
+  public void evictKey(final UUID keyId) {
+    this.keysById.remove(keyId);
+    this.currentKeysByRepo.values().removeIf(key -> key.keyId().equals(keyId));
+  }
+
   /** The newest stored key of the repository, unwrapped. */
   protected abstract Optional<RepoKey> findCurrentKey(UUID repoId);
 
