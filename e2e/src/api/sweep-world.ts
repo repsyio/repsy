@@ -196,6 +196,8 @@ export function bodyFor(operationId: string, world: Pick<SweepWorld, 'fresh'>): 
       return { protocol: 'OIDC', enabled: false };
     case 'confirmStorageRecovery':
       return { checksum: 'e2e-sweep-none' };
+    case 'confirmStorageKeyRotation':
+      return { checksum: 'e2e-sweep-none' };
     default:
       return {};
   }

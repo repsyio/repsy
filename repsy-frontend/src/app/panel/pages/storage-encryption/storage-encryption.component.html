@@ -137,6 +137,85 @@
                 Download recovery file
               </button>
             </div>
+            <div data-testid="storage-encryption-rotation" class="flex flex-col gap-4 border-t border-[#404141] pt-6">
+              <h4 class="text-white">Rotation</h4>
+              @if (info.source !== 'PANEL') {
+                <p data-testid="storage-encryption-rotation-environment">
+                  This key comes from STORAGE_ENCRYPT_KEY. To rotate it, set the new key in STORAGE_ENCRYPT_KEY and the
+                  current one in STORAGE_ENCRYPT_KEY_PREVIOUS, then restart the server: it rewraps the key of every
+                  repository and writes no artifact. Then remove STORAGE_ENCRYPT_KEY_PREVIOUS and keep a recovery file
+                  of the new key.
+                </p>
+              } @else if (info.pendingKeyId) {
+                <p data-testid="storage-encryption-rotation-pending">
+                  A new master key ({{ info.pendingKeyId }}) waits for its recovery file. The current key stays in use
+                  until it is confirmed; then the key of every repository is rewrapped, no artifact is rewritten and the
+                  old key is retired.
+                </p>
+                <ol class="flex list-decimal flex-col gap-4 pl-5">
+                  <li>
+                    <button
+                      data-testid="storage-encryption-rotation-download"
+                      type="button"
+                      class="repsy-btn-confirm w-full sm:w-auto"
+                      [disabled]="isWorking"
+                      (click)="downloadRecoveryFile()"
+                    >
+                      Download the new recovery file
+                    </button>
+                  </li>
+                  <li class="flex flex-col gap-2">
+                    <label [for]="id('rotation-checksum')">Type the checksum the new recovery file states</label>
+                    <div class="flex flex-wrap gap-2">
+                      <input
+                        data-testid="storage-encryption-rotation-checksum"
+                        name="rotationChecksum"
+                        class="input-text-secondary max-w-[240px]"
+                        autocomplete="off"
+                        placeholder="xxxx-xxxx-xxxx"
+                        [id]="id('rotation-checksum')"
+                        [disabled]="!hasDownloaded"
+                        [(ngModel)]="checksum"
+                      />
+                      <button
+                        data-testid="storage-encryption-rotation-confirm"
+                        type="button"
+                        class="repsy-btn-confirm w-full sm:w-auto"
+                        [disabled]="!canConfirm"
+                        (click)="confirmRotation()"
+                      >
+                        Rotate
+                      </button>
+                      <button
+                        data-testid="storage-encryption-rotation-cancel"
+                        type="button"
+                        class="repsy-btn-secondary w-full sm:w-auto"
+                        [disabled]="isWorking"
+                        (click)="cancelRotation()"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </li>
+                </ol>
+              } @else {
+                <p>
+                  A rotation generates a new master key and rewraps the key of every repository with it; no artifact is
+                  rewritten. The new key is used only once its recovery file is saved and confirmed.
+                </p>
+                <div>
+                  <button
+                    data-testid="storage-encryption-rotation-start"
+                    type="button"
+                    class="repsy-btn-secondary w-full sm:w-auto"
+                    [disabled]="isWorking"
+                    (click)="startRotation()"
+                  >
+                    Rotate master key
+                  </button>
+                </div>
+              }
+            </div>
           }
         }
         @if (actionError) {
@@ -146,6 +225,84 @@
         }
       </div>
     </section>
+
+    @if (info.state === states.Active) {
+      <section data-testid="storage-encryption-rekey">
+        <div class="w-full rounded-t-[12px] border border-[#404141] bg-[#101112] p-4 sm:p-6">
+          <h3 class="font-medium text-[#FDFDFD]">Repository key</h3>
+        </div>
+        <div
+          class="flex w-full flex-col gap-4 rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-4 text-[14px] text-[#9FA0A0] sm:p-6"
+        >
+          <p>
+            A rekey gives a repository a new key and re-encrypts its artifacts, content and names, in the background.
+            The repository stays readable and writable meanwhile; a restart resumes it. The old key is deleted at the
+            end.
+          </p>
+          <div class="flex flex-col gap-2">
+            <label [for]="id('repo-name')">Repository</label>
+            <div class="flex flex-wrap gap-2">
+              <input
+                data-testid="storage-encryption-repo-name"
+                name="repoName"
+                class="input-text-secondary max-w-[240px]"
+                autocomplete="off"
+                [id]="id('repo-name')"
+                [(ngModel)]="repoName"
+                (keyup.enter)="lookUpRepo()"
+              />
+              <button
+                data-testid="storage-encryption-repo-show"
+                type="button"
+                class="repsy-btn-secondary w-full sm:w-auto"
+                [disabled]="!canLookUpRepo"
+                (click)="lookUpRepo()"
+              >
+                Show key
+              </button>
+            </div>
+          </div>
+          @if (repoKey) {
+            <dl data-testid="storage-encryption-repo-key" class="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <dt>Key id of {{ repoKey.repoName }}</dt>
+                <dd data-testid="storage-encryption-repo-key-id" class="text-white">
+                  {{ repoKey.keyId ?? 'None yet: the repository has stored nothing' }}
+                </dd>
+              </div>
+              @if (repoKey.rekey; as rekey) {
+                <div>
+                  <dt>Last rekey</dt>
+                  <dd data-testid="storage-encryption-rekey-state" class="text-white">
+                    @if (rekey.state === rekeyStates.Running) {
+                      Running since {{ rekey.startedAt | date: 'medium' }}, {{ rekey.movedObjects }} objects moved
+                    } @else {
+                      Finished {{ rekey.finishedAt | date: 'medium' }}, {{ rekey.movedObjects }} objects moved
+                    }
+                  </dd>
+                </div>
+              }
+            </dl>
+            <div>
+              <button
+                data-testid="storage-encryption-rekey-start"
+                type="button"
+                class="repsy-btn-secondary w-full sm:w-auto"
+                [disabled]="!canRekey"
+                (click)="rekeyRepo()"
+              >
+                Rekey repository
+              </button>
+            </div>
+          }
+          @if (repoKeyError) {
+            <p data-testid="storage-encryption-repo-error" role="alert" class="text-error-500 text-[13px]">
+              {{ repoKeyError }}
+            </p>
+          }
+        </div>
+      </section>
+    }
 
     @if (diagnostics) {
       <section data-testid="storage-encryption-diagnostics">

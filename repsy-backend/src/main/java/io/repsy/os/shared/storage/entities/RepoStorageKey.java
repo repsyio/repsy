@@ -56,4 +56,11 @@ public class RepoStorageKey {
   @CreationTimestamp
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;
+
+  /**
+   * When the key is deleted, the crypto-shredding of RPS-2952: set when its repository is deleted,
+   * to the end of the trash window; null while the repository exists.
+   */
+  @Column(name = "shred_after")
+  private @Nullable Instant shredAfter;
 }

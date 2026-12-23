@@ -15,6 +15,7 @@
  */
 package io.repsy.libs.storage.gateway.encryption.strategies;
 
+import io.repsy.core.error_handling.exceptions.ItemNotFoundException;
 import io.repsy.libs.storage.core.dtos.BaseUsages;
 import io.repsy.libs.storage.core.dtos.StaleFile;
 import io.repsy.libs.storage.core.dtos.StorageItemInfo;
@@ -24,6 +25,7 @@ import io.repsy.libs.storage.core.exceptions.InvalidStoragePathException;
 import io.repsy.libs.storage.core.exceptions.IsADirectoryException;
 import io.repsy.libs.storage.core.services.StorageStrategy;
 import io.repsy.libs.storage.gateway.encryption.contracts.RepoKeyProvider;
+import io.repsy.libs.storage.gateway.encryption.dtos.RepoKey;
 import io.repsy.libs.storage.gateway.encryption.exceptions.EncryptedObjectException;
 import io.repsy.libs.storage.gateway.encryption.format.EncryptionAlgorithm;
 import io.repsy.libs.storage.gateway.encryption.format.ObjectHeader;
@@ -37,12 +39,16 @@ import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
 
@@ -80,6 +86,14 @@ import org.springframework.core.io.Resource;
  * object below the name and deleted with it. A record of its own rather than a field of the object
  * header, because a directory has no header, and a listing that finds a hashed name reads one
  * record instead of the header of every object below it.
+ *
+ * <p>A rekey (RPS-2952) gives a repository a new key, so its objects get new names. While it runs,
+ * {@link RepoKeyProvider#findPreviousPathKey} names the old key and every object is looked for
+ * under both names: a read finds it under either, a listing shows each name once, a delete deletes
+ * both, and a write stores the object under its new name and deletes the old one. {@link
+ * #moveToCurrentNames} moves the objects left under the old names, their content encrypted again
+ * with the new key. A write and the move of the same object hold the lock of the object, and a
+ * delete holds the repository ({@link RekeyLocks}), so a move never brings back old content.
  */
 public class EncryptedStorageStrategy implements StorageStrategy {
 
@@ -95,11 +109,18 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   private final EncryptionAlgorithm algorithm;
   private final StoredPathMapper pathMapper;
 
+  /** The names made with the previous path key of a repository that is rekeyed (RPS-2952). */
+  private final StoredPathMapper previousMapper;
+
+  private final RekeyLocks rekeyLocks = new RekeyLocks();
+
   public EncryptedStorageStrategy(final StorageStrategy delegate, final RepoKeyProvider keys) {
     this.delegate = delegate;
     this.keys = keys;
     this.algorithm = EncryptionAlgorithm.AES256_GCM_HKDF_1MB;
     this.pathMapper = new StoredPathMapper(keys, path -> readNameRecord(delegate, path));
+    this.previousMapper =
+        new StoredPathMapper(new PreviousPathKeys(keys), path -> readNameRecord(delegate, path));
   }
 
   /** The wrapped strategy, which holds the ciphertext. */
@@ -116,11 +137,28 @@ public class EncryptedStorageStrategy implements StorageStrategy {
     this.delegate.createDirectory(stored.getPath());
   }
 
-  /** Deletes the object or directory, and the name record of its name if it has one. */
+  /**
+   * Deletes the object or directory, and the name record of its name if it has one; while its
+   * repository is rekeyed, under its previous name too.
+   */
   @Override
   public void delete(final StoragePath storagePath) {
-    this.delegate.delete(this.storedPath(storagePath));
-    this.pathMapper.nameRecordPathOf(storagePath).ifPresent(this.delegate::delete);
+    try (var _ = this.lockRepo(storagePath)) {
+      this.deleteNamed(this.pathMapper, storagePath);
+      this.deletePreviousName(storagePath);
+    }
+  }
+
+  private void deleteNamed(final StoredPathMapper mapper, final StoragePath path) {
+    this.delegate.delete(mapper.toStored(path));
+    mapper.nameRecordPathOf(path).ifPresent(this.delegate::delete);
+  }
+
+  /** Deletes the object under its previous name, while its repository is rekeyed. */
+  private void deletePreviousName(final StoragePath path) {
+    if (this.isRekeyed(path)) {
+      this.deleteNamed(this.previousMapper, path);
+    }
   }
 
   /**
@@ -134,8 +172,14 @@ public class EncryptedStorageStrategy implements StorageStrategy {
 
   @Override
   public long calculatePathUsage(final StoragePath paths) {
-    final var path = this.storedPath(paths);
+    final long usage = this.storedUsage(this.storedPath(paths));
 
+    return this.isRekeyed(paths)
+        ? usage + this.storedUsage(this.previousMapper.toStored(paths))
+        : usage;
+  }
+
+  private long storedUsage(final StoragePath path) {
     try {
       return this.delegate.get(path, "").map(EncryptedStorageStrategy::plaintextLength).orElse(0L);
     } catch (final IsADirectoryException _) {
@@ -154,12 +198,22 @@ public class EncryptedStorageStrategy implements StorageStrategy {
 
   /**
    * Renames the object; the content and its header stay as they are. The usage of a dropped
-   * duplicate is answered in plaintext bytes.
+   * duplicate is answered in plaintext bytes. An object a rekey has not moved yet is moved first.
    */
   @Override
   public BaseUsages renameObject(final StoragePath storagePath, final String digest) {
     checkDigest(digest);
 
+    try (var _ = this.lockObject(storagePath)) {
+      if (this.isRekeyed(storagePath)) {
+        this.moveUnlocked("", storagePath);
+      }
+
+      return this.renameUnlocked(storagePath, digest);
+    }
+  }
+
+  private BaseUsages renameUnlocked(final StoragePath storagePath, final String digest) {
     final var source = this.storedPath(storagePath);
     final var target = this.pathMapper.toStoredSiblingName(storagePath, digest);
 
@@ -176,10 +230,13 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   @Override
   public BaseUsages write(
       final String repoName, final StoragePath storagePath, final InputStream inputStream) {
-    final long existing = this.plaintextLength(storagePath, repoName);
-    final long written = this.encryptInto(repoName, storagePath, inputStream);
+    try (var _ = this.lockObject(storagePath)) {
+      final long existing = this.plaintextLength(storagePath, repoName);
+      final long written = this.encryptInto(repoName, storagePath, inputStream);
+      this.deletePreviousName(storagePath);
 
-    return BaseUsages.ofDisk(written - existing);
+      return BaseUsages.ofDisk(written - existing);
+    }
   }
 
   @Override
@@ -190,7 +247,17 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   @Override
   public BaseUsages appendStream(
       final String repoName, final StoragePath storagePath, final InputStream inputStream) {
-    final Optional<Resource> existing = this.delegate.get(this.storedPath(storagePath), repoName);
+    try (var _ = this.lockObject(storagePath)) {
+      final var usages = this.appendUnlocked(repoName, storagePath, inputStream);
+      this.deletePreviousName(storagePath);
+
+      return usages;
+    }
+  }
+
+  private BaseUsages appendUnlocked(
+      final String repoName, final StoragePath storagePath, final InputStream inputStream) {
+    final Optional<Resource> existing = this.findStored(storagePath, repoName);
 
     if (existing.isEmpty()) {
       return BaseUsages.ofDisk(this.encryptInto(repoName, storagePath, inputStream));
@@ -277,19 +344,47 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   @Override
   public List<StaleFile> listStaleFiles(
       final StoragePath directory, final Instant notModifiedSince) {
-    return this.pathMapper
-        .staleFilesInDirectory(
-            directory, this.delegate.listStaleFiles(this.storedPath(directory), notModifiedSince))
-        .stream()
+    final var current = this.staleFiles(this.pathMapper, directory, notModifiedSince);
+    final List<StaleFile> previous =
+        this.isRekeyed(directory)
+            ? this.staleFiles(this.previousMapper, directory, notModifiedSince)
+            : List.of();
+
+    return distinctBy(current, previous, StaleFile::name).stream()
         .map(file -> new StaleFile(file.name(), EncryptionAlgorithm.plaintextSize(file.size())))
         .collect(Collectors.toCollection(ArrayList::new));
   }
 
+  private List<StaleFile> staleFiles(
+      final StoredPathMapper mapper, final StoragePath directory, final Instant notModifiedSince) {
+    return mapper.staleFilesInDirectory(
+        directory, this.delegate.listStaleFiles(mapper.toStored(directory), notModifiedSince));
+  }
+
   @Override
   public Optional<Resource> get(final StoragePath path, final String repoName) {
-    return this.delegate
-        .get(this.storedPath(path), repoName)
+    return this.findStored(path, repoName)
         .map(stored -> new DecryptedResource(stored, this.keys, fileNameOf(path)));
+  }
+
+  /**
+   * The stored object at {@code path}; while its repository is rekeyed, under its new name or else
+   * its previous one. The new name is asked again last: a move writes the new name before it
+   * deletes the previous one, so an object moved between the first two lookups is found.
+   */
+  private Optional<Resource> findStored(final StoragePath path, final String repoName) {
+    final var stored = this.storedPath(path);
+
+    if (!this.isRekeyed(path)) {
+      return this.delegate.get(stored, repoName);
+    }
+
+    final var previous = this.previousMapper.toStored(path);
+
+    return this.delegate
+        .get(stored, repoName)
+        .or(() -> this.delegate.get(previous, repoName))
+        .or(() -> this.delegate.get(stored, repoName));
   }
 
   /**
@@ -298,21 +393,99 @@ public class EncryptedStorageStrategy implements StorageStrategy {
    */
   @Override
   public List<StorageItemInfo> listDirectoryContents(final StoragePath storagePath) {
-    return this.pathMapper
-        .namesInDirectory(
-            storagePath, this.delegate.listDirectoryContents(this.storedPath(storagePath)))
-        .stream()
+    return this.namesInDirectory(storagePath).stream()
         .map(EncryptedStorageStrategy::withPlaintextSize)
         .collect(Collectors.toCollection(ArrayList::new));
   }
 
+  /**
+   * The names in the directory; while its repository is rekeyed, those of both listings, each once.
+   * The previous names are listed first: a move writes the new name before it deletes the previous
+   * one, so an object moved in between is in the second listing.
+   *
+   * @throws ItemNotFoundException when the wrapped strategy has no such directory under either name
+   */
+  private List<StorageItemInfo> namesInDirectory(final StoragePath directory) {
+    if (!this.isRekeyed(directory)) {
+      return this.pathMapper.namesInDirectory(
+          directory, this.delegate.listDirectoryContents(this.storedPath(directory)));
+    }
+
+    final var previous = this.findNamesInDirectory(this.previousMapper, directory);
+    final var current = this.findNamesInDirectory(this.pathMapper, directory);
+
+    if (previous.isEmpty() && current.isEmpty()) {
+      throw new ItemNotFoundException("resourceNotFound");
+    }
+
+    return StoredPathMapper.sortListing(
+        distinctBy(
+            current.orElse(List.of()), previous.orElse(List.of()), StorageItemInfo::getName));
+  }
+
+  private Optional<List<StorageItemInfo>> findNamesInDirectory(
+      final StoredPathMapper mapper, final StoragePath directory) {
+    try {
+      return Optional.of(
+          mapper.namesInDirectory(
+              directory, this.delegate.listDirectoryContents(mapper.toStored(directory))));
+    } catch (final ItemNotFoundException _) {
+      return Optional.empty();
+    }
+  }
+
+  /**
+   * The items of the tree; while its repository is rekeyed, those under both names, each once. A
+   * directory that one of the names does not have is not listed under it.
+   */
   @Override
   public List<StorageItemInfo> listStorageItems(final StoragePath storagePath) {
-    return this.pathMapper
-        .itemsInTree(storagePath, this.delegate.listStorageItems(this.storedPath(storagePath)))
-        .stream()
+    final List<StorageItemInfo> items;
+
+    if (this.isRekeyed(storagePath)) {
+      final var previous = this.itemsInTree(this.previousMapper, storagePath, true);
+      items = distinctBy(this.itemsInTree(this.pathMapper, storagePath, true), previous, treeKey());
+    } else {
+      items = this.itemsInTree(this.pathMapper, storagePath, false);
+    }
+
+    return items.stream()
         .map(EncryptedStorageStrategy::withPlaintextSize)
         .collect(Collectors.toCollection(ArrayList::new));
+  }
+
+  private List<StorageItemInfo> itemsInTree(
+      final StoredPathMapper mapper, final StoragePath root, final boolean onlyIfListable) {
+    final var stored = mapper.toStored(root);
+
+    if (onlyIfListable && !this.isListable(stored)) {
+      return List.of();
+    }
+
+    return mapper.itemsInTree(root, this.delegate.listStorageItems(stored));
+  }
+
+  private boolean isListable(final StoragePath stored) {
+    try {
+      this.delegate.listDirectoryContents(stored);
+      return true;
+    } catch (final ItemNotFoundException _) {
+      return false;
+    }
+  }
+
+  private static Function<StorageItemInfo, String> treeKey() {
+    return item -> String.valueOf(item.getPath()) + '|' + item.getName();
+  }
+
+  /** The items of both lists, each key once: the first list's item wins. */
+  private static <T> List<T> distinctBy(
+      final List<T> first, final List<T> second, final Function<T, String> key) {
+    final var seen = new HashSet<String>();
+
+    return Stream.concat(first.stream(), second.stream())
+        .filter(item -> seen.add(key.apply(item)))
+        .toList();
   }
 
   @Override
@@ -436,8 +609,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   }
 
   private long plaintextLength(final StoragePath storagePath, final String repoName) {
-    return this.delegate
-        .get(this.storedPath(storagePath), repoName)
+    return this.findStored(storagePath, repoName)
         .map(EncryptedStorageStrategy::plaintextLength)
         .orElse(0L);
   }
@@ -481,20 +653,227 @@ public class EncryptedStorageStrategy implements StorageStrategy {
 
   /** The repository whose key encrypts the object at {@code path}. */
   static UUID repoIdOf(final StoragePath path) {
+    return findRepoId(path)
+        .orElseThrow(
+            () ->
+                new IllegalArgumentException(
+                    "The storage path "
+                        + path.getPath()
+                        + " names no repository to encrypt it for"));
+  }
+
+  private static Optional<UUID> findRepoId(final StoragePath path) {
     final UUID storageKey = path.getStorageKey();
 
     if (storageKey != null) {
-      return storageKey;
+      return Optional.of(storageKey);
     }
 
     for (final var segment : path.getPath().split("/", -1)) {
       if (UUID_SEGMENT.matcher(segment).matches()) {
-        return UUID.fromString(segment);
+        return Optional.of(UUID.fromString(segment));
       }
     }
 
-    throw new IllegalArgumentException(
-        "The storage path " + path.getPath() + " names no repository to encrypt it for");
+    return Optional.empty();
+  }
+
+  /**
+   * Moves the objects below {@code root} that are still stored under the names of the previous path
+   * key of their repository to the names of its path key, their content encrypted again with its
+   * current key (RPS-2952). One pass over the previous names: an object written under them by a
+   * write that started before the rekey is found by the next pass, so a rekey repeats passes until
+   * one moves nothing. An object that has a new name already, written during the rekey, is not
+   * overwritten: only its previous name is deleted.
+   *
+   * @param repoName the name of the repository, for the wrapped strategy
+   * @param root the repository ({@code StoragePath.of(repoId, "")}) or a direct path of it ({@code
+   *     sbom/<repoId>/})
+   * @param stopRequested asked before each object; the pass ends when it answers true
+   * @param onMoved called after each object moved
+   * @return the number of objects moved; 0 when the repository is not rekeyed
+   */
+  public long moveToCurrentNames(
+      final String repoName,
+      final StoragePath root,
+      final BooleanSupplier stopRequested,
+      final Runnable onMoved) {
+    if (!this.isRekeyed(root)) {
+      return 0;
+    }
+
+    final var pass = new MovePass(repoName, stopRequested, onMoved);
+    pass.directories.add(root);
+
+    while (!pass.directories.isEmpty() && !stopRequested.getAsBoolean()) {
+      this.moveDirectory(pass, pass.directories.poll());
+    }
+
+    return pass.moved;
+  }
+
+  private void moveDirectory(final MovePass pass, final StoragePath directory) {
+    final var items = this.findNamesInDirectory(this.previousMapper, directory).orElse(List.of());
+
+    for (int i = 0; i < items.size() && !pass.stopRequested.getAsBoolean(); i++) {
+      final var item = items.get(i);
+      final var name = stripSlash(item.getName());
+
+      if (!isNavigationEntry(name)) {
+        this.moveItem(pass, child(directory, name, item.isDirectory()), item.isDirectory());
+      }
+    }
+  }
+
+  private void moveItem(final MovePass pass, final StoragePath path, final boolean directory) {
+    if (directory) {
+      pass.directories.add(path);
+    } else if (this.moveToCurrentName(pass.repoName, path)) {
+      pass.moved++;
+      pass.onMoved.run();
+    }
+  }
+
+  private boolean moveToCurrentName(final String repoName, final StoragePath path) {
+    try (var _ = this.lockObject(path)) {
+      return this.moveUnlocked(repoName, path);
+    }
+  }
+
+  /**
+   * Moves the object to its new name if it still has its previous one; the caller holds its lock.
+   *
+   * @return whether the object had its previous name
+   */
+  private boolean moveUnlocked(final String repoName, final StoragePath path) {
+    final var previous = this.delegate.get(this.previousMapper.toStored(path), repoName);
+
+    if (previous.isEmpty()) {
+      return false;
+    }
+
+    if (this.delegate.get(this.storedPath(path), repoName).isEmpty()) {
+      try (var plaintext =
+          new DecryptedResource(previous.get(), this.keys, null).getInputStream()) {
+        this.encryptInto(repoName, path, plaintext);
+      } catch (final IOException e) {
+        throw new UncheckedIOException("The object to rekey cannot be read", e);
+      }
+    }
+
+    this.deleteNamed(this.previousMapper, path);
+
+    return true;
+  }
+
+  /**
+   * Deletes what is left under the previous names directly below {@code root}: the directories a
+   * {@link #moveToCurrentNames} pass that moved nothing has emptied (RPS-2952).
+   */
+  public void deletePreviousNames(final StoragePath root) {
+    if (!this.isRekeyed(root)) {
+      return;
+    }
+
+    try (var _ = this.lockRepo(root)) {
+      for (final var item :
+          this.findNamesInDirectory(this.previousMapper, root).orElse(List.of())) {
+        final var name = stripSlash(item.getName());
+
+        if (!isNavigationEntry(name)) {
+          this.deleteNamed(this.previousMapper, child(root, name, item.isDirectory()));
+        }
+      }
+    }
+  }
+
+  /**
+   * Forgets a key that was deleted (RPS-2952: a finished rekey, a purge): the path cipher derived
+   * from it is no longer kept in memory.
+   */
+  public void evictKey(final UUID keyId) {
+    this.pathMapper.evictCipher(keyId);
+    this.previousMapper.evictCipher(keyId);
+  }
+
+  /** Whether the repository of {@code path} is rekeyed: its objects may have their old names. */
+  private boolean isRekeyed(final StoragePath path) {
+    return findRepoId(path).flatMap(this.keys::findPreviousPathKey).isPresent();
+  }
+
+  private RekeyLocks.Held lockObject(final StoragePath path) {
+    return this.isRekeyed(path)
+        ? this.rekeyLocks.lockObject(repoIdOf(path), this.storedPath(path).getPath())
+        : RekeyLocks.Held.NONE;
+  }
+
+  private RekeyLocks.Held lockRepo(final StoragePath path) {
+    return this.isRekeyed(path) ? this.rekeyLocks.lockRepo(repoIdOf(path)) : RekeyLocks.Held.NONE;
+  }
+
+  /** The path of {@code name} in the directory {@code directory}. */
+  private static StoragePath child(
+      final StoragePath directory, final String name, final boolean isDirectory) {
+    final var suffix = isDirectory ? "/" : "";
+    final UUID storageKey = directory.getStorageKey();
+
+    if (storageKey == null) {
+      return StoragePath.ofPath(withSlash(directory.getPath()) + name + suffix);
+    }
+
+    return StoragePath.of(
+        storageKey, withSlash(directory.getRelativePath().getPath()) + name + suffix);
+  }
+
+  private static String withSlash(final String path) {
+    return path.isEmpty() || path.endsWith("/") ? path : path + "/";
+  }
+
+  /** The state of one {@link #moveToCurrentNames} pass. */
+  private static final class MovePass {
+
+    private final String repoName;
+    private final BooleanSupplier stopRequested;
+    private final Runnable onMoved;
+    private final ArrayDeque<StoragePath> directories = new ArrayDeque<>();
+    private long moved;
+
+    MovePass(final String repoName, final BooleanSupplier stopRequested, final Runnable onMoved) {
+      this.repoName = repoName;
+      this.stopRequested = stopRequested;
+      this.onMoved = onMoved;
+    }
+  }
+
+  /**
+   * The keys of a repository with its previous path key as the path key, for the mapper of the
+   * previous names (RPS-2952).
+   */
+  private static final class PreviousPathKeys implements RepoKeyProvider {
+
+    private final RepoKeyProvider keys;
+
+    PreviousPathKeys(final RepoKeyProvider keys) {
+      this.keys = keys;
+    }
+
+    @Override
+    public RepoKey getCurrentKey(final UUID repoId) {
+      return this.keys.getCurrentKey(repoId);
+    }
+
+    @Override
+    public RepoKey getKey(final UUID keyId) {
+      return this.keys.getKey(keyId);
+    }
+
+    @Override
+    public RepoKey getPathKey(final UUID repoId) {
+      return this.keys
+          .findPreviousPathKey(repoId)
+          .orElseThrow(
+              () -> new IllegalStateException("No rekey of repository " + repoId + " runs"));
+    }
   }
 
   private static void closeQuietly(final InputStream in, final Exception cause) {

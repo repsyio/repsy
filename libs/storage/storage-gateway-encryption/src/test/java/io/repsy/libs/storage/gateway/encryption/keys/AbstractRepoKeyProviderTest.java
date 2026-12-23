@@ -105,4 +105,28 @@ class AbstractRepoKeyProviderTest {
     assertThatThrownBy(() -> new RepoKey(keyId, shortKey))
         .isInstanceOf(IllegalArgumentException.class);
   }
+
+  @Test
+  @DisplayName("An evicted key is looked up again, a deleted one is no longer served")
+  void evictedKeysAreLookedUpAgain() {
+    final var provider = new CountingProvider();
+    final var repoId = UUID.randomUUID();
+    final var first = provider.getCurrentKey(repoId);
+    final var second = new RepoKey(UUID.randomUUID(), new byte[RepoKey.KEY_LENGTH]);
+    provider.stored.put(second.keyId(), second);
+    provider.currentByRepo.put(repoId, second.keyId());
+
+    assertThat(provider.getCurrentKey(repoId)).isEqualTo(first);
+    provider.evictCurrentKey(repoId);
+    assertThat(provider.getCurrentKey(repoId)).isEqualTo(second);
+
+    provider.stored.remove(first.keyId());
+    provider.evictKey(first.keyId());
+    final var firstId = first.keyId();
+    assertThatThrownBy(() -> provider.getKey(firstId)).isInstanceOf(NoSuchElementException.class);
+
+    provider.evictKey(second.keyId());
+    assertThat(provider.getCurrentKey(repoId)).isEqualTo(second);
+    assertThat(provider.creates).hasValue(1);
+  }
 }

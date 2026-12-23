@@ -275,6 +275,16 @@ final class StoredPathMapper {
     return result;
   }
 
+  /** {@code items} in the order of a directory listing: directories first, by name. */
+  static List<StorageItemInfo> sortListing(final List<StorageItemInfo> items) {
+    return items.stream().sorted(DIRECTORIES_FIRST_BY_NAME).toList();
+  }
+
+  /** Forgets the cipher of a key that was deleted (RPS-2952). */
+  void evictCipher(final UUID keyId) {
+    this.ciphersByKeyId.remove(keyId);
+  }
+
   /** Whether the last segment of a stored name or path is a name record. */
   static boolean isNameRecord(final String stored) {
     return PathSegmentCipher.isNameRecord(lastSegment(stripTrailingSeparator(stored)));

@@ -22,8 +22,10 @@ import io.repsy.os.shared.storage.services.RepoStorageKeyTxService;
 import io.repsy.os.shared.storage.services.StorageMasterKeyService;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The repository data keys of the storage encryption (RPS-2950), kept in the {@code
@@ -32,6 +34,10 @@ import java.util.UUID;
  * the storage library. While the master key is not set up, every lookup throws {@link
  * io.repsy.os.shared.storage.exceptions.StorageEncryptionNotReadyException}, so nothing is read or
  * written.
+ *
+ * <p>Keys are wrapped and unwrapped under the read lock of a master key rotation (RPS-2952). While
+ * a repository is rekeyed, its previous key is the {@linkplain #findPreviousPathKey previous path
+ * key}: the storage looks for its objects under the names of both keys.
  */
 public class RepoKeyProvider extends AbstractRepoKeyProvider {
 
@@ -39,6 +45,9 @@ public class RepoKeyProvider extends AbstractRepoKeyProvider {
 
   private final RepoStorageKeyTxService repoStorageKeyTxService;
   private final StorageMasterKeyService storageMasterKeyService;
+
+  /** The previous key of each repository a rekey runs for, by repository id. */
+  private final Map<UUID, UUID> previousKeyIds = new ConcurrentHashMap<>();
 
   public RepoKeyProvider(
       final RepoStorageKeyTxService repoStorageKeyTxService,
@@ -48,22 +57,46 @@ public class RepoKeyProvider extends AbstractRepoKeyProvider {
   }
 
   @Override
-  protected Optional<RepoKey> findCurrentKey(final UUID repoId) {
-    final var wrapper = this.storageMasterKeyService.requireWrapper();
+  public Optional<RepoKey> findPreviousPathKey(final UUID repoId) {
+    return Optional.ofNullable(this.previousKeyIds.get(repoId)).map(this::getKey);
+  }
 
-    return this.repoStorageKeyTxService.findCurrentKey(repoId).map(key -> unwrap(wrapper, key));
+  /**
+   * Marks the repository as rekeyed (RPS-2952), before its new key is stored: from then on its
+   * objects are looked for under the names of {@code previousKeyId} too.
+   */
+  public void beginRekey(final UUID repoId, final UUID previousKeyId) {
+    this.previousKeyIds.put(repoId, previousKeyId);
+  }
+
+  /** Ends the rekey of the repository: its objects all have the names of its current key. */
+  public void endRekey(final UUID repoId) {
+    this.previousKeyIds.remove(repoId);
+  }
+
+  public boolean isRekeyed(final UUID repoId) {
+    return this.previousKeyIds.containsKey(repoId);
+  }
+
+  @Override
+  protected Optional<RepoKey> findCurrentKey(final UUID repoId) {
+    return this.storageMasterKeyService.withWrapper(
+        wrapper ->
+            this.repoStorageKeyTxService.findCurrentKey(repoId).map(key -> unwrap(wrapper, key)));
   }
 
   @Override
   protected Optional<RepoKey> findKey(final UUID keyId) {
-    final var wrapper = this.storageMasterKeyService.requireWrapper();
-
-    return this.repoStorageKeyTxService.findKey(keyId).map(key -> unwrap(wrapper, key));
+    return this.storageMasterKeyService.withWrapper(
+        wrapper -> this.repoStorageKeyTxService.findKey(keyId).map(key -> unwrap(wrapper, key)));
   }
 
   @Override
   protected RepoKey createKey(final UUID repoId) {
-    final var wrapper = this.storageMasterKeyService.requireWrapper();
+    return this.storageMasterKeyService.withWrapper(wrapper -> this.createKey(repoId, wrapper));
+  }
+
+  private RepoKey createKey(final UUID repoId, final KeyWrapper wrapper) {
     final var bytes = new byte[RepoKey.KEY_LENGTH];
     RANDOM.nextBytes(bytes);
 

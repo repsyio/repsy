@@ -23,10 +23,12 @@ import io.repsy.os.shared.audit.dtos.AuditTarget;
 import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.storage.entities.RepoStorageKey;
 import io.repsy.os.shared.storage.entities.StorageMasterKey;
+import io.repsy.os.shared.storage.keys.KeyWrapper;
 import io.repsy.os.shared.storage.repositories.RepoStorageKeyRepository;
 import io.repsy.os.shared.storage.repositories.RepoStorageKeyRepository.MasterKeyUsage;
 import io.repsy.os.shared.storage.repositories.StorageMasterKeyRepository;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -106,6 +108,74 @@ public class StorageMasterKeyTxService {
   @Transactional
   public void recordRecoveryExport(final String keyId) {
     this.auditEventService.record(AuditActions.STORAGE_KEY_RECOVERY_EXPORT, target(keyId));
+  }
+
+  /** A rotation started in the panel; its new key waits for its recovery file (RPS-2952). */
+  @Transactional
+  public void recordRotationStart(final String keyId) {
+    this.auditEventService.record(AuditActions.STORAGE_KEY_ROTATION_START, target(keyId));
+  }
+
+  @Transactional
+  public void recordRotationCancel(final String keyId) {
+    this.auditEventService.record(AuditActions.STORAGE_KEY_ROTATION_CANCEL, target(keyId));
+  }
+
+  /**
+   * Rotates the master key (RPS-2952): every repository key is unwrapped with {@code from} and
+   * wrapped with {@code to}, the current master key is retired and {@code to} recorded, its
+   * recovery confirmed, in one transaction. No object is written. Only the keys wrapped by {@code
+   * from} are rewrapped; a key {@code from} cannot unwrap fails the whole rotation, which leaves
+   * the current key as it was.
+   *
+   * @return the record of the new master key
+   */
+  @Transactional
+  public StorageMasterKey rotate(
+      final UUID currentId,
+      final KeyWrapper from,
+      final KeyWrapper to,
+      final String checkValue,
+      final String source) {
+    final var keys = this.repoStorageKeyRepository.findAllByMasterKeyId(from.keyId());
+
+    for (final var key : keys) {
+      rewrap(key, from, to);
+    }
+
+    this.repoStorageKeyRepository.saveAll(keys);
+
+    final var current = this.storageMasterKeyRepository.findById(currentId).orElseThrow();
+    current.setRetiredAt(Instant.now());
+    this.storageMasterKeyRepository.saveAndFlush(current);
+
+    final var rotated = this.save(to.keyId(), checkValue, source, Instant.now());
+    final Map<String, Object> details =
+        Map.of(
+            AuditDetailKeys.FROM, from.keyId(),
+            AuditDetailKeys.TO, to.keyId(),
+            AuditDetailKeys.COUNT, keys.size(),
+            AuditDetailKeys.METHOD, source.toLowerCase(Locale.ROOT));
+
+    if (StorageMasterKey.SOURCE_ENVIRONMENT.equals(source)) {
+      this.auditEventService.recordAs(
+          AuditActor.system(), AuditActions.STORAGE_KEY_ROTATE, target(to.keyId()), details);
+    } else {
+      this.auditEventService.record(AuditActions.STORAGE_KEY_ROTATE, target(to.keyId()), details);
+    }
+
+    return rotated;
+  }
+
+  private static void rewrap(final RepoStorageKey key, final KeyWrapper from, final KeyWrapper to) {
+    final var dataKey = from.unwrap(key.getWrappedKey());
+
+    try {
+      key.setWrappedKey(to.wrap(dataKey));
+      key.setMasterKeyId(to.keyId());
+    } finally {
+      Arrays.fill(dataKey, (byte) 0);
+    }
   }
 
   /** Marks the data keys of RPS-2950 as wrapped by {@code keyId}; the caller unwrapped one. */

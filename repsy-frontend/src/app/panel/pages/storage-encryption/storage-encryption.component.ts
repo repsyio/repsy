@@ -20,6 +20,8 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom, Observable } from 'rxjs';
 
 import {
+  RepoStorageKeyInfo,
+  RepoStorageRekeyState,
   StorageEncryptionApi,
   StorageEncryptionDiagnosticsInfo,
   StorageEncryptionInfo,
@@ -43,6 +45,15 @@ export function storageKeyErrorOf(code: string | undefined): string | null {
       return 'A master key is already set up. Reload the page.';
     case ERROR_CODES.STORAGE_ENCRYPTION_SETUP_REQUIRED:
       return 'No master key is set up yet.';
+    case ERROR_CODES.STORAGE_MASTER_KEY_FROM_ENVIRONMENT:
+      return 'The master key comes from STORAGE_ENCRYPT_KEY: rotate it on the server with STORAGE_ENCRYPT_KEY_PREVIOUS.';
+    case ERROR_CODES.STORAGE_KEY_ROTATION_PENDING:
+    case ERROR_CODES.STORAGE_KEY_ROTATION_NOT_PENDING:
+      return 'The rotation changed meanwhile. Reload the page.';
+    case ERROR_CODES.STORAGE_REKEY_RUNNING:
+      return 'A rekey of this repository is already running.';
+    case ERROR_CODES.STORAGE_REPO_KEY_MISSING:
+      return 'This repository has stored nothing yet: it has no key to replace.';
     default:
       return null;
   }
@@ -52,6 +63,8 @@ export function storageKeyErrorOf(code: string | undefined): string | null {
  * The key page of the storage encryption (RPS-2951), for the ADMINs: the state of the master key, its first setup
  * (generate the key, download the recovery file, confirm it with the checksum the file states) and the diagnostics.
  * The master key leaves the server only as the recovery file; the page never shows it.
+ *
+ * RPS-2952 adds the rotation of a generated master key, in the same steps as its setup, and the rekey of a repository.
  */
 @Component({
   selector: 'app-storage-encryption',
@@ -61,6 +74,7 @@ export function storageKeyErrorOf(code: string | undefined): string | null {
 export class StorageEncryptionComponent implements OnInit {
   readonly id = idFactory('storage-encryption');
   readonly states = StorageEncryptionState;
+  readonly rekeyStates = RepoStorageRekeyState;
 
   info: StorageEncryptionInfo | null = null;
   diagnostics: StorageEncryptionDiagnosticsInfo | null = null;
@@ -71,6 +85,9 @@ export class StorageEncryptionComponent implements OnInit {
   /** Set once the recovery file was downloaded on this page: the confirmation needs it first. */
   hasDownloaded = false;
   actionError: string | null = null;
+  repoName = '';
+  repoKey: RepoStorageKeyInfo | null = null;
+  repoKeyError: string | null = null;
 
   constructor(
     private readonly storageEncryptionApi: StorageEncryptionApi,
@@ -79,6 +96,14 @@ export class StorageEncryptionComponent implements OnInit {
 
   get canConfirm(): boolean {
     return this.hasDownloaded && this.checksum.trim().length > 0 && !this.isWorking;
+  }
+
+  get canLookUpRepo(): boolean {
+    return this.repoName.trim().length > 0 && !this.isWorking;
+  }
+
+  get canRekey(): boolean {
+    return !!this.repoKey?.keyId && this.repoKey.rekey?.state !== RepoStorageRekeyState.Running && !this.isWorking;
   }
 
   ngOnInit(): void {
@@ -123,7 +148,7 @@ export class StorageEncryptionComponent implements OnInit {
       .then((content) => {
         saveBlob(
           new Blob([content], { type: 'text/plain' }),
-          `repsy-storage-recovery-${this.info?.keyId ?? 'key'}.txt`,
+          `repsy-storage-recovery-${this.info?.pendingKeyId ?? this.info?.keyId ?? 'key'}.txt`,
         );
         this.hasDownloaded = true;
       })
@@ -139,6 +164,65 @@ export class StorageEncryptionComponent implements OnInit {
       this.storageEncryptionApi.confirmStorageRecovery({ checksum: this.checksum.trim() }, 'body', false, silent()),
       'Recovery file confirmed: the storage encryption is active',
     );
+  }
+
+  startRotation(): void {
+    this.hasDownloaded = false;
+    this.run(this.storageEncryptionApi.startStorageKeyRotation('body', false, silent()), 'New master key generated');
+  }
+
+  confirmRotation(): void {
+    if (!this.canConfirm) {
+      return;
+    }
+    this.run(
+      this.storageEncryptionApi.confirmStorageKeyRotation({ checksum: this.checksum.trim() }, 'body', false, silent()),
+      'Master key rotated',
+    );
+  }
+
+  cancelRotation(): void {
+    this.hasDownloaded = false;
+    this.run(this.storageEncryptionApi.cancelStorageKeyRotation('body', false, silent()), 'Rotation cancelled');
+  }
+
+  lookUpRepo(): void {
+    if (!this.canLookUpRepo) {
+      return;
+    }
+    this.repoKey = null;
+    this.runOnRepo(
+      this.storageEncryptionApi.getRepoStorageKey(this.repoName.trim(), 'body', false, silent()),
+      'The repository could not be found',
+    );
+  }
+
+  rekeyRepo(): void {
+    if (!this.canRekey || !this.repoKey) {
+      return;
+    }
+    this.runOnRepo(
+      this.storageEncryptionApi.rekeyRepoStorage(this.repoKey.repoName, 'body', false, silent()),
+      'The rekey could not be started',
+      'Rekey started: the objects move to the new key in the background',
+    );
+  }
+
+  private runOnRepo(request: Observable<RepoStorageKeyInfo>, fallback: string, success?: string): void {
+    this.isWorking = true;
+    this.repoKeyError = null;
+    firstValueFrom(request)
+      .then((repoKey) => {
+        this.repoKey = repoKey;
+        if (success) {
+          this.toastService.show(success, 'success');
+        }
+      })
+      .catch((error_: HttpErrorResponse) => {
+        this.repoKeyError = storageKeyErrorOf(problemCode(error_)) ?? problemDetail(error_) ?? fallback;
+        this.toastService.show(this.repoKeyError, 'error');
+      })
+      .finally(() => (this.isWorking = false));
   }
 
   private run(request: Observable<StorageEncryptionInfo>, success: string): void {
