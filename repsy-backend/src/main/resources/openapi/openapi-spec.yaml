@@ -9057,6 +9057,9 @@ components:
             - storageKeyRotationPending
             - storageMasterKeyExists
             - storageMasterKeyFromEnvironment
+            - storageMigrationNotRunning
+            - storageMigrationRunning
+            - storageMigrationUnavailable
             - storageRecoveryChecksumMismatch
             - storageRekeyRunning
             - storageRepoKeyMissing
