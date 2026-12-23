@@ -47,7 +47,14 @@ const ON: DatabaseBackupInfo = {
   ],
 };
 
-const OFF: DatabaseBackupInfo = { enabled: false, running: false, dialect: 'h2', schedule: '0 30 2 * * *', keep: 7, backups: [] };
+const OFF: DatabaseBackupInfo = {
+  enabled: false,
+  running: false,
+  dialect: 'h2',
+  schedule: '0 30 2 * * *',
+  keep: 7,
+  backups: [],
+};
 
 const problem = (status: number, code: string): HttpErrorResponse =>
   new HttpErrorResponse({ status, error: { status, code, detail: `detail of ${code}` } });
