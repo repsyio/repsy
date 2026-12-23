@@ -82,9 +82,8 @@ public class RepsyApplication {
     final var context = SpringApplication.run(RepsyApplication.class, args);
 
     // RPS-2970: the migrate-storage command ends the process once the migration ran.
-    if (context
-        .getEnvironment()
-        .getProperty(StorageMigrationCommand.PROPERTY, Boolean.class, false)) {
+    if (Boolean.TRUE.equals(
+        context.getEnvironment().getProperty(StorageMigrationCommand.PROPERTY, Boolean.class))) {
       System.exit(SpringApplication.exit(context));
     }
   }

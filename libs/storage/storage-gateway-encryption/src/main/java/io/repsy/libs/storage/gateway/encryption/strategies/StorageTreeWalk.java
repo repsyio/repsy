@@ -119,6 +119,13 @@ public final class StorageTreeWalk {
       return new Listing(directory, entries);
     }
 
+    private static List<StorageItemInfo> entriesOf(final List<StorageItemInfo> listed) {
+      return listed.stream()
+          .filter(item -> !isNavigationEntry(stripSlash(item.getName())))
+          .sorted(PATH_ORDER)
+          .toList();
+    }
+
     boolean hasNext() {
       return this.next < this.entries.size();
     }
@@ -141,13 +148,6 @@ public final class StorageTreeWalk {
   /** Whether some file below {@code directory} sorts after the cursor. */
   private static boolean isAfterOrHolds(final String directory, final @Nullable String after) {
     return after == null || after.startsWith(directory) || directory.compareTo(after) > 0;
-  }
-
-  private static List<StorageItemInfo> entriesOf(final List<StorageItemInfo> listed) {
-    return listed.stream()
-        .filter(item -> !isNavigationEntry(stripSlash(item.getName())))
-        .sorted(PATH_ORDER)
-        .toList();
   }
 
   private static String sortKey(final StorageItemInfo item) {

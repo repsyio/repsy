@@ -341,7 +341,7 @@ class StorageMigrationIT extends AbstractRetentionSourceIT {
 
   /** Every file of the published repositories reads the same from the encrypted target. */
   private void assertChecksumsMatch() throws IOException {
-    final var target = this.encryptedTarget();
+    final var encrypted = this.encryptedTarget();
 
     for (final var file : this.published) {
       final var repo = this.repoRepository.findByName(file.name()).orElseThrow();
@@ -361,7 +361,7 @@ class StorageMigrationIT extends AbstractRetentionSourceIT {
             StoragePath.of(
                 repo.getId(), physical.substring(physical.indexOf(id) + id.length() + 1));
 
-        assertThat(sha256(target.get(repo.getType()), path, repo.getName()))
+        assertThat(sha256(encrypted.get(repo.getType()), path, repo.getName()))
             .as(item.getPath())
             .isEqualTo(sha256(source, path, repo.getName()));
       }

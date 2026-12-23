@@ -202,7 +202,9 @@ public class StorageMigrationTxService {
 
     if (state != StorageMigration.State.STOPPED) {
       final long copied =
-          this.findParts(migrationId).stream()
+          this.progressRepository
+              .findAllByMigrationIdOrderByScopeDescRepoTypeAscRepoNameAscIdAsc(migrationId)
+              .stream()
               .mapToLong(StorageMigrationProgress::getCopiedObjects)
               .sum();
       this.auditEventService.recordAs(

@@ -25,6 +25,7 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
@@ -213,19 +214,20 @@ public final class StorageMigrationCopyUtils {
         return false;
       }
 
-      final var written = write(copy, stored.get(), to);
+      final var sha256 = sha256();
+      final long bytes = write(copy, stored.get(), to, sha256);
       final var readBack = readBack(copy, to);
 
       // The digests compare what the target read; the length proves it read the whole object.
-      if (written.bytes() != stored.get().contentLength()
-          || !MessageDigest.isEqual(written.digest(), readBack)) {
+      if (bytes != stored.get().contentLength()
+          || !MessageDigest.isEqual(sha256.digest(), readBack)) {
         copy.target().delete(to);
         tally.fail(to, "the SHA-256 of the copy differs from the source");
         return false;
       }
 
       tally.copied++;
-      tally.copiedBytes += written.bytes();
+      tally.copiedBytes += bytes;
       return true;
     } catch (final StorageUnavailableException e) {
       throw e;
@@ -235,11 +237,21 @@ public final class StorageMigrationCopyUtils {
     }
   }
 
-  private static DigestingInputStream write(
-      final Copy copy, final Resource stored, final StoragePath to) throws IOException {
-    try (var in = new DigestingInputStream(stored.getInputStream())) {
+  /** Writes the object through {@code sha256} and answers how many bytes the target took. */
+  private static long write(
+      final Copy copy, final Resource stored, final StoragePath to, final MessageDigest sha256)
+      throws IOException {
+    try (var in = new CountingInputStream(new DigestInputStream(stored.getInputStream(), sha256))) {
       copy.target().write(copy.repoName(), to, in);
-      return in;
+      return in.count();
+    }
+  }
+
+  private static MessageDigest sha256() {
+    try {
+      return MessageDigest.getInstance("SHA-256");
+    } catch (final NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 is not available", e);
     }
   }
 
@@ -249,10 +261,13 @@ public final class StorageMigrationCopyUtils {
             .get(path, copy.repoName())
             .orElseThrow(() -> new IOException("the copy is not in the target"));
 
-    try (var in = new DigestingInputStream(copied.getInputStream())) {
+    final var sha256 = sha256();
+
+    try (var in = new DigestInputStream(copied.getInputStream(), sha256)) {
       in.transferTo(OutputStream.nullOutputStream());
-      return in.digest();
     }
+
+    return sha256.digest();
   }
 
   private static List<StorageItemInfo> listOrEmpty(
@@ -394,19 +409,13 @@ public final class StorageMigrationCopyUtils {
     }
   }
 
-  /** Reads a stream through SHA-256 and counts its bytes. */
-  private static final class DigestingInputStream extends FilterInputStream {
+  /** Counts the bytes read. A skip reads the bytes instead, so a digest below sees every byte. */
+  private static final class CountingInputStream extends FilterInputStream {
 
-    private final MessageDigest sha256;
-    private long bytes;
+    private long count;
 
-    DigestingInputStream(final InputStream in) {
+    CountingInputStream(final InputStream in) {
       super(in);
-      try {
-        this.sha256 = MessageDigest.getInstance("SHA-256");
-      } catch (final NoSuchAlgorithmException e) {
-        throw new IllegalStateException("SHA-256 is not available", e);
-      }
     }
 
     @Override
@@ -414,8 +423,7 @@ public final class StorageMigrationCopyUtils {
       final int b = super.read();
 
       if (b >= 0) {
-        this.sha256.update((byte) b);
-        this.bytes++;
+        this.count++;
       }
 
       return b;
@@ -426,8 +434,7 @@ public final class StorageMigrationCopyUtils {
       final int n = super.read(buffer, offset, length);
 
       if (n > 0) {
-        this.sha256.update(buffer, offset, n);
-        this.bytes += n;
+        this.count += n;
       }
 
       return n;
@@ -435,18 +442,13 @@ public final class StorageMigrationCopyUtils {
 
     @Override
     public long skip(final long n) throws IOException {
-      // Skipped bytes would not be digested: read them instead.
       final var buffer = new byte[(int) Math.min(n, BUFFER_SIZE)];
       final int read = this.read(buffer, 0, buffer.length);
       return Math.max(read, 0);
     }
 
-    byte[] digest() {
-      return this.sha256.digest();
-    }
-
-    long bytes() {
-      return this.bytes;
+    long count() {
+      return this.count;
     }
   }
 }
