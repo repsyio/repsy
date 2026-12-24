@@ -26,6 +26,9 @@
             reports the project version and "unknown". -->
         <build.sha>unknown</build.sha>
         <release.version>${project.version}</release.version>
+        <!-- RPS-2971: the S3 client of the database backup store; the version the repsy-cloud storage
+            plugin (repsy-mono, spring-cloud-aws 4.2.2) brings, which repsy-core does not manage. -->
+        <awssdk.version>2.57.0</awssdk.version>
     </properties>
 
     <dependencies>
@@ -331,6 +334,19 @@
             <artifactId>json</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+            <version>${awssdk.version}</version>
+            <exclusions>
+                <!-- The backup store uses the synchronous client only. -->
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>netty-nio-client</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
         <!-- Test ############################################################## -->
 
         <dependency>
@@ -345,17 +361,11 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- RPS-2970: StorageMigrationIT migrates to an S3 bucket in MinIO. -->
+        <!-- RPS-2970: StorageMigrationIT migrates to an S3 bucket in MinIO; RPS-2971: the database
+            backup ITs keep their backups there. The S3 client is the compile dependency above. -->
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-minio</artifactId>
-            <scope>test</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>software.amazon.awssdk</groupId>
-            <artifactId>s3</artifactId>
-            <version>2.57.0</version>
             <scope>test</scope>
         </dependency>
 

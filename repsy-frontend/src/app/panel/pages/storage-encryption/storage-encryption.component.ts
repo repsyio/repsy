@@ -40,6 +40,7 @@ import { idFactory } from '../../../shared/utils/unique-id';
 import { ToastService } from '../../shared/components/toast/toast.service';
 import { ByteFormatter } from '../../shared/utils/byte-formatter';
 import { saveBlob } from '../../shared/utils/save-blob.utils';
+import { DatabaseBackupComponent } from './database-backup/database-backup.component';
 
 /** How often the page reloads a running migration to encrypted storage. */
 export const STORAGE_MIGRATION_POLL_MS = 3000;
@@ -88,7 +89,7 @@ export function storageKeyErrorOf(code: string | undefined): string | null {
  */
 @Component({
   selector: 'app-storage-encryption',
-  imports: [DatePipe, FormsModule],
+  imports: [DatabaseBackupComponent, DatePipe, FormsModule],
   templateUrl: './storage-encryption.component.html',
 })
 export class StorageEncryptionComponent implements OnInit, OnDestroy {

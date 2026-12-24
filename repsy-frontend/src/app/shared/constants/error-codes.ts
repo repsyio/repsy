@@ -23,6 +23,8 @@ export const ERROR_CODES = {
   ACCESS_NOT_ALLOWED: 'accessNotAllowed',
   ACCESS_TOKEN_EXPIRATION_TOO_LATE: 'accessTokenExpirationTooLate',
   ACCESS_TOKEN_NAME_IN_USE: 'accessTokenNameInUse',
+  DATABASE_BACKUP_DISABLED: 'databaseBackupDisabled',
+  DATABASE_BACKUP_RUNNING: 'databaseBackupRunning',
   INVALID_CREDENTIALS: 'invalidCredentials',
   LOGIN_REQUIRED: 'loginRequired',
   REFRESH_TOKEN_EXPIRED: 'refreshTokenExpired',

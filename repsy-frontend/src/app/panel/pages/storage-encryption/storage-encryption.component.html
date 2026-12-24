@@ -499,6 +499,10 @@
         </div>
       </section>
     }
+
+    @if (info.state === states.Active) {
+      <app-database-backup />
+    }
   }
 
   @if (hasLoadFailed) {

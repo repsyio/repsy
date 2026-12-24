@@ -43,6 +43,14 @@ if [ "${STORAGE_BASE_PATH:-}" = "$DEFAULT_STORAGE_DIR" ] \
        "explicitly; see README 'Upgrading' (RPS-1401)." >&2
 fi
 
+# RPS-2971: `restore [latest|<backup name>]` restores a database backup into the empty database of a new
+# installation before the migrations, then starts as usual (README "Database backup and restore"). Run it
+# once: a later start with it fails, because the database is no longer empty.
+if [ "${1:-}" = "restore" ]; then
+  export REPSY_BACKUP_RESTORE="${2:-latest}"
+  echo "INFO: restoring the database backup '$REPSY_BACKUP_RESTORE' into the empty database" >&2
+fi
+
 # RPS-2646: -XX:-UseBASE64Intrinsics turns off the AVX-512 VBMI Base64 decoder intrinsic, which writes past its
 # buffer on a malformed input (CVE-2026-114938, "Java4Shell"; reachable before authentication through Bearer
 # tokens and Basic auth headers). Only x86-64 CPUs with AVX-512 VBMI are affected; elsewhere the flag changes
