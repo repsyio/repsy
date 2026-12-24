@@ -315,6 +315,9 @@ What reads the variable:
     `repsy-maven` needs its line. The `Dockerfile` copies the same file into the image's local
     repository (`.remoteRepositoryFilters`). Locally, pass
     `-Daether.remoteRepositoryFilter.groupId=true -Daether.remoteRepositoryFilter.groupId.basedir=$PWD/.mvn/rrf`.
+  - sets `-Daether.dependencyCollector.impl=bf` in `MAVEN_ARGS`: the breadth-first collector fetches the
+    POMs of a dependency graph in parallel, which matters against the mirror's latency (about 1 s a
+    request): a Spring Boot graph is collected in 29 s instead of 150 s. The `Dockerfile` sets it too.
   `actions/setup-java` `cache: maven` caches `~/.m2/repository`, keyed on the poms.
 - `.github/actions/openapi-generator-jar`:
   - fetches the `openapi-generator-cli` jar on a cache miss;
