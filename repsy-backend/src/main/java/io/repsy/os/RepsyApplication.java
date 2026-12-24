@@ -30,6 +30,7 @@ import io.repsy.os.shared.connector.configs.ConnectorProperties;
 import io.repsy.os.shared.crypto.CryptoProperties;
 import io.repsy.os.shared.sso.configs.SsoHttpProperties;
 import io.repsy.os.shared.sso.configs.SsoSamlProperties;
+import io.repsy.os.shared.storage.tasks.StorageMigrationCommand;
 import io.repsy.os.shared.user.PasswordResetMarkerProperties;
 import io.repsy.protocols.shared.auth.AuthThrottleProperties;
 import io.repsy.protocols.shared.auth.BasicAuthCacheProperties;
@@ -78,6 +79,12 @@ public class RepsyApplication {
   }
 
   static void main(final String[] args) {
-    SpringApplication.run(RepsyApplication.class, args);
+    final var context = SpringApplication.run(RepsyApplication.class, args);
+
+    // RPS-2970: the migrate-storage command ends the process once the migration ran.
+    if (Boolean.TRUE.equals(
+        context.getEnvironment().getProperty(StorageMigrationCommand.PROPERTY, Boolean.class))) {
+      System.exit(SpringApplication.exit(context));
+    }
   }
 }

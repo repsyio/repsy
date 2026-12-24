@@ -38,12 +38,15 @@ import org.springframework.test.context.TestPropertySource;
  * <p>It extends {@link AbstractStaticFrontendIT} so the SPA answers are real; the added property
  * makes it a Spring context of its own.
  */
-@TestPropertySource(
-    properties = "APP_ALLOWED_ORIGINS=http://allowed.e2e.test,http://second-allowed.e2e.test")
+@TestPropertySource(properties = CorsAllowedOriginsListIT.ALLOWED_ORIGINS)
 @DisplayName("CORS and CSP, app.allowed-origins is a list of two origins (RPS-2739)")
 class CorsAllowedOriginsListIT extends AbstractStaticFrontendIT {
 
-  private static final String FIRST = "http://allowed.e2e.test";
+  /** The setting of this class and {@link CorsConfigurationRestrictedIT}: one shared context. */
+  static final String ALLOWED_ORIGINS =
+      "APP_ALLOWED_ORIGINS=http://allowed.e2e.test,http://second-allowed.e2e.test";
+
+  static final String FIRST = "http://allowed.e2e.test";
   private static final String SECOND = "http://second-allowed.e2e.test";
   private static final String FOREIGN = "http://evil.e2e.test";
 

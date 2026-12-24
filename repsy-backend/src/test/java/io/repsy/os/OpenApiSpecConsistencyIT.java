@@ -206,7 +206,10 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "confirmStorageKeyRotation",
           "cancelStorageKeyRotation",
           "getRepoStorageKey",
-          "rekeyRepoStorage");
+          "rekeyRepoStorage",
+          "getStorageMigration",
+          "startStorageMigration",
+          "stopStorageMigration");
 
   /**
    * RPS-2933: the operations that answer 403 because single sign-on refuses a password: a user that

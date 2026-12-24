@@ -304,6 +304,160 @@
       </section>
     }
 
+    @if (migration) {
+      <!-- RPS-2970: the migration of an installation that stores its objects as they are to encrypted storage. -->
+      <section data-testid="storage-encryption-migration">
+        <div
+          class="flex w-full items-center justify-between rounded-t-[12px] border border-[#404141] bg-[#101112] p-4 sm:p-6"
+        >
+          <h3 class="font-medium text-[#FDFDFD]">Migration to encrypted storage</h3>
+          @if (migration.running) {
+            <span data-testid="storage-encryption-migration-running" class="text-[14px] text-[#FFB84D]">Running</span>
+          }
+        </div>
+        <div
+          class="flex w-full flex-col gap-4 rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-4 text-[14px] text-[#9FA0A0] sm:p-6"
+        >
+          @if (!migration.available) {
+            <p data-testid="storage-encryption-migration-unavailable">
+              @switch (migration.unavailableReason) {
+                @case (unavailableReasons.AlreadyEncrypted) {
+                  This installation already stores encrypted objects: there is nothing to migrate.
+                }
+                @case (unavailableReasons.TargetNotProvided) {
+                  No storage plugin provides {{ migration.target }}. Install the plugin of that storage and restart the
+                  server.
+                }
+                @case (unavailableReasons.MasterKeyNotReady) {
+                  The encrypted storage needs the master key: set up the master key above first.
+                }
+                @default {
+                  The migration is not configured. Set STORAGE_MIGRATION_TARGET=repsy-cloud on the server, install the
+                  repsy-cloud storage plugin and restart it.
+                }
+              }
+            </p>
+          } @else {
+            <p data-testid="storage-encryption-migration-explanation">
+              A migration copies every repository and the trash into {{ migration.target }}, encrypted, in the
+              background. The installation keeps serving from its current storage meanwhile; a run can be stopped and
+              resumed, and a later run copies only what changed. Once a run has completed, switch by setting
+              STORAGE_BACKEND={{ migration.target }} and restarting the server. Right before the switch, run the
+              migration again (or the migrate-storage command with the server stopped) so the last changes are copied.
+            </p>
+            <dl class="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <dt>Target</dt>
+                <dd data-testid="storage-encryption-migration-target" class="text-white">{{ migration.target }}</dd>
+              </div>
+              @if (migration.migration; as run) {
+                <div>
+                  <dt>Last run</dt>
+                  <dd data-testid="storage-encryption-migration-state" class="text-white">
+                    {{ run.mode === 'SYNC' ? 'Sync' : 'Full copy' }},
+                    @switch (run.state) {
+                      @case (migrationStates.Running) {
+                        running since {{ run.startedAt | date: 'medium' }}
+                      }
+                      @case (migrationStates.Stopped) {
+                        stopped {{ run.finishedAt | date: 'medium' }}
+                      }
+                      @case (migrationStates.Completed) {
+                        completed {{ run.finishedAt | date: 'medium' }}
+                      }
+                      @default {
+                        failed {{ run.finishedAt | date: 'medium' }}
+                      }
+                    }
+                  </dd>
+                </div>
+                <div class="md:col-span-2">
+                  <dt>Totals</dt>
+                  <dd data-testid="storage-encryption-migration-totals" class="text-white">
+                    {{ run.copiedObjects }} objects copied ({{ formatBytes(run.copiedBytes) }}),
+                    {{ run.unchangedObjects }} unchanged, {{ run.deletedObjects }} deleted,
+                    {{ run.skippedObjects }} skipped, {{ run.failedObjects }} failed
+                  </dd>
+                </div>
+              } @else {
+                <div>
+                  <dt>Last run</dt>
+                  <dd data-testid="storage-encryption-migration-state" class="text-white">None yet</dd>
+                </div>
+              }
+            </dl>
+            @if (migration.migration?.parts; as parts) {
+              @if (parts.length) {
+                <div class="overflow-x-auto">
+                  <table data-testid="storage-encryption-migration-parts" class="w-full text-left">
+                    <thead>
+                      <tr>
+                        <th class="py-1 pr-4 font-normal">Repository</th>
+                        <th class="py-1 pr-4 font-normal">Type</th>
+                        <th class="py-1 pr-4 font-normal">State</th>
+                        <th class="py-1 pr-4 font-normal">Copied</th>
+                        <th class="py-1 pr-4 font-normal">Bytes</th>
+                        <th class="py-1 pr-4 font-normal">Failed</th>
+                        <th class="py-1 font-normal">Error</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (part of parts; track $index) {
+                        <tr data-testid="storage-encryption-migration-part">
+                          <td class="py-1 pr-4 text-white">{{ partLabel(part) }}</td>
+                          <td class="py-1 pr-4 text-white">{{ part.repoType }}</td>
+                          <td
+                            class="py-1 pr-4"
+                            [class.text-[#69FFB4]]="part.state === migrationPartStates.Done"
+                            [class.text-[#FFB84D]]="part.state === migrationPartStates.Running"
+                            [class.text-error-500]="part.state === migrationPartStates.Failed"
+                          >
+                            {{ part.state }}
+                          </td>
+                          <td class="py-1 pr-4 text-white">{{ part.copiedObjects }}</td>
+                          <td class="py-1 pr-4 text-white">{{ formatBytes(part.copiedBytes) }}</td>
+                          <td class="py-1 pr-4 text-white">{{ part.failedObjects }}</td>
+                          <td class="py-1 break-all">{{ part.error }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            }
+            <div class="flex flex-wrap gap-2">
+              @if (migration.running) {
+                <button
+                  data-testid="storage-encryption-migration-stop"
+                  type="button"
+                  class="repsy-btn-secondary w-full sm:w-auto"
+                  [disabled]="isMigrationWorking"
+                  (click)="stopMigration()"
+                >
+                  Stop
+                </button>
+              } @else {
+                <button
+                  data-testid="storage-encryption-migration-start"
+                  type="button"
+                  class="repsy-btn-confirm w-full sm:w-auto"
+                  [disabled]="!canStartMigration"
+                  (click)="startMigration()"
+                >
+                  {{ migrationStartLabel }}
+                </button>
+              }
+            </div>
+          }
+          @if (migrationError) {
+            <p data-testid="storage-encryption-migration-error" role="alert" class="text-error-500 text-[13px]">
+              {{ migrationError }}
+            </p>
+          }
+        </div>
+      </section>
+    }
+
     @if (diagnostics) {
       <section data-testid="storage-encryption-diagnostics">
         <div class="w-full rounded-t-[12px] border border-[#404141] bg-[#101112] p-4 sm:p-6">

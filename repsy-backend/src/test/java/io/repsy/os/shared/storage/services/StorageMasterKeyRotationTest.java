@@ -30,6 +30,7 @@ import io.repsy.core.error_handling.exceptions.ItemAlreadyExistException;
 import io.repsy.os.generated.model.StorageEncryptionState;
 import io.repsy.os.shared.crypto.CryptoProperties;
 import io.repsy.os.shared.storage.configs.StorageEncryptionProperties;
+import io.repsy.os.shared.storage.configs.StorageMigrationProperties;
 import io.repsy.os.shared.storage.entities.StorageMasterKey;
 import io.repsy.os.shared.storage.exceptions.StorageEncryptionNotReadyException;
 import io.repsy.os.shared.storage.keys.KeyWrapper;
@@ -114,7 +115,8 @@ class StorageMasterKeyRotationTest {
         this.txService,
         new StorageEncryptionProperties(true, this.keyFile),
         new CryptoProperties(keys),
-        "file-system");
+        "file-system",
+        new StorageMigrationProperties(null));
   }
 
   /** An installation whose key generated in the panel is {@link #OLD_KEY}, in the key file. */

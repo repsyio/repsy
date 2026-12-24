@@ -27,6 +27,7 @@ import io.repsy.os.AbstractIT;
 import io.repsy.os.shared.crypto.CryptoProperties;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.os.shared.storage.configs.StorageEncryptionProperties;
+import io.repsy.os.shared.storage.configs.StorageMigrationProperties;
 import io.repsy.os.shared.storage.entities.RepoStorageKey;
 import io.repsy.os.shared.storage.keys.RepoKeyProvider;
 import io.repsy.os.shared.storage.repositories.RepoStorageKeyRepository;
@@ -101,7 +102,8 @@ class StorageKeyRotationIT extends AbstractIT {
         this.txService,
         new StorageEncryptionProperties(true, keyFile),
         new CryptoProperties(keys),
-        "file-system");
+        "file-system",
+        new StorageMigrationProperties(null));
   }
 
   private EncryptedStorageStrategy strategy() {

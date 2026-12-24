@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -702,36 +703,20 @@ public class EncryptedStorageStrategy implements StorageStrategy {
       return 0;
     }
 
-    final var pass = new MovePass(repoName, stopRequested, onMoved);
-    pass.directories.add(root);
+    final var moved = new AtomicLong();
+    StorageTreeWalk.walk(
+        root,
+        directory -> this.findNamesInDirectory(this.previousMapper, directory).orElse(List.of()),
+        null,
+        stopRequested,
+        (path, item) -> {
+          if (this.moveToCurrentName(repoName, path)) {
+            moved.incrementAndGet();
+            onMoved.run();
+          }
+        });
 
-    while (!pass.directories.isEmpty() && !stopRequested.getAsBoolean()) {
-      this.moveDirectory(pass, pass.directories.poll());
-    }
-
-    return pass.moved;
-  }
-
-  private void moveDirectory(final MovePass pass, final StoragePath directory) {
-    final var items = this.findNamesInDirectory(this.previousMapper, directory).orElse(List.of());
-
-    for (int i = 0; i < items.size() && !pass.stopRequested.getAsBoolean(); i++) {
-      final var item = items.get(i);
-      final var name = stripSlash(item.getName());
-
-      if (!isNavigationEntry(name)) {
-        this.moveItem(pass, child(directory, name, item.isDirectory()), item.isDirectory());
-      }
-    }
-  }
-
-  private void moveItem(final MovePass pass, final StoragePath path, final boolean directory) {
-    if (directory) {
-      pass.directories.add(path);
-    } else if (this.moveToCurrentName(pass.repoName, path)) {
-      pass.moved++;
-      pass.onMoved.run();
-    }
+    return moved.get();
   }
 
   private boolean moveToCurrentName(final String repoName, final StoragePath path) {
@@ -781,7 +766,8 @@ public class EncryptedStorageStrategy implements StorageStrategy {
         final var name = stripSlash(item.getName());
 
         if (!isNavigationEntry(name)) {
-          this.deleteNamed(this.previousMapper, child(root, name, item.isDirectory()));
+          this.deleteNamed(
+              this.previousMapper, StorageTreeWalk.child(root, name, item.isDirectory()));
         }
       }
     }
@@ -809,40 +795,6 @@ public class EncryptedStorageStrategy implements StorageStrategy {
 
   private RekeyLocks.Held lockRepo(final StoragePath path) {
     return this.isRekeyed(path) ? this.rekeyLocks.lockRepo(repoIdOf(path)) : RekeyLocks.Held.NONE;
-  }
-
-  /** The path of {@code name} in the directory {@code directory}. */
-  private static StoragePath child(
-      final StoragePath directory, final String name, final boolean isDirectory) {
-    final var suffix = isDirectory ? "/" : "";
-    final UUID storageKey = directory.getStorageKey();
-
-    if (storageKey == null) {
-      return StoragePath.ofPath(withSlash(directory.getPath()) + name + suffix);
-    }
-
-    return StoragePath.of(
-        storageKey, withSlash(directory.getRelativePath().getPath()) + name + suffix);
-  }
-
-  private static String withSlash(final String path) {
-    return path.isEmpty() || path.endsWith("/") ? path : path + "/";
-  }
-
-  /** The state of one {@link #moveToCurrentNames} pass. */
-  private static final class MovePass {
-
-    private final String repoName;
-    private final BooleanSupplier stopRequested;
-    private final Runnable onMoved;
-    private final ArrayDeque<StoragePath> directories = new ArrayDeque<>();
-    private long moved;
-
-    MovePass(final String repoName, final BooleanSupplier stopRequested, final Runnable onMoved) {
-      this.repoName = repoName;
-      this.stopRequested = stopRequested;
-      this.onMoved = onMoved;
-    }
   }
 
   /**

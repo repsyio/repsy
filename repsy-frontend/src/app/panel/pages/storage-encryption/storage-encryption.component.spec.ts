@@ -14,7 +14,7 @@
 /// limitations under the License.
 ///
 import { HttpErrorResponse } from '@angular/common/http';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, discardPeriodicTasks, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 
 import {
@@ -24,9 +24,20 @@ import {
   StorageEncryptionDiagnosticsInfo,
   StorageEncryptionInfo,
   StorageEncryptionState,
+  StorageMigrationInfo,
+  StorageMigrationMode,
+  StorageMigrationPartState,
+  StorageMigrationRun,
+  StorageMigrationScope,
+  StorageMigrationState,
+  StorageMigrationUnavailableReason,
 } from '../../../../generated/api';
 import { ToastService } from '../../shared/components/toast/toast.service';
-import { StorageEncryptionComponent, storageKeyErrorOf } from './storage-encryption.component';
+import {
+  STORAGE_MIGRATION_POLL_MS,
+  StorageEncryptionComponent,
+  storageKeyErrorOf,
+} from './storage-encryption.component';
 
 const ACTIVE: StorageEncryptionInfo = {
   enabled: true,
@@ -79,6 +90,65 @@ const DIAGNOSTICS: StorageEncryptionDiagnosticsInfo = {
   },
 };
 
+const NOT_CONFIGURED: StorageMigrationInfo = {
+  available: false,
+  unavailableReason: StorageMigrationUnavailableReason.NotConfigured,
+  running: false,
+};
+
+const MIGRATION_RUN: StorageMigrationRun = {
+  id: '0193c1a0-0000-7000-8000-0000000000aa',
+  mode: StorageMigrationMode.Full,
+  state: StorageMigrationState.Running,
+  startedAt: '2026-12-23T11:00:00Z',
+  copiedObjects: 42,
+  copiedBytes: 3 * 1024 * 1024,
+  unchangedObjects: 5,
+  deletedObjects: 2,
+  skippedObjects: 1,
+  failedObjects: 1,
+  parts: [
+    {
+      scope: StorageMigrationScope.Repo,
+      repoType: 'MAVEN',
+      repoName: 'releases',
+      state: StorageMigrationPartState.Done,
+      copiedObjects: 40,
+      copiedBytes: 2048,
+      unchangedObjects: 5,
+      deletedObjects: 2,
+      skippedObjects: 1,
+      failedObjects: 0,
+    },
+    {
+      scope: StorageMigrationScope.Trash,
+      repoType: 'NPM',
+      state: StorageMigrationPartState.Failed,
+      copiedObjects: 2,
+      copiedBytes: 10,
+      unchangedObjects: 0,
+      deletedObjects: 0,
+      skippedObjects: 0,
+      failedObjects: 1,
+      error: 'The target refused the object',
+    },
+  ],
+};
+
+const IDLE: StorageMigrationInfo = { available: true, target: 'repsy-cloud', running: false };
+
+const MIGRATING: StorageMigrationInfo = { ...IDLE, running: true, migration: MIGRATION_RUN };
+
+const STOPPED: StorageMigrationInfo = {
+  ...IDLE,
+  migration: { ...MIGRATION_RUN, state: StorageMigrationState.Stopped, finishedAt: '2026-12-23T11:30:00Z' },
+};
+
+const COMPLETED: StorageMigrationInfo = {
+  ...IDLE,
+  migration: { ...MIGRATION_RUN, state: StorageMigrationState.Completed, finishedAt: '2026-12-23T12:00:00Z' },
+};
+
 const problem = (status: number, code: string): HttpErrorResponse =>
   new HttpErrorResponse({ status, error: { status, code, detail: `detail of ${code}` } });
 
@@ -116,7 +186,11 @@ describe('StorageEncryptionComponent', () => {
       'cancelStorageKeyRotation',
       'getRepoStorageKey',
       'rekeyRepoStorage',
+      'getStorageMigration',
+      'startStorageMigration',
+      'stopStorageMigration',
     ]);
+    api.getStorageMigration.and.returnValue(of(NOT_CONFIGURED) as never);
     api.getStorageEncryption.and.returnValue(of(ACTIVE) as never);
     api.getStorageEncryptionDiagnostics.and.returnValue(of(DIAGNOSTICS) as never);
     api.downloadStorageRecoveryFile.and.returnValue(of('key-id: mk-0123456789abcdef\n') as never);
@@ -393,5 +467,209 @@ describe('StorageEncryptionComponent', () => {
     expect(storageKeyErrorOf('storageKeyRotationPending')).toContain('Reload');
     expect(storageKeyErrorOf('storageKeyRotationNotPending')).toContain('Reload');
     expect(storageKeyErrorOf('storageRepoKeyMissing')).toContain('stored nothing');
+  });
+  describe('migration to encrypted storage (RPS-2970)', () => {
+    const migrationText = (): string => query('storage-encryption-migration')!.textContent!.replace(/\s+/g, ' ');
+
+    it('explains how to configure a migration that is not available', async () => {
+      await create();
+
+      expect(query('storage-encryption-migration-unavailable')!.textContent).toContain('STORAGE_MIGRATION_TARGET');
+      expect(query('storage-encryption-migration-start')).toBeNull();
+    });
+
+    it('names each reason the migration is not available', async () => {
+      const reasons: [StorageMigrationUnavailableReason, string][] = [
+        [StorageMigrationUnavailableReason.AlreadyEncrypted, 'already stores encrypted objects'],
+        [StorageMigrationUnavailableReason.TargetNotProvided, 'No storage plugin provides repsy-cloud'],
+        [StorageMigrationUnavailableReason.MasterKeyNotReady, 'set up the master key above first'],
+      ];
+      for (const [unavailableReason, text] of reasons) {
+        api.getStorageMigration.and.returnValue(
+          of({ available: false, target: 'repsy-cloud', unavailableReason, running: false }) as never,
+        );
+        await create();
+
+        expect(query('storage-encryption-migration-unavailable')!.textContent!.replace(/\s+/g, ' '))
+          .withContext(unavailableReason)
+          .toContain(text);
+        fixture.destroy();
+      }
+    });
+
+    it('reports a migration state that could not be loaded', async () => {
+      api.getStorageMigration.and.returnValue(throwError(() => problem(500, 'errorOccurred')));
+      await create();
+
+      expect(query('storage-encryption-migration')).toBeNull();
+      expect(toast.show).toHaveBeenCalledWith('The migration to encrypted storage could not be loaded', 'error');
+    });
+
+    it('starts the first migration, reloads it and stops it', fakeAsync(() => {
+      api.getStorageMigration.and.returnValues(of(IDLE) as never, of(MIGRATING) as never);
+      api.startStorageMigration.and.returnValue(of(null) as never);
+      api.stopStorageMigration.and.returnValue(of(STOPPED) as never);
+      fixture = TestBed.createComponent(StorageEncryptionComponent);
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      expect(query('storage-encryption-migration-target')!.textContent).toContain('repsy-cloud');
+      expect(query('storage-encryption-migration-state')!.textContent).toContain('None yet');
+      expect(query('storage-encryption-migration-explanation')!.textContent).toContain('STORAGE_BACKEND=repsy-cloud');
+      expect(query('storage-encryption-migration-parts')).toBeNull();
+      const start = query('storage-encryption-migration-start')!;
+      expect(start.textContent!.trim()).toBe('Start migration');
+
+      start.click();
+      tick();
+      fixture.detectChanges();
+
+      expect(api.startStorageMigration).toHaveBeenCalledTimes(1);
+      expect(api.getStorageMigration).toHaveBeenCalledTimes(2);
+      expect(toast.show).toHaveBeenCalledWith('Migration started: the objects are copied in the background', 'success');
+      expect(query('storage-encryption-migration-running')).not.toBeNull();
+      expect(query('storage-encryption-migration-start')).toBeNull();
+
+      query('storage-encryption-migration-stop')!.click();
+      tick();
+      fixture.detectChanges();
+
+      expect(api.stopStorageMigration).toHaveBeenCalledTimes(1);
+      expect(query('storage-encryption-migration-start')!.textContent!.trim()).toBe('Resume');
+      expect(toast.show).toHaveBeenCalledWith('Migration stopped: start it again to resume', 'success');
+      tick(STORAGE_MIGRATION_POLL_MS * 2);
+      expect(api.getStorageMigration).toHaveBeenCalledTimes(2);
+    }));
+
+    it('shows the totals and the parts of the last run', async () => {
+      api.getStorageMigration.and.returnValue(of(STOPPED) as never);
+      await create();
+
+      expect(migrationText()).toContain('Full copy, stopped');
+      expect(query('storage-encryption-migration-totals')!.textContent!.replace(/\s+/g, ' ')).toContain(
+        '42 objects copied (3 M), 5 unchanged, 2 deleted, 1 skipped, 1 failed',
+      );
+      const rows = fixture.nativeElement.querySelectorAll('[data-testid="storage-encryption-migration-part"]');
+      expect(rows).toHaveSize(2);
+      expect(rows[0].textContent).toContain('releases');
+      expect(rows[0].textContent).toContain('2 K');
+      expect(rows[1].textContent).toContain('Trash (NPM)');
+      expect(rows[1].textContent).toContain('The target refused the object');
+    });
+
+    it('offers a new run after a completed one', async () => {
+      api.getStorageMigration.and.returnValue(
+        of({ ...COMPLETED, migration: { ...COMPLETED.migration!, mode: StorageMigrationMode.Sync } }) as never,
+      );
+      await create();
+
+      expect(migrationText()).toContain('Sync, completed');
+      expect(query('storage-encryption-migration-start')!.textContent!.trim()).toBe('Start migration');
+    });
+
+    it('polls a running migration until it ends', fakeAsync(() => {
+      api.getStorageMigration.and.returnValues(of(MIGRATING) as never, of(MIGRATING) as never, of(COMPLETED) as never);
+      fixture = TestBed.createComponent(StorageEncryptionComponent);
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+      expect(migrationText()).toContain('running since');
+      expect(query('storage-encryption-migration-stop')).not.toBeNull();
+
+      tick(STORAGE_MIGRATION_POLL_MS);
+      expect(api.getStorageMigration).toHaveBeenCalledTimes(2);
+      tick(STORAGE_MIGRATION_POLL_MS);
+      fixture.detectChanges();
+      expect(api.getStorageMigration).toHaveBeenCalledTimes(3);
+      expect(migrationText()).toContain('completed');
+      expect(query('storage-encryption-migration-start')).not.toBeNull();
+
+      tick(STORAGE_MIGRATION_POLL_MS * 3);
+      expect(api.getStorageMigration).toHaveBeenCalledTimes(3);
+    }));
+
+    it('stops polling when the page is left', fakeAsync(() => {
+      api.getStorageMigration.and.returnValue(of(MIGRATING) as never);
+      fixture = TestBed.createComponent(StorageEncryptionComponent);
+      fixture.detectChanges();
+      tick();
+      tick(STORAGE_MIGRATION_POLL_MS);
+      expect(api.getStorageMigration).toHaveBeenCalledTimes(2);
+
+      fixture.destroy();
+      tick(STORAGE_MIGRATION_POLL_MS * 3);
+      expect(api.getStorageMigration).toHaveBeenCalledTimes(2);
+      discardPeriodicTasks();
+    }));
+
+    it('reports a refused start and reloads the migration', async () => {
+      api.getStorageMigration.and.returnValue(of(IDLE) as never);
+      api.startStorageMigration.and.returnValue(throwError(() => problem(409, 'storageMigrationUnavailable')));
+      await create();
+
+      query('storage-encryption-migration-start')!.click();
+      await settle();
+
+      expect(query('storage-encryption-migration-error')!.textContent).toContain('not available');
+      expect(api.getStorageMigration).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not start a migration that is running or not available', async () => {
+      await create();
+      fixture.componentInstance.startMigration();
+      fixture.componentInstance.migration = MIGRATING;
+      fixture.componentInstance.startMigration();
+
+      expect(api.startStorageMigration).not.toHaveBeenCalled();
+    });
+
+    it('reports a refused stop and reloads the migration', fakeAsync(() => {
+      api.getStorageMigration.and.returnValues(of(MIGRATING) as never, of(STOPPED) as never);
+      api.stopStorageMigration.and.returnValue(throwError(() => problem(409, 'storageMigrationNotRunning')));
+      fixture = TestBed.createComponent(StorageEncryptionComponent);
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      query('storage-encryption-migration-stop')!.click();
+      tick();
+      fixture.detectChanges();
+
+      expect(query('storage-encryption-migration-error')!.textContent).toContain('No migration');
+      expect(query('storage-encryption-migration-start')!.textContent!.trim()).toBe('Resume');
+      tick(STORAGE_MIGRATION_POLL_MS * 2);
+      expect(api.getStorageMigration).toHaveBeenCalledTimes(2);
+    }));
+
+    it('keeps polling once after a failed stop of a migration that still runs', fakeAsync(() => {
+      api.getStorageMigration.and.returnValues(
+        of(MIGRATING) as never,
+        of(MIGRATING) as never,
+        throwError(() => problem(500, 'errorOccurred')),
+      );
+      api.stopStorageMigration.and.returnValue(throwError(() => new HttpErrorResponse({ status: 502 })));
+      fixture = TestBed.createComponent(StorageEncryptionComponent);
+      fixture.detectChanges();
+      tick();
+
+      fixture.componentInstance.stopMigration();
+      tick();
+      fixture.detectChanges();
+      expect(query('storage-encryption-migration-error')!.textContent).toContain('could not be stopped');
+      expect(query('storage-encryption-migration-stop')).not.toBeNull();
+
+      tick(STORAGE_MIGRATION_POLL_MS);
+      expect(api.getStorageMigration).toHaveBeenCalledTimes(3);
+      expect(toast.show).toHaveBeenCalledWith('The migration to encrypted storage could not be loaded', 'error');
+      tick(STORAGE_MIGRATION_POLL_MS * 3);
+      expect(api.getStorageMigration).toHaveBeenCalledTimes(3);
+    }));
+
+    it('names the refusals of the migration', () => {
+      expect(storageKeyErrorOf('storageMigrationUnavailable')).toContain('not available');
+      expect(storageKeyErrorOf('storageMigrationRunning')).toContain('already running');
+      expect(storageKeyErrorOf('storageMigrationNotRunning')).toContain('No migration');
+    });
   });
 });

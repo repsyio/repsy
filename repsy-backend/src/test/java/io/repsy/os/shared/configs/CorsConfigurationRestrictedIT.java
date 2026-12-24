@@ -20,7 +20,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import io.repsy.os.AbstractIT;
+import io.repsy.os.spa.controllers.AbstractStaticFrontendIT;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -32,11 +32,12 @@ import org.springframework.test.context.TestPropertySource;
  * credentials, only for a configured origin and rejected for any other. See {@link
  * CorsConfigurationIT} for the unset (default, same-origin only) case.
  */
-@TestPropertySource(properties = "APP_ALLOWED_ORIGINS=https://allowed.example.com")
+// The setting of CorsAllowedOriginsListIT, whose context this class shares (ContextBudgetIT).
+@TestPropertySource(properties = CorsAllowedOriginsListIT.ALLOWED_ORIGINS)
 @DisplayName("CORS, app.allowed-origins configured (RPS-1102, RPS-1590)")
-class CorsConfigurationRestrictedIT extends AbstractIT {
+class CorsConfigurationRestrictedIT extends AbstractStaticFrontendIT {
 
-  private static final String ALLOWED_ORIGIN = "https://allowed.example.com";
+  private static final String ALLOWED_ORIGIN = CorsAllowedOriginsListIT.FIRST;
   private static final String OTHER_ORIGIN = "https://not-allowed.example.com";
 
   @Test

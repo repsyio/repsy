@@ -1264,6 +1264,83 @@ paths:
         required: true
         schema:
           type: string
+  "/api/storage-migration":
+    get:
+      tags:
+        - storage-encryption
+      operationId: getStorageMigration
+      summary: Get the migration to encrypted storage
+      description: >-
+        The migration of the installation to encrypted storage (RPS-2970): whether it can run here
+        and why not (`unavailableReason`), and the newest run with its counts and bytes, per
+        repository and per trash. It runs only with `STORAGE_MIGRATION_TARGET` set (`repsy-cloud`),
+        a storage plugin that provides that target, a storage that is not encrypted yet, and an
+        `ACTIVE` master key. The installation serves from its current storage until the switch:
+        `STORAGE_BACKEND` set to the target and a restart. ADMIN only, with a login: a personal
+        access token is refused with 403 whatever its scopes.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/StorageMigrationInfo"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+  "/api/storage-migration/actions/start":
+    post:
+      tags:
+        - storage-encryption
+      operationId: startStorageMigration
+      summary: Start the migration to encrypted storage
+      description: >-
+        Starts a run of the migration in the background (RPS-2970), or takes up the newest run if it
+        was stopped. The first run copies every object, the trash included, through the encryption
+        to the target; every later run is a sync, which copies what is new or changed and deletes
+        from the target what the source no longer has. Each object is verified by the SHA-256 of
+        its plaintext before and after the copy. The progress is kept per repository: a restart
+        takes a run up where it stopped. The `Location` header is the migration, which reports the
+        progress. 409 `storageMigrationUnavailable` when it cannot run here (the migration says
+        why); 409 `storageMigrationRunning` while a run runs. Recorded in the audit log as
+        `storage-migration.start`, and its end as `storage-migration.finish`. ADMIN only, with a
+        login.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '202':
+          "$ref": "#/components/responses/Accepted"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+  "/api/storage-migration/actions/stop":
+    post:
+      tags:
+        - storage-encryption
+      operationId: stopStorageMigration
+      summary: Stop the migration to encrypted storage
+      description: >-
+        Stops the running run after its current object (RPS-2970); `start` takes it up again where
+        it stopped. 409 `storageMigrationNotRunning` when no run runs. Recorded in the audit log as
+        `storage-migration.stop`. ADMIN only, with a login.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '200':
+          description: The run stops after its current object.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/StorageMigrationInfo"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '409':
+          "$ref": "#/components/responses/Conflict"
   "/api/sso/connection":
     get:
       tags:
@@ -8590,6 +8667,9 @@ components:
         - storage-key.rekey-start
         - storage-key.rekey-finish
         - storage-key.shred
+        - storage-migration.start
+        - storage-migration.stop
+        - storage-migration.finish
     AuditActorType:
       type: string
       enum:
@@ -8645,7 +8725,8 @@ components:
           description: >-
             What was acted on: `session`, `user`, `access-token`, `deploy-token`, `repo`,
             `key-store`, `public-key`, `retention-policy`, `cleanup-policy`, `team`,
-            `sso-connection`, `storage-master-key`, `storage-repo-key`, `package` or
+            `sso-connection`, `storage-master-key`, `storage-repo-key`, `storage-migration`,
+            `package` or
             `package-version`.
         targetName:
           type: string
@@ -8976,6 +9057,9 @@ components:
             - storageKeyRotationPending
             - storageMasterKeyExists
             - storageMasterKeyFromEnvironment
+            - storageMigrationNotRunning
+            - storageMigrationRunning
+            - storageMigrationUnavailable
             - storageRecoveryChecksumMismatch
             - storageRekeyRunning
             - storageRepoKeyMissing
@@ -9522,6 +9606,201 @@ components:
       required:
         - enabled
         - state
+    StorageMigrationUnavailableReason:
+      type: string
+      description: >-
+        Why the migration to encrypted storage cannot run here (RPS-2970): `NOT_CONFIGURED` without
+        `STORAGE_MIGRATION_TARGET`; `ALREADY_ENCRYPTED` when the storage is encrypted already;
+        `TARGET_NOT_PROVIDED` when no storage plugin provides the target; `MASTER_KEY_NOT_READY`
+        until the master key of the storage encryption is `ACTIVE`.
+      enum:
+        - NOT_CONFIGURED
+        - ALREADY_ENCRYPTED
+        - TARGET_NOT_PROVIDED
+        - MASTER_KEY_NOT_READY
+    StorageMigrationMode:
+      type: string
+      description: >-
+        `FULL` copies every object and the trash (the first run); `SYNC` copies what is new or
+        changed and deletes from the target what the source no longer has.
+      enum:
+        - FULL
+        - SYNC
+    StorageMigrationState:
+      type: string
+      description: >-
+        `RUNNING` (taken up again after a restart), `STOPPED` by an ADMIN or by an unreachable
+        storage (taken up by `start`), `COMPLETED` with every object verified, `FAILED` with some
+        objects not copied (run it again).
+      enum:
+        - RUNNING
+        - STOPPED
+        - COMPLETED
+        - FAILED
+    StorageMigrationScope:
+      type: string
+      description: "`REPO`: the objects of a repository; `TRASH`: the trash of a repository type."
+      enum:
+        - REPO
+        - TRASH
+    StorageMigrationPartState:
+      type: string
+      enum:
+        - PENDING
+        - RUNNING
+        - DONE
+        - FAILED
+    StorageMigrationPart:
+      type: object
+      description: The progress of a repository, or of the trash of a repository type, in a run.
+      properties:
+        scope:
+          "$ref": "#/components/schemas/StorageMigrationScope"
+        repoType:
+          "$ref": "#/components/schemas/RepoType"
+        repoName:
+          type: string
+          description: The repository; absent for the trash.
+        state:
+          "$ref": "#/components/schemas/StorageMigrationPartState"
+        copiedObjects:
+          type: integer
+          format: int64
+          description: Objects copied and verified.
+        copiedBytes:
+          type: integer
+          format: int64
+          description: Plaintext bytes of the objects copied.
+        unchangedObjects:
+          type: integer
+          format: int64
+          description: Objects a sync found unchanged in the target.
+        deletedObjects:
+          type: integer
+          format: int64
+          description: >-
+            Objects and directories a sync deleted from the target because the source no longer
+            has them.
+        skippedObjects:
+          type: integer
+          format: int64
+          description: >-
+            Objects not copied on purpose: deleted from the source since they were listed, or in the
+            trash of a repository that no longer exists.
+        failedObjects:
+          type: integer
+          format: int64
+          description: >-
+            Objects that could not be copied or whose copy did not verify; a later run copies them
+            again.
+        error:
+          type: string
+          description: The last failure, if any.
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+      required:
+        - scope
+        - repoType
+        - state
+        - copiedObjects
+        - copiedBytes
+        - unchangedObjects
+        - deletedObjects
+        - skippedObjects
+        - failedObjects
+    StorageMigrationRun:
+      type: object
+      description: >-
+        A run of the migration with the counts and bytes of all its parts. `parts` is not paged: it
+        holds one entry per repository and per repository type, which the page shows together.
+      properties:
+        id:
+          type: string
+          format: uuid
+        mode:
+          "$ref": "#/components/schemas/StorageMigrationMode"
+        state:
+          "$ref": "#/components/schemas/StorageMigrationState"
+        since:
+          type: string
+          format: date-time
+          description: A sync copies again what the source wrote after this.
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        copiedObjects:
+          type: integer
+          format: int64
+          description: Objects copied and verified.
+        copiedBytes:
+          type: integer
+          format: int64
+          description: Plaintext bytes of the objects copied.
+        unchangedObjects:
+          type: integer
+          format: int64
+          description: Objects a sync found unchanged in the target.
+        deletedObjects:
+          type: integer
+          format: int64
+          description: >-
+            Objects and directories a sync deleted from the target because the source no longer
+            has them.
+        skippedObjects:
+          type: integer
+          format: int64
+          description: >-
+            Objects not copied on purpose: deleted from the source since they were listed, or in the
+            trash of a repository that no longer exists.
+        failedObjects:
+          type: integer
+          format: int64
+          description: >-
+            Objects that could not be copied or whose copy did not verify; a later run copies them
+            again.
+        parts:
+          type: array
+          items:
+            "$ref": "#/components/schemas/StorageMigrationPart"
+      required:
+        - id
+        - mode
+        - state
+        - startedAt
+        - copiedObjects
+        - copiedBytes
+        - unchangedObjects
+        - deletedObjects
+        - skippedObjects
+        - failedObjects
+        - parts
+    StorageMigrationInfo:
+      type: object
+      description: The migration of the installation to encrypted storage (RPS-2970).
+      properties:
+        available:
+          type: boolean
+          description: Whether a run can start here.
+        target:
+          type: string
+          description: The storage backend the objects are copied to (`STORAGE_MIGRATION_TARGET`).
+        unavailableReason:
+          "$ref": "#/components/schemas/StorageMigrationUnavailableReason"
+        running:
+          type: boolean
+          description: Whether a run runs now.
+        migration:
+          "$ref": "#/components/schemas/StorageMigrationRun"
+      required:
+        - available
+        - running
     RepoStorageRekeyState:
       type: string
       description: >-

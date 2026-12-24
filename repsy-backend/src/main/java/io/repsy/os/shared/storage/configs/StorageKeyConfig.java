@@ -20,8 +20,11 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * Binds the storage encryption settings whether the encryption is on or not (RPS-2951): the key
- * page reports the state either way.
+ * page reports the state either way, and those of the migration to encrypted storage (RPS-2970).
  */
 @Configuration
-@EnableConfigurationProperties(StorageEncryptionProperties.class)
+@EnableConfigurationProperties({
+  StorageEncryptionProperties.class,
+  StorageMigrationProperties.class
+})
 public class StorageKeyConfig {}

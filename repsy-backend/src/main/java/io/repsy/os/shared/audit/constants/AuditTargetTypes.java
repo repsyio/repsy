@@ -36,6 +36,9 @@ public final class AuditTargetTypes {
   /** The keys of a repository by its id, which outlive the repository until shredded (RPS-2952). */
   public static final String STORAGE_REPO_KEY = "storage-repo-key";
 
+  /** A run of the migration to encrypted storage, by its id (RPS-2970). */
+  public static final String STORAGE_MIGRATION = "storage-migration";
+
   public static final String PACKAGE_VERSION = ProtocolAuditActions.TARGET_PACKAGE_VERSION;
   public static final String PACKAGE = ProtocolAuditActions.TARGET_PACKAGE;
 
