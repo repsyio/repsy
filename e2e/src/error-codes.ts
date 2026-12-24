@@ -49,6 +49,9 @@ export const ERROR_CODES = {
   CRATE_VERSION_NOT_FOUND: 'crateVersionNotFound',
   DEPLOY_TOKEN_NOT_REVOCABLE: 'deployTokenNotRevocable',
   DIGEST_ONLY_PULL_UNSUPPORTED: 'digestOnlyPullUnsupported',
+  // Repsy Cloud's over-quota code; Repsy OS answers it only through the Repsy Cloud storage plugin, while the
+  // account's storage key is read-only (RPS-2969, tests/stack/encrypted-storage.spec.ts).
+  DISK_USAGE_EXCEEDED: 'diskUsageExceeded',
   DOCKER_PULL_BY_TAG_DISABLED: 'dockerPullByTagDisabled',
   DOWNLOAD_TOKEN_EXPIRED: 'downloadTokenExpired',
   ERROR_OCCURRED: 'errorOccurred',

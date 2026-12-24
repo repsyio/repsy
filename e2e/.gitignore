@@ -9,3 +9,4 @@ src/api/generated/
 src/api/generated.lock
 src/api/generated.tmp.*/
 src/api/generated.old.*/
+.encrypted/

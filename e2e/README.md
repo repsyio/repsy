@@ -86,6 +86,8 @@ e2e/
   docker-compose.stack-trivy.yml  # OPT-IN overlay on either stack: the REAL repsy-scanner-trivy (built from the repository root, `repsy-scanner-trivy/Dockerfile`) + Repsy with the scanner enabled, `run.sh local up|down --trivy`, see "Real scanner stack"
   docker-compose.stack-limits.yml  # OPT-IN overlay on either stack: every configurable upload limit at 64 KiB, `run.sh local up|down --limits`, see "Size-limit leg"
   docker-compose.stack-proxy.yml   # OPT-IN overlay on either stack: an nginx in front of Repsy terminating TLS (RPS-1651), `run.sh local up|down --proxy`, see "Reverse proxy stack"
+  docker-compose.stack-encrypted.yml  # OPT-IN overlay on the postgres stack: Repsy with the Repsy Cloud storage plugin on encrypted storage, MinIO and a stub of the credentials endpoint, `run.sh local up|down --encrypted`, see "Encrypted storage leg"
+  repsy-cloud/                 # that overlay's MinIO init, credentials stub and the build script of the image with the plugin
   proxy/default.conf.template  # the nginx configuration of that overlay (three listeners, the README's X-Forwarded-* example)
   docker-compose.runners.yml   # one runner service per protocol: "skeleton", "maven", "npm", "npm-clients", "cargo", "nuget", "docker", "helm", "pypi", "go", "ruby"; plus "ui", "ui-firefox", "ui-webkit", "ui-visual" and "api"
   runners/base.Dockerfile      # node:24 + pinned pnpm + the harness; the "skeleton" runner
@@ -4846,17 +4848,18 @@ differently, so each of them is an **opt-in overlay**: a compose file layered on
 PostgreSQL one or the H2 one) with one more `-f`, that changes what Repsy runs with for one nightly leg
 and is never part of the default stack.
 
-| Overlay     | Flag (`local up\|down`) | Switch (env)            | Compose file                         | Opt-in name | What it changes                                               | Specs                                                                   |
-| ----------- | ----------------------- | ----------------------- | ------------------------------------ | ----------- | ------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `scanner`   | `--scanner`             | `REPSY_E2E_SCANNER=1`   | `docker-compose.stack-scanner.yml`   | `scanner`   | stub scanner, `SECURITY_SCANNER=enabled`                      | `@scanner` (ui, npm-clients, docker, maven, pypi), "Scanner stack"      |
-| `throttle`  | `--throttle`            | `REPSY_E2E_THROTTLE=1`  | `docker-compose.stack-throttle.yml`  | `throttle`  | 3 failed password checks per 10 s per client                  | `@throttle` (stack, ui), "Auth-throttle leg"                            |
-| `probe-ban` | `--probe-ban`           | `REPSY_E2E_PROBE_BAN=1` | `docker-compose.stack-probe-ban.yml` | `probe-ban` | the probe ban in enforce, one strike bans a client            | `@probe-ban` (stack), "Probe-ban leg"; nightly `@smoke` of all clients  |
-| `sso`       | `--sso`                 | `REPSY_E2E_SSO=1`       | `docker-compose.stack-sso.yml`       | `sso`       | Keycloak beside Repsy, with the SSO keys and allowed IdP host | `@sso` (ui), "SSO leg"                                                  |
-| `tls`       | `--tls`                 | `REPSY_E2E_TLS=1`       | `docker-compose.stack-tls.yml`       | `tls`       | Repsy's own https listeners 8443/9443                         | `@tls` (skeleton, go, ui), "TLS stack"; nightly `@smoke` of all clients |
-| `limits`    | `--limits`              | `REPSY_E2E_LIMITS=1`    | `docker-compose.stack-limits.yml`    | `limits`    | every configurable upload limit at 64 KiB                     | `@limits` (7 runners), "Size-limit leg"                                 |
-| `proxy`     | `--proxy`               | `REPSY_E2E_PROXY=1`     | `docker-compose.stack-proxy.yml`     | `proxy`     | an nginx in front of Repsy, TLS terminated there              | `@proxy` (ui, api), "Reverse proxy stack"                               |
-| `upgrade`   | `--upgrade`             | `REPSY_E2E_UPGRADE=1`   | `docker-compose.stack-upgrade.yml`   | `upgrade`   | the PREVIOUS release's image and its old-style environment    | `@upgrade` (stack), "Upgrade path"                                      |
-| `trivy`     | `--trivy`               | `REPSY_E2E_TRIVY=1`     | `docker-compose.stack-trivy.yml`     | `trivy`     | the REAL repsy-scanner-trivy, `SECURITY_SCANNER=enabled`      | `@trivy` (api), "Real scanner stack"                                    |
+| Overlay     | Flag (`local up\|down`) | Switch (env)            | Compose file                         | Opt-in name | What it changes                                               | Specs                                                                        |
+| ----------- | ----------------------- | ----------------------- | ------------------------------------ | ----------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `scanner`   | `--scanner`             | `REPSY_E2E_SCANNER=1`   | `docker-compose.stack-scanner.yml`   | `scanner`   | stub scanner, `SECURITY_SCANNER=enabled`                      | `@scanner` (ui, npm-clients, docker, maven, pypi), "Scanner stack"           |
+| `throttle`  | `--throttle`            | `REPSY_E2E_THROTTLE=1`  | `docker-compose.stack-throttle.yml`  | `throttle`  | 3 failed password checks per 10 s per client                  | `@throttle` (stack, ui), "Auth-throttle leg"                                 |
+| `probe-ban` | `--probe-ban`           | `REPSY_E2E_PROBE_BAN=1` | `docker-compose.stack-probe-ban.yml` | `probe-ban` | the probe ban in enforce, one strike bans a client            | `@probe-ban` (stack), "Probe-ban leg"; nightly `@smoke` of all clients       |
+| `sso`       | `--sso`                 | `REPSY_E2E_SSO=1`       | `docker-compose.stack-sso.yml`       | `sso`       | Keycloak beside Repsy, with the SSO keys and allowed IdP host | `@sso` (ui), "SSO leg"                                                       |
+| `encrypted` | `--encrypted`           | `REPSY_E2E_ENCRYPTED=1` | `docker-compose.stack-encrypted.yml` | `encrypted` | Repsy Cloud storage plugin, MinIO, credentials stub           | `@encrypted` (stack), "Encrypted storage leg"; nightly `@smoke` of 9 clients |
+| `tls`       | `--tls`                 | `REPSY_E2E_TLS=1`       | `docker-compose.stack-tls.yml`       | `tls`       | Repsy's own https listeners 8443/9443                         | `@tls` (skeleton, go, ui), "TLS stack"; nightly `@smoke` of all clients      |
+| `limits`    | `--limits`              | `REPSY_E2E_LIMITS=1`    | `docker-compose.stack-limits.yml`    | `limits`    | every configurable upload limit at 64 KiB                     | `@limits` (7 runners), "Size-limit leg"                                      |
+| `proxy`     | `--proxy`               | `REPSY_E2E_PROXY=1`     | `docker-compose.stack-proxy.yml`     | `proxy`     | an nginx in front of Repsy, TLS terminated there              | `@proxy` (ui, api), "Reverse proxy stack"                                    |
+| `upgrade`   | `--upgrade`             | `REPSY_E2E_UPGRADE=1`   | `docker-compose.stack-upgrade.yml`   | `upgrade`   | the PREVIOUS release's image and its old-style environment    | `@upgrade` (stack), "Upgrade path"                                           |
+| `trivy`     | `--trivy`               | `REPSY_E2E_TRIVY=1`     | `docker-compose.stack-trivy.yml`     | `trivy`     | the REAL repsy-scanner-trivy, `SECURITY_SCANNER=enabled`      | `@trivy` (api), "Real scanner stack"                                         |
 
 How it fits together, so a later overlay is one row:
 
@@ -5231,6 +5234,56 @@ rules are deleted by the test that made them, and Keycloak users and SAML client
 | SSO-03-G | the same sign-in over SAML (a Keycloak SAML client named after the SP entity id, the connection from the realm's metadata URL): a USER account, a team from the `groups` attribute, `saml` in the audit log                                                                                                    |
 
 Repsy Cloud runs its own SSO specs against its own Keycloak overlay (RPS-2865); this leg has no Cloud counterpart.
+
+### Encrypted storage leg (RPS-2954)
+
+Repsy OS keeps its packages on Repsy Cloud's storage, encrypted (epic RPS-2948): with `STORAGE_BACKEND=repsy-cloud`
+the Repsy Cloud storage plugin (repsy-mono's `repsy/repsy-os-storage-s3`, shipped as `repo.repsy.io/repsy/os/repsy-s3`)
+writes every object, content encrypted with Tink and every name below a repository encrypted with AES-SIV, to the
+account's prefix of a B2 bucket, with a short-lived key it asks Repsy Cloud for (`POST /api/storage/credentials`, an OS
+link token `rsl-...`). `./run.sh local up --encrypted` (or `REPSY_E2E_ENCRYPTED=1`, PostgreSQL only) adds
+`docker-compose.stack-encrypted.yml`:
+
+- **The image** is the image under test with the plugin in `/app/ext`, built by `repsy-cloud/build-image.sh` with
+  repsy-mono's own plugin Dockerfile. The plugin is private and not vendored here: set `REPSY_E2E_MONO_DIR` to a
+  repsy-mono checkout whose `repsy/repsy-os` folder holds the Repsy OS sources to compile against (a symlink to this
+  checkout works), with the `repsy-ext-maven` credentials in `~/.m2/settings.xml` (repsy-mono's `AGENTS.md`). Or set
+  `REPSY_E2E_ENCRYPTED_IMAGE` to an image that already has the plugin.
+- **MinIO** stands in for B2: the bucket `repsy-vault` on tmpfs (it dies with the stack) and two users limited to the
+  prefix `e2e-account/`, one read-write and one read-only, created by `repsy-cloud/minio-init.sh` in the `minio-mc`
+  service, which stays up so the spec can read the raw bucket.
+- **`cloud-stub`** (`repsy-cloud/credentials-stub.py`) stands in for Repsy Cloud's credentials endpoint (RPS-2968): it
+  answers one of the two users, with a 75 s lifetime so Repsy asks again every 15 s (the plugin's timings are shortened
+  in the overlay), and the read-only user with `readOnly: true` while its mode file says `ro`. repsy-mono's cloud-local
+  leg runs the same stack against the real endpoint instead.
+- **The master key** is `STORAGE_ENCRYPT_KEY`, a random key `local up` writes to `e2e/.encrypted/<project>/master-key`
+  (owner-only, git-ignored) for each fresh stack; `run.sh test` with the switch hands it to the stack runner.
+
+```bash
+REPSY_E2E_MONO_DIR=../../repsy-mono ./run.sh local up --encrypted
+REPSY_E2E_ENCRYPTED=1 ./run.sh test --protocol maven,npm,cargo,nuget,docker,helm,pypi,go,ruby --grep @smoke
+REPSY_E2E_ENCRYPTED=1 ./run.sh test --protocol stack --grep @encrypted   # last: it recreates Repsy with other keys
+./run.sh local down --encrypted
+```
+
+The `@smoke` set of the nine protocol runners proves each real client on encrypted storage. `tests/stack/encrypted-storage.spec.ts`
+(`@encrypted`, serial, the stack runner) then proves what only the stack shows; it publishes with `mvn`, `npm` and `crane`
+and a raw Maven PUT of a marker file (a run-unique plaintext, repeated):
+
+| Case                      | Asserted                                                                                                                                                                                                                                            |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ciphertext only           | every object of the raw bucket (copied out of MinIO as its root user) is under `e2e-account/`; no object contains the marker; no path segment below `<type>/<repo id>/` is a name a client sent; no path holds a repository name                    |
+| Read-only key             | with the stub on `ro`, an upload is refused with 403 `diskUsageExceeded` within the key's lifetime, every package and the marker still download byte for byte; back on `rw`, uploads work again                                                     |
+| Repsy Cloud unreachable   | stub stopped: the key Repsy holds keeps working, then storage calls answer 503 with `Retry-After` once it is stale; Repsy recovers by itself when the stub is back                                                                                  |
+| Start without Repsy Cloud | restarted while the stub is stopped, Repsy starts and answers 503; it serves as soon as the stub answers                                                                                                                                            |
+| Wrong key                 | recreated with another `STORAGE_ENCRYPT_KEY`, Repsy exits with `The storage master key is wrong`; the right key starts it and everything reads back                                                                                                 |
+| Rotation                  | `STORAGE_ENCRYPT_KEY` new + `STORAGE_ENCRYPT_KEY_PREVIOUS` old: the new key id is active and everything reads back; the old key alone is refused; the spec rotates back the same way                                                                |
+| Recovery file             | the recovery file is downloaded (`no-store`); a recreate on a fresh `/app/data` without a key exits with `master key is missing`; the file copied to the key file's place (0600, `appuser`) starts it with the original key id, everything readable |
+
+Not covered here yet: the encrypted database backup (E11, repsyio/repsy#1472, open) and the migration of an existing
+install onto this storage, which waits for the plugin's migration target (RPS-2975). The nightly `encrypted` leg
+builds the plugin from repsy-mono with the `repsy-release-bot` App token and the `repsy-ext-maven` read credentials
+(`REPSY_EXT_MAVEN_USERNAME`/`REPSY_EXT_MAVEN_TOKEN`, else `REPSY_REGISTRY_*`) and pushes nothing.
 
 ## TLS stack (RPS-1474)
 
@@ -7439,6 +7492,7 @@ says; without it the leg takes tonight's runner of the rotation and `protocol` f
 | `throttle`          | PostgreSQL + the auth-throttle overlay      | `REPSY_E2E_OPT_IN=throttle`, `--grep @throttle` on `stack` then `ui` (last), 9 tests, "Auth-throttle leg"                                                                                                                                                                                                                                                                                                                                     | 30 min                                                                     |
 | `probe-ban`         | PostgreSQL + the strict probe-ban overlay   | `REPSY_E2E_OPT_IN=probe-ban`, `--grep @smoke` on every protocol runner but `stack` and `api`, and on `ui`, then `--grep @probe-ban` on `stack` (last), "Probe-ban leg": a client the probe ban counts bans the gateway and fails the leg                                                                                                                                                                                                      |
 | `sso`               | PostgreSQL + the SSO overlay (Keycloak)     | `REPSY_E2E_OPT_IN=sso`, `--grep @sso` on `ui`, 7 tests, "SSO leg"                                                                                                                                                                                                                                                                                                                                                                             | 30 min                                                                     |
+| `encrypted`         | PostgreSQL + the encrypted storage overlay  | `@smoke` of maven, npm, cargo, nuget, docker, helm, pypi, go and ruby, then `REPSY_E2E_OPT_IN=encrypted`, `--grep @encrypted` on `stack`, 7 tests, "Encrypted storage leg"                                                                                                                                                                                                                                                                    | 75 min                                                                     |
 | `limits`            | PostgreSQL + the tiny-upload-limit overlay  | `REPSY_E2E_OPT_IN=limits`, `--grep @limits` on `pypi`, `helm`, `nuget`, `ruby`, `cargo`, `go` and `api`, 16 tests, "Size-limit leg"                                                                                                                                                                                                                                                                                                           | 60 min                                                                     |
 | `upgrade`           | PostgreSQL + the upgrade overlay            | `REPSY_E2E_OPT_IN=upgrade`, `--grep @upgrade` on `stack`: the previous release, populated, recreated on this image (5 tests, "Upgrade path")                                                                                                                                                                                                                                                                                                  | 30 min                                                                     |
 | `upgrade-h2`        | embedded H2 + the upgrade overlay           | the same on the H2 stack                                                                                                                                                                                                                                                                                                                                                                                                                      | 30 min                                                                     |
