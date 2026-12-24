@@ -47,7 +47,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -104,10 +103,6 @@ public class EncryptedStorageStrategy implements StorageStrategy {
 
   /** The trash retention of Repsy OS ({@code TRASH_RETENTION}) unless a strategy is given one. */
   public static final Duration DEFAULT_TRASH_RETENTION = Duration.ofDays(7);
-
-  /** The purge of the trash runs on a thread of its own, as the wrapped strategies' do. */
-  private static final Executor PURGE_EXECUTOR =
-      task -> Thread.ofVirtual().name("encrypted-trash-purge").start(task);
 
   private static final String INVALID_STORAGE_PATH = "invalidStoragePath";
 
@@ -248,20 +243,23 @@ public class EncryptedStorageStrategy implements StorageStrategy {
 
     final var encrypted =
         CompletableFuture.supplyAsync(
-            () -> this.trash.purgeExpired(Instant.now(), this::mappersOf), PURGE_EXECUTOR);
+            () -> this.trash.purgeExpired(Instant.now(), this::mappersOf),
+            EncryptedStorageStrategy::startPurgeThread);
 
     return ownTrash.thenCombine(encrypted, TrashCleanupResult::plus);
   }
 
   /**
    * The entries of the trash of the repository of {@code path}, the oldest first (RPS-2979): what
-   * {@link #restore} can bring back.
+   * {@link #restore} can bring back. While the repository is rekeyed, an entry the rekey is moving
+   * is listed once.
    */
   public List<TrashEntry> listTrash(final StoragePath path) {
-    final var anchor = requireAnchor(path);
+    final var anchor = this.requireAnchor(path);
 
     return this.mappersOf(anchor).stream()
         .flatMap(mapper -> this.trash.entries(mapper, anchor).stream())
+        .distinct()
         .sorted(Comparator.comparing(TrashEntry::deletedAt))
         .toList();
   }
@@ -273,7 +271,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
    * @return whether the trash had such an entry
    */
   public boolean restore(final StoragePath path, final String entryId) {
-    final var anchor = requireAnchor(path);
+    final var anchor = this.requireAnchor(path);
 
     try (var _ = this.lockRepo(anchor)) {
       return this.mappersOf(anchor).stream()
@@ -296,7 +294,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
       return TrashCleanupResult.EMPTY;
     }
 
-    final var anchor = requireAnchor(root);
+    final var anchor = this.requireAnchor(root);
 
     try (var _ = this.lockRepo(anchor)) {
       return this.delegate.erase(anchor);
@@ -314,6 +312,11 @@ public class EncryptedStorageStrategy implements StorageStrategy {
             () ->
                 new IllegalArgumentException(
                     "The storage path " + path.getPath() + " names no repository"));
+  }
+
+  /** The purge of the trash runs on a thread of its own, as the wrapped strategies' do. */
+  private static void startPurgeThread(final Runnable purge) {
+    Thread.ofVirtual().name("encrypted-trash-purge").start(purge);
   }
 
   /** The mappers whose names the objects of the repository of {@code path} may have. */

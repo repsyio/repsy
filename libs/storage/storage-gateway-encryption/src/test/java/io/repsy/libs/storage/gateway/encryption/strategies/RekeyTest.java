@@ -221,7 +221,12 @@ class RekeyTest {
     assertThat(this.storage.get(this.path("d/x"), REPO)).isEmpty();
     assertThat(this.storage.get(this.path("d/y"), REPO)).isEmpty();
     assertThat(this.names("")).isEmpty();
+    assertThat(this.storage.listTrash(this.path("")))
+        .as("d/x by its old name, d/y by its new")
+        .hasSize(2);
+    assertThat(this.moveAll()).as("the trash entry under the old names").isEqualTo(1);
     assertThat(this.moveAll()).isZero();
+    assertThat(this.storage.listTrash(this.path(""))).hasSize(2);
   }
 
   @Test

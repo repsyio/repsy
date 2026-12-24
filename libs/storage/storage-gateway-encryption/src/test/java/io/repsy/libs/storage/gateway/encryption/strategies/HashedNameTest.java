@@ -129,6 +129,12 @@ class HashedNameTest {
     }
   }
 
+  /** The stored name of the trash of the repository (RPS-2979). */
+  private String trashName() {
+    final var trash = this.storage.storedPath(this.path(".repsy-trash")).getPath();
+    return trash.substring(trash.lastIndexOf('/') + 1);
+  }
+
   private List<Path> nameRecords() throws IOException {
     try (Stream<Path> walk = Files.walk(this.base.resolve("data"))) {
       return walk.filter(file -> PathSegmentCipher.isNameRecord(file.getFileName().toString()))
@@ -250,12 +256,14 @@ class HashedNameTest {
     this.storage.delete(this.path("files/" + "f".repeat(300)));
     this.storage.delete(this.path("dirs/" + "d".repeat(300)));
 
-    assertThat(this.nameRecords()).isEmpty();
     assertThat(this.namesIn("files")).isEmpty();
     assertThat(this.namesIn("dirs")).isEmpty();
-    assertThat(String.join("\n", rawNames(this.base.resolve("trash"))))
-        .contains(this.repoId.toString())
-        .doesNotContain("ffffffff", "dddddddd", "inner");
+    assertThat(this.storage.listTrash(this.path(""))).hasSize(2);
+    assertThat(this.nameRecords())
+        .hasSize(2)
+        .allMatch(record -> record.getParent().getParent().getParent().endsWith(this.trashName()));
+    assertThat(String.join("\n", rawNames(this.base.resolve("data"))))
+        .doesNotContain("ffffffff", "dddddddd", "inner", "trash");
   }
 
   @Test

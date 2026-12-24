@@ -101,9 +101,8 @@ class PathEncryptionTest {
     final var data = rawNames(this.base.resolve("data"));
     assertThat(data).contains(this.repoId.toString(), "sbom/" + this.repoId).hasSizeGreaterThan(8);
     assertThat(String.join("\n", data)).doesNotContain(SECRETS);
-    assertThat(String.join("\n", rawNames(this.base.resolve("trash"))))
-        .contains(this.repoId.toString())
-        .doesNotContain(SECRETS);
+    assertThat(this.storage.listTrash(this.path(""))).hasSize(1);
+    assertThat(this.base.resolve("trash")).doesNotExist();
   }
 
   @Test
