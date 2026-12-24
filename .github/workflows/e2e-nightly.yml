@@ -508,8 +508,9 @@ jobs:
       # host starts both volumes empty and primes them through the slow mirror inside the tests' 120 s timeout. The
       # key moves with what decides their contents: the client adapters, their templates and the runner image.
       - name: Restore the maven runner's caches
+        id: runner-caches
         if: contains(format(' {0} ', matrix.protocols), ' maven ')
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ${{ runner.temp }}/maven-shared-m2
@@ -680,6 +681,17 @@ jobs:
             echo "::endgroup::"
           done
           exit "$failed"
+
+      # After the tests, not in a post step (which runs only when the whole job is green): a red maven test must not
+      # leave the next run cold again. The tests have primed both by now; an exact hit has nothing new.
+      - name: Save the maven runner's caches
+        if: ${{ !cancelled() && steps.runner-caches.outcome == 'success' && steps.runner-caches.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ${{ runner.temp }}/maven-shared-m2
+            ${{ runner.temp }}/gradle-shared
+          key: ${{ steps.runner-caches.outputs.cache-primary-key }}
 
       # A test that only passed on its retry is a flake to ticket. The job summary lists them, but a
       # list in a summary is easy to miss, so each one also becomes a warning annotation on the run.
