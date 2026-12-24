@@ -441,12 +441,16 @@ apply_proxy_env() {
 }
 
 # The encrypted storage overlay (docker-compose.stack-encrypted.yml, README.md "Encrypted storage leg"): the
-# master key and the image. "local up" ($1 = new) writes a fresh random key for the fresh database; every other
-# command reads it back, so "test" hands the stack runner the key the stack started with (its specs recreate
+# master key and the image. "local up" ($1 = new) writes a fresh random key for a fresh install, and keeps the one
+# it wrote when the stack's Repsy container still exists: its data volume and database were set up with that key,
+# and a new one would be refused at start ("The storage master key is wrong"). Every other command reads it back, so "test" hands the stack runner the key the stack started with (its specs recreate
 # Repsy with it, and with others). The key is a throwaway of this stack, kept owner-only and git-ignored.
 apply_encrypted_env() {
   local key_file="$REPSY_E2E_ENCRYPTED_DIR/master-key"
-  if [ "${1:-}" = "new" ]; then
+  if [ "${1:-}" = "new" ] && [ -s "$key_file" ] \
+    && [ -n "$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" --filter label=com.docker.compose.service=repsy)" ]; then
+    echo "Encrypted storage leg: keeping the master key of the existing install (project $PROJECT)"
+  elif [ "${1:-}" = "new" ]; then
     mkdir -p "$REPSY_E2E_ENCRYPTED_DIR"
     chmod 700 "$REPSY_E2E_ENCRYPTED_DIR"
     (umask 077 && head -c 32 /dev/urandom | base64 > "$key_file")
