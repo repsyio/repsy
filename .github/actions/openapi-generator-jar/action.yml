@@ -2,8 +2,9 @@ name: OpenAPI generator jar
 description: >-
   Puts the openapi-generator-cli jar that an openapitools.json pins into its storage directory,
   downloaded from the Maven Central mirror when it is not there yet (a cache miss), and checks its
-  SHA-1 against the .sha1 file Maven Central publishes next to it. That file is cached with the jar,
-  so a cache hit is checked too, without a request (RPS-2976). openapi-generator-cli then finds the jar and downloads nothing.
+  SHA-256 against the one pinned for that version in openapi-generator-cli.sha256, next to this file
+  (Maven Central publishes only a .sha1 for the jar, a weak hash). A cache hit is checked the same way,
+  without a request (RPS-2976). openapi-generator-cli then finds the jar and downloads nothing.
 
 inputs:
   config:
@@ -36,20 +37,26 @@ runs:
           echo "::error::$CONFIG has no generator-cli version or storageDir"
           exit 1
         fi
+        # The SHA-256 is pinned in the repository, per version: Central has only a .sha1 (weak) and an .asc.
+        sums="$GITHUB_ACTION_PATH/openapi-generator-cli.sha256"
+        expected="$(awk -v f="openapi-generator-cli-$version.jar" '$2 == f { print $1 }' "$sums")"
+        if [ -z "$expected" ]; then
+          echo "::error::No SHA-256 is pinned for openapi-generator-cli $version. Download openapi-generator-cli-$version.jar, its .sha1 and its .asc from Maven Central, check the .sha1 and the signature (gpg --verify), then add the line '<sha256sum of the jar>  openapi-generator-cli-$version.jar' to .github/actions/openapi-generator-jar/openapi-generator-cli.sha256."
+          exit 1
+        fi
         mkdir -p "$dir"
         jar="$dir/$version.jar"
         base="$MAVEN_MIRROR_URL/org/openapitools/openapi-generator-cli/$version/openapi-generator-cli-$version.jar"
         curl_() { curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 "$@"; }
-        # The .sha1 is kept next to the jar, so a cache hit is checked without a request.
-        if [ ! -s "$jar" ] || [ ! -s "$jar.sha1" ]; then
+        rm -f "$jar.sha1" # left in the cache by the earlier SHA-1 check
+        if [ ! -s "$jar" ]; then
           echo "OpenAPI generator $version is not cached: downloading it from $MAVEN_MIRROR_URL"
           curl_ -o "$jar.part" "$base"
-          curl_ "$base.sha1" | awk '{print $1}' > "$jar.sha1"
           mv "$jar.part" "$jar"
         fi
-        if ! echo "$(cat "$jar.sha1")  $jar" | sha1sum -c -; then
-          rm -f "$jar" "$jar.sha1"
-          echo "::error::The SHA-1 of openapi-generator-cli-$version.jar does not match $base.sha1"
+        if ! echo "$expected  $jar" | sha256sum -c -; then
+          rm -f "$jar"
+          echo "::error::The SHA-256 of openapi-generator-cli-$version.jar from $base does not match the one pinned in $sums"
           exit 1
         fi
         echo "dir=$dir" >> "$GITHUB_OUTPUT"

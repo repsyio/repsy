@@ -84,7 +84,7 @@ jobs:
           path: ~/.cache/openapi-generator-cli
           key: openapi-generator-${{ runner.os }}-${{ hashFiles('repsy-frontend/openapitools.json') }}
 
-      # RPS-2976: a cache miss downloads the jar from the Maven Central mirror here, and the SHA-1 is
+      # RPS-2976: a cache miss downloads the jar from the Maven Central mirror here, and its pinned SHA-256 is
       # checked either way, so the image build never downloads it itself.
       - name: Fetch the OpenAPI generator jar
         uses: ./.github/actions/openapi-generator-jar
