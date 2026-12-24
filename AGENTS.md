@@ -304,7 +304,7 @@ What reads the variable:
 
 - `.github/actions/setup-maven` (it replaces `s4u/setup-maven-action`):
   - installs a pinned Maven from the mirror and checks the SHA-512 pinned there;
-  - writes the mirror as `<mirror>` of `central` into the distribution's `conf/settings.xml`, the
+  - writes the mirror as `<mirror>` of `central` (and also of `maven_central`, `maven-central` and `sonatype-maven-org`: dependency POMs declare Central under those ids, and Maven would otherwise ask Central for their `/.meta/prefixes.txt`) into the distribution's `conf/settings.xml`, the
     global settings. Maven merges those with the `~/.m2/settings.xml` of `actions/setup-java`, so the
     `repsy-maven` and `repsy-ext-maven` entries are unchanged and read directly;
   - adds `--strict-checksums` to `MAVEN_ARGS` (the runners already set `-ntp` there), so a checksum mismatch fails the build.
@@ -346,7 +346,7 @@ Local builds keep using Central. To use the mirror locally as well, put it in `~
   <mirrors>
     <mirror>
       <id>central</id>
-      <mirrorOf>central</mirrorOf>
+      <mirrorOf>central,maven_central,maven-central,sonatype-maven-org</mirrorOf>
       <url>https://repo.repsy.io/repsy/maven-central</url>
     </mirror>
   </mirrors>

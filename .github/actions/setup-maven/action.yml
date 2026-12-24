@@ -41,7 +41,7 @@ runs:
             <mirror>
               <id>central</id>
               <name>Maven Central through repo.repsy.io (RPS-2976)</name>
-              <mirrorOf>central</mirrorOf>
+              <mirrorOf>central,maven_central,maven-central,sonatype-maven-org</mirrorOf>
               <url>$MAVEN_MIRROR_URL</url>
             </mirror>
           </mirrors>

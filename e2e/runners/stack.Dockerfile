@@ -137,7 +137,7 @@ RUN curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20
     && tar -xzf /tmp/maven.tgz -C /opt \
     && rm /tmp/maven.tgz \
     && mv "/opt/apache-maven-${MAVEN_VERSION}" "${MAVEN_HOME}" \
-    && printf '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"><mirrors><mirror><id>central</id><mirrorOf>central</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' "${MAVEN_CENTRAL_URL}" > "${MAVEN_HOME}/conf/settings.xml" \
+    && printf '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"><mirrors><mirror><id>central</id><mirrorOf>central,maven_central,maven-central,sonatype-maven-org</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' "${MAVEN_CENTRAL_URL}" > "${MAVEN_HOME}/conf/settings.xml" \
     && chmod -R a+rX "${JAVA_HOME}" "${MAVEN_HOME}"
 
 COPY --from=crane /ko-app/crane /usr/local/bin/crane

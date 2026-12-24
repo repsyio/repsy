@@ -46,7 +46,7 @@ RUN apk add --no-cache maven
 ARG MAVEN_MIRROR_URL
 RUN if [ -n "${MAVEN_MIRROR_URL}" ]; then \
       mkdir -p /root/.m2 && \
-      printf '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"><mirrors><mirror><id>central</id><mirrorOf>central</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' \
+      printf '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"><mirrors><mirror><id>central</id><mirrorOf>central,maven_central,maven-central,sonatype-maven-org</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' \
         "${MAVEN_MIRROR_URL}" > /root/.m2/settings.xml; \
     fi
 
