@@ -40,7 +40,10 @@ ARG MAVEN_OPTS_VALUE
 ENV MAVEN_OPTS="${MAVEN_OPTS_VALUE}"
 # RPS-2976: a checksum mismatch of a downloaded artifact fails the build instead of warning; the
 # breadth-first collector fetches POMs in parallel (the mirror answers in about 1 s a request).
-ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true -Daether.dependencyCollector.impl=bf"
+# RPS-2980: the split local repository keeps what Maven downloads (repository/cached) apart from what
+# this build installs (repository/installed), so only the downloads go to the BuildKit cache mount
+# below, never an io.repsy artifact of another build.
+ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true -Daether.dependencyCollector.impl=bf -Daether.enhancedLocalRepository.split=true"
 
 RUN apk add --no-cache maven
 
@@ -66,7 +69,12 @@ COPY libs/scanner-client/ ./libs/scanner-client/
 COPY libs/sso/ ./libs/sso/
 COPY libs/test-support/ ./libs/test-support/
 
-RUN mvn -f ./pom.xml install -N -DskipTests -Dcheckstyle.skip=true -Dfmt.skip=true -B && \
+# RPS-2980: the BuildKit cache mount (id repsy-m2) seeds the downloads of earlier builds, so a rebuilt layer
+# fetches only what changed. CI keeps the mount between runs (e2e-pr.yml, e2e-nightly.yml); without it the
+# mount starts empty and the build downloads everything, as before. -n keeps what the layers already hold.
+RUN --mount=type=cache,id=repsy-m2,target=/m2-cache,sharing=locked \
+    mkdir -p /root/.m2/repository/cached && cp -an /m2-cache/. /root/.m2/repository/cached/ && \
+    mvn -f ./pom.xml install -N -DskipTests -Dcheckstyle.skip=true -Dfmt.skip=true -B && \
     mvn -f ./libs/pom.xml install -DskipTests -Dcheckstyle.skip=true -Dfmt.skip=true -B
 
 # ─────────────────────────────────────────
@@ -77,7 +85,7 @@ FROM eclipse-temurin:25-jdk-alpine AS protocols-build
 ARG MAVEN_OPTS_VALUE
 ENV MAVEN_OPTS="${MAVEN_OPTS_VALUE}"
 # RPS-2976: a checksum mismatch of a downloaded artifact fails the build instead of warning.
-ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true -Daether.dependencyCollector.impl=bf"
+ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true -Daether.dependencyCollector.impl=bf -Daether.enhancedLocalRepository.split=true"
 
 RUN apk add --no-cache maven
 
@@ -89,7 +97,9 @@ COPY config/ ./config/
 COPY pom.xml ./pom.xml
 COPY repsy-protocols/ ./repsy-protocols/
 
-RUN mvn -f ./repsy-protocols/pom.xml install -DskipTests -Dcheckstyle.skip=true -Dfmt.skip=true -B
+RUN --mount=type=cache,id=repsy-m2,target=/m2-cache,sharing=locked \
+    mkdir -p /root/.m2/repository/cached && cp -an /m2-cache/. /root/.m2/repository/cached/ && \
+    mvn -f ./repsy-protocols/pom.xml install -DskipTests -Dcheckstyle.skip=true -Dfmt.skip=true -B
 
 # ─────────────────────────────────────────
 # Stage 4a: OpenAPI generator jar (optional)
@@ -141,7 +151,7 @@ FROM eclipse-temurin:25-jdk-alpine AS backend-build
 ARG MAVEN_OPTS_VALUE
 ENV MAVEN_OPTS="${MAVEN_OPTS_VALUE}"
 # RPS-2976: a checksum mismatch of a downloaded artifact fails the build instead of warning.
-ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true -Daether.dependencyCollector.impl=bf"
+ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true -Daether.dependencyCollector.impl=bf -Daether.enhancedLocalRepository.split=true"
 
 RUN apk add --no-cache maven
 
@@ -152,7 +162,9 @@ COPY --from=protocols-build /root/.m2 /root/.m2
 COPY pom.xml ./pom.xml
 COPY repsy-backend/pom.xml ./repsy-backend/pom.xml
 
-RUN mvn -f ./repsy-backend/pom.xml dependency:go-offline -Dcheckstyle.skip=true -Dfmt.skip=true -B
+RUN --mount=type=cache,id=repsy-m2,target=/m2-cache,sharing=locked \
+    mkdir -p /root/.m2/repository/cached && cp -an /m2-cache/. /root/.m2/repository/cached/ && \
+    mvn -f ./repsy-backend/pom.xml dependency:go-offline -Dcheckstyle.skip=true -Dfmt.skip=true -B
 
 COPY repsy-backend/src ./repsy-backend/src
 
@@ -162,8 +174,13 @@ COPY repsy-backend/src ./repsy-backend/src
 ARG BUILD_SHA=unknown
 ARG RELEASE_VERSION=
 
-RUN mvn -f ./repsy-backend/pom.xml package -DskipTests -Dcheckstyle.skip=true -Dfmt.skip=true -B \
-    -Dbuild.sha="${BUILD_SHA}" ${RELEASE_VERSION:+-Drelease.version="${RELEASE_VERSION}"}
+# RPS-2980: the last Maven step; its repository holds the downloads of every stage before it (each copies
+# /root/.m2 from the previous one), so it alone writes them back to the cache mount.
+RUN --mount=type=cache,id=repsy-m2,target=/m2-cache,sharing=locked \
+    mkdir -p /root/.m2/repository/cached && cp -an /m2-cache/. /root/.m2/repository/cached/ && \
+    mvn -f ./repsy-backend/pom.xml package -DskipTests -Dcheckstyle.skip=true -Dfmt.skip=true -B \
+    -Dbuild.sha="${BUILD_SHA}" ${RELEASE_VERSION:+-Drelease.version="${RELEASE_VERSION}"} && \
+    cp -a /root/.m2/repository/cached/. /m2-cache/
 
 # ─────────────────────────────────────────
 # Stage 6: Runtime

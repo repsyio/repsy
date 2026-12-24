@@ -138,8 +138,8 @@ services:
       - ./tests:/app/tests:ro
       - ./test-results:/app/test-results
       - ./playwright-report:/app/playwright-report
-      - maven_m2_shared:/app/.maven-shared-m2
-      - gradle_home_shared:/app/.gradle-shared
+      - ${REPSY_E2E_MAVEN_SHARED_DIR:-maven_m2_shared}:/app/.maven-shared-m2
+      - ${REPSY_E2E_GRADLE_SHARED_DIR:-gradle_home_shared}:/app/.gradle-shared
 
   npm:
     <<: *runner-common
@@ -423,7 +423,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${REPSY_E2E_HOST_DIR:-${PWD}}:${REPSY_E2E_HOST_DIR:-${PWD}}:ro
-      - maven_m2_shared:/app/.maven-shared-m2
+      - ${REPSY_E2E_MAVEN_SHARED_DIR:-maven_m2_shared}:/app/.maven-shared-m2
       - ../repsy-backend/src/main/resources/openapi:/repsy-backend/src/main/resources/openapi:ro
       - ./src:/app/src
       - ./tests:/app/tests:ro
@@ -495,6 +495,9 @@ services:
 volumes:
   # Named (not bind-mounted): holds only downloaded third-party Maven plugins/dependencies, so it
   # persists across `run.sh test` invocations without leaving anything in the working tree.
+  # RPS-2980: REPSY_E2E_MAVEN_SHARED_DIR and REPSY_E2E_GRADLE_SHARED_DIR (an absolute host directory, writable by
+  # HOST_UID) replace this volume and gradle_home_shared below with that directory, so CI can keep them between
+  # runs in its own cache (e2e-nightly.yml); a compose project named after the run starts both volumes empty.
   maven_m2_shared: {}
   # Named for the same reason: the primed Gradle user home of clients/gradle.ts (native libraries,
   # generated Gradle API / Kotlin DSL jars, plugin accessors), never a resolved dependency.

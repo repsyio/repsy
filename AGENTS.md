@@ -331,6 +331,21 @@ What reads the variable:
 - The e2e runner images, through the build arg `MAVEN_CENTRAL_URL` in `e2e/docker-compose.runners.yml`.
   Their checksum pins stay as they are.
 
+Where CI keeps Maven downloads between runs (RPS-2980), so a cold build does not fetch everything through
+the mirror again:
+
+- The `Dockerfile`'s Maven stages split the local repository (`-Daether.enhancedLocalRepository.split=true`
+  in `MAVEN_ARGS`): downloads in `repository/cached`, what the build installs in `repository/installed`.
+  Every Maven `RUN` seeds `cached` from the BuildKit cache mount `id=repsy-m2` (`cp -an`, the layers win),
+  and the last one, the backend `package`, writes it back. Only downloads reach the mount, never an
+  `io.repsy` artifact of another build. Without CI's cache the mount starts empty, as before.
+- `e2e-pr.yml` and `e2e-nightly.yml` keep that mount with `actions/cache` (key `e2e-image-m2-<hash of the
+  poms>`, restored by prefix) and `reproducible-containers/buildkit-cache-dance`, which copies it into the
+  builder before `Build the image` and back out after it.
+- The nightly legs that run the maven runner keep its shared Maven tail and Gradle home in `actions/cache`
+  and mount them with `REPSY_E2E_MAVEN_SHARED_DIR` and `REPSY_E2E_GRADLE_SHARED_DIR` in place of the named
+  volumes (`e2e/docker-compose.runners.yml`).
+
 How fresh the mirror is: Repsy Cloud's Maven proxy (`MavenDownloadPreProcessor` and
 `MavenProxyFallbackStrategy` in repsy-mono) answers every path it has cached from that cache, for good,
 `maven-metadata.xml` included. It goes upstream only for a path it has not cached. There is no
