@@ -315,9 +315,27 @@ What reads the variable:
     without a request.
   `repsy-frontend/openapitools.json` also names the mirror as `repository.downloadUrl`.
 - The Maven stages of `Dockerfile`, through the build arg `MAVEN_MIRROR_URL`. It is empty by default,
-  which means Central.
+  which means Central. They set `MAVEN_ARGS=--strict-checksums` too.
 - The e2e runner images, through the build arg `MAVEN_CENTRAL_URL` in `e2e/docker-compose.runners.yml`.
   Their checksum pins stay as they are.
+
+How fresh the mirror is: Repsy Cloud's Maven proxy (`MavenDownloadPreProcessor` and
+`MavenProxyFallbackStrategy` in repsy-mono) answers every path it has cached from that cache, for good,
+`maven-metadata.xml` included. It goes upstream only for a path it has not cached. There is no
+TTL and no setting for one; the only refresh is clearing the whole cache of the repository (panel,
+or `DELETE /api/repos/repsy/maven-central/cache`). Release artifacts on Central never change, so caching them forever is safe.
+Metadata does change:
+- A version range, `LATEST`/`RELEASE` or a `versions:` goal sees only the versions that were on
+  Central when the file was first cached.
+- A plugin prefix published after that is not found.
+- The builds here pin every version, and Maven goes upstream for a pinned artifact the mirror has not
+  seen, so they are not affected. Do not add version ranges.
+- A metadata file and its `.sha1` cached at different times can disagree. With `--strict-checksums`
+  that fails the build ("Checksum validation failed"). Clear the mirror's cache to fix it.
+
+`--strict-checksums` checks what Maven downloads. A file that is already in `~/.m2/repository`
+(the Actions cache) is not checked again, and the local repository keeps no checksums to check it
+against, so a corrupted entry there shows as a build error. Delete the Actions cache entry to fix it.
 
 Local builds keep using Central. To use the mirror locally as well, put it in `~/.m2/settings.xml`:
 
