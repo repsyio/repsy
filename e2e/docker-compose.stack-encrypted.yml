@@ -117,3 +117,6 @@ services:
       OS_APP_STORAGE_REPSY_CLOUD_STALE_BEFORE: PT5S
       OS_APP_STORAGE_REPSY_CLOUD_RETRY_INTERVAL: PT2S
       OS_APP_STORAGE_REPSY_CLOUD_REQUEST_TIMEOUT: PT5S
+      # The plugin reports the endpoint and each key it takes at INFO; the image logs WARN and above. The
+      # ciphertext case reads the endpoint line, and a red run shows the key refreshes.
+      LOGGING_LEVEL_IO_REPSY_OS_STORAGE_S3: INFO
