@@ -313,10 +313,11 @@ test.describe.serial(
         .poll(
           async () => {
             attempt += 1;
-            return putFile(
+            const put = await putFile(
               `io/repsy/e2e/ro-${seeder.runId}/1.0.${attempt}/ro-${seeder.runId}-1.0.${attempt}.jar`,
               'x',
             );
+            return { status: put.status, code: put.code };
           },
           { ...POLL, message: 'an upload is refused once Repsy holds the read-only key' },
         )
