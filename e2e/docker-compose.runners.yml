@@ -412,6 +412,11 @@ services:
       REPSY_IMAGE: ${REPSY_IMAGE:-}
       # The release the upgrade leg started from (tests/stack/upgrade.spec.ts, RPS-1487); empty: PREVIOUS_RELEASE.
       REPSY_E2E_UPGRADE_FROM: ${REPSY_E2E_UPGRADE_FROM:-}
+      # The encrypted storage leg (tests/stack/encrypted-storage.spec.ts, RPS-2954): the master key the stack
+      # started with (run.sh reads e2e/.encrypted/<project>/master-key) and the image with the plugin, which the
+      # spec's recreates of Repsy interpolate.
+      REPSY_E2E_STORAGE_ENCRYPT_KEY: ${REPSY_E2E_STORAGE_ENCRYPT_KEY:-}
+      REPSY_E2E_ENCRYPTED_IMAGE: ${REPSY_E2E_ENCRYPTED_IMAGE:-}
       REPSY_E2E_HOST_DIR: ${REPSY_E2E_HOST_DIR:-${PWD}}
       # The spec restarts and recreates the one Repsy container of its stack, so it never runs in parallel.
       REPSY_E2E_WORKERS: '1'

@@ -128,6 +128,14 @@ the SSO settings it needs (an encryption key and a SAML service provider key pai
 and SSO_HTTP_ALLOWED_HOSTS=keycloak.localhost). For the @sso specs of the ui runner; nothing else runs there (they
 change the one SSO connection of the instance). See README.md "SSO leg".
 
+--encrypted (or REPSY_E2E_ENCRYPTED=1) runs Repsy on encrypted Repsy Cloud storage (docker-compose.stack-encrypted.yml,
+RPS-2954): the image under test with the Repsy Cloud storage plugin in /app/ext and STORAGE_BACKEND=repsy-cloud,
+MinIO in place of B2 and a stub of Repsy Cloud's credentials endpoint. "local up" generates the master key into
+e2e/.encrypted/<project>/master-key and builds the plugin image with repsy-cloud/build-image.sh, which needs
+REPSY_E2E_MONO_DIR (a repsy-mono checkout), unless REPSY_E2E_ENCRYPTED_IMAGE names one that exists. For the
+@smoke specs of the protocol runners, then the @encrypted spec of the stack runner. See README.md "Encrypted
+storage leg".
+
 --tls (or REPSY_E2E_TLS=1) is the third overlay: Repsy's own HTTPS listeners (8443 next to the panel API, 9443
 next to the repo protocols, moved by the port offset; HTTP stays open) with a throwaway CA and certificate
 generated into e2e/.tls/<project> (docker-compose.stack-tls.yml). With the switch set, "run.sh test" and
@@ -179,6 +187,7 @@ OVERLAYS=(
   "proxy|--proxy|REPSY_E2E_PROXY|docker-compose.stack-proxy.yml"
   "probe-ban|--probe-ban|REPSY_E2E_PROBE_BAN|docker-compose.stack-probe-ban.yml"
   "sso|--sso|REPSY_E2E_SSO|docker-compose.stack-sso.yml"
+  "encrypted|--encrypted|REPSY_E2E_ENCRYPTED|docker-compose.stack-encrypted.yml"
 )
 
 # Field $2 (1 name, 2 flag, 3 env switch, 4 file) of the overlay row $1.
@@ -295,6 +304,7 @@ extract_global_options() {
 #   REPSY_E2E_KEYCLOAK_PORT                    host port of the SSO overlay's Keycloak (8380 + offset), the same
 #                                              inside its container, so keycloak.localhost:<port> is one address
 #   REPSY_E2E_SSO_DIR                          where the SSO overlay keeps its generated keys (e2e/.sso/<project>)
+#   REPSY_E2E_ENCRYPTED_DIR                    where the encrypted overlay keeps its master key (e2e/.encrypted/<project>)
 #   REPSY_API_BASE_URL / REPSY_REPO_BASE_URL   what the runners call; the stack also prints the latter
 #                                              in the panel's client snippets (REPO_BASE_URL)
 #   REPSY_E2E_STACK_PROJECT                    the project the stack runner docker-execs into
@@ -336,6 +346,7 @@ derive_stack_env() {
   REPSY_E2E_PROXY_HOSTPORT_PORT=$((9491 + PORT_OFFSET))
   REPSY_E2E_KEYCLOAK_PORT=$((8380 + PORT_OFFSET))
   REPSY_E2E_SSO_DIR="$SCRIPT_DIR/.sso/$PROJECT"
+  REPSY_E2E_ENCRYPTED_DIR="$SCRIPT_DIR/.encrypted/$PROJECT"
   # Whether the user chose the base URLs, which apply_tls_env then leaves alone.
   API_URL_EXPLICIT="${REPSY_API_BASE_URL:+true}"
   REPO_URL_EXPLICIT="${REPSY_REPO_BASE_URL:+true}"
@@ -370,7 +381,7 @@ derive_stack_env() {
   export REPSY_E2E_API_PORT REPSY_E2E_REPO_PORT REPSY_E2E_SCANNER_PORT
   export REPSY_E2E_API_TLS_PORT REPSY_E2E_REPO_TLS_PORT
   export REPSY_E2E_PROXY_API_PORT REPSY_E2E_PROXY_REPO_PORT REPSY_E2E_PROXY_HOSTPORT_PORT
-  export REPSY_E2E_KEYCLOAK_PORT REPSY_E2E_SSO_DIR
+  export REPSY_E2E_KEYCLOAK_PORT REPSY_E2E_SSO_DIR REPSY_E2E_ENCRYPTED_DIR
   export REPSY_API_BASE_URL REPSY_REPO_BASE_URL REPSY_E2E_STACK_PROJECT REPSY_E2E_IMAGE_TAG
 }
 
@@ -427,6 +438,47 @@ apply_proxy_env() {
   # The third listener (X-Forwarded-Host with its port, no X-Forwarded-Port): tests/api/reverse-proxy.spec.ts.
   REPSY_E2E_PROXY_HOSTPORT_URL="https://localhost:$REPSY_E2E_PROXY_HOSTPORT_PORT"
   export REPSY_API_BASE_URL REPSY_REPO_BASE_URL REPSY_E2E_PROXY_HOSTPORT_URL
+}
+
+# The encrypted storage overlay (docker-compose.stack-encrypted.yml, README.md "Encrypted storage leg"): the
+# master key and the image. "local up" ($1 = new) writes a fresh random key for a fresh install, and keeps the one
+# it wrote when the stack's Repsy container still exists: its data volume and database were set up with that key,
+# and a new one would be refused at start ("The storage master key is wrong"). Every other command reads it back, so "test" hands the stack runner the key the stack started with (its specs recreate
+# Repsy with it, and with others). The key is a throwaway of this stack, kept owner-only and git-ignored.
+apply_encrypted_env() {
+  local key_file="$REPSY_E2E_ENCRYPTED_DIR/master-key"
+  if [ "${1:-}" = "new" ] && [ -s "$key_file" ] \
+    && [ -n "$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" --filter label=com.docker.compose.service=repsy)" ]; then
+    echo "Encrypted storage leg: keeping the master key of the existing install (project $PROJECT)"
+  elif [ "${1:-}" = "new" ]; then
+    mkdir -p "$REPSY_E2E_ENCRYPTED_DIR"
+    chmod 700 "$REPSY_E2E_ENCRYPTED_DIR"
+    (umask 077 && head -c 32 /dev/urandom | base64 > "$key_file")
+  fi
+  if [ -s "$key_file" ]; then
+    REPSY_E2E_STORAGE_ENCRYPT_KEY="$(cat "$key_file")"
+  else
+    # "down", "logs" and "ps" interpolate the file too; a key is only needed to start Repsy.
+    REPSY_E2E_STORAGE_ENCRYPT_KEY=""
+  fi
+  REPSY_E2E_ENCRYPTED_IMAGE="${REPSY_E2E_ENCRYPTED_IMAGE:-repsy-os-e2e-encrypted:$REPSY_E2E_IMAGE_TAG}"
+  export REPSY_E2E_STORAGE_ENCRYPT_KEY REPSY_E2E_ENCRYPTED_IMAGE
+}
+
+# "local up --encrypted": the image under test (REPSY_IMAGE, or built from this checkout) plus the Repsy Cloud
+# storage plugin, under REPSY_E2E_ENCRYPTED_IMAGE. An image that exists under that name is used as it is when the
+# variable was set by the caller (CI builds it in a step of its own).
+build_encrypted_image() {
+  if [ -n "${ENCRYPTED_IMAGE_GIVEN:-}" ] && docker image inspect "$REPSY_E2E_ENCRYPTED_IMAGE" > /dev/null 2>&1; then
+    echo "Encrypted storage leg: using $REPSY_E2E_ENCRYPTED_IMAGE as it is"
+    return 0
+  fi
+  local base="${REPSY_IMAGE:-repsy-os-e2e:$REPSY_E2E_IMAGE_TAG}"
+  if [ -z "${REPSY_IMAGE:-}" ]; then
+    # The base stack file alone: the overlay replaces the image of the repsy service and builds nothing.
+    docker compose -p "$PROJECT" -f "$STACK_FILE" build repsy
+  fi
+  "$SCRIPT_DIR/repsy-cloud/build-image.sh" "$base" "$REPSY_E2E_ENCRYPTED_IMAGE"
 }
 
 # Fills TLS_RUN_ARGS with what "docker compose run" adds to a runner container of a TLS stack: the
@@ -608,6 +660,14 @@ cmd_local_up() {
   if overlay_active sso; then
     mkdir -p "$REPSY_E2E_SSO_DIR"
   fi
+  if overlay_active encrypted; then
+    if [ "$USE_H2" = "true" ]; then
+      echo "--encrypted runs on the PostgreSQL stack only (its specs recreate Repsy, and Repsy Cloud's accounts use PostgreSQL)." >&2
+      exit 1
+    fi
+    ENCRYPTED_IMAGE_GIVEN="${REPSY_E2E_ENCRYPTED_IMAGE:-}"
+    apply_encrypted_env new
+  fi
   stack_args
   guard_stack_owner up
   local db_label="postgres" overlay_label="" name
@@ -623,6 +683,9 @@ cmd_local_up() {
   # and `--build` would replace it with a local build under the same tag.
   if overlay_active upgrade; then
     up_upgrade_stack
+  elif overlay_active encrypted; then
+    build_encrypted_image
+    docker compose "${STACK_ARGS[@]}" up -d --wait
   elif [ -n "${REPSY_IMAGE:-}" ]; then
     docker compose "${STACK_ARGS[@]}" up -d --wait
   else
@@ -650,6 +713,9 @@ cmd_local_up() {
   if overlay_active sso; then
     echo "SSO overlay on: Keycloak on http://keycloak.localhost:$REPSY_E2E_KEYCLOAK_PORT (admin/admin, realm repsy-e2e); run REPSY_E2E_SSO=1 ./run.sh test --protocol ui --grep @sso, nothing else"
   fi
+  if overlay_active encrypted; then
+    echo "Encrypted storage overlay on: $REPSY_E2E_ENCRYPTED_IMAGE, STORAGE_BACKEND=repsy-cloud on MinIO; run REPSY_E2E_ENCRYPTED=1 ./run.sh test --protocol maven,npm,cargo,nuget,docker,helm,pypi,go,ruby --grep @smoke, then REPSY_E2E_ENCRYPTED=1 ./run.sh test --protocol stack --grep @encrypted last (it restarts Repsy with other keys)"
+  fi
   if overlay_active limits; then
     echo "Limits overlay on: uploads over 64 KiB are refused (413); run REPSY_E2E_LIMITS=1 ./run.sh test --protocol pypi,helm,nuget,ruby,cargo,go,api --grep @limits, one runner per call"
   fi
@@ -668,6 +734,7 @@ cmd_local_down() {
   parse_stack_flags down "$@"
   overlay_active tls && apply_tls_env
   overlay_active proxy && apply_proxy_env
+  overlay_active encrypted && apply_encrypted_env
   stack_args
   guard_stack_owner down
   # Compose interpolates the whole file for every command, "down" included, and the stack file
@@ -682,6 +749,7 @@ cmd_local_logs() {
   parse_stack_flags logs "$@"
   overlay_active tls && apply_tls_env
   overlay_active proxy && apply_proxy_env
+  overlay_active encrypted && apply_encrypted_env
   stack_args
   REPSY_ADMIN_PASSWORD="${REPSY_ADMIN_PASSWORD:-unused}" docker compose "${STACK_ARGS[@]}" logs --no-color --timestamps
 }
@@ -690,6 +758,7 @@ cmd_local_ps() {
   parse_stack_flags ps "$@"
   overlay_active tls && apply_tls_env
   overlay_active proxy && apply_proxy_env
+  overlay_active encrypted && apply_encrypted_env
   stack_args
   REPSY_ADMIN_PASSWORD="${REPSY_ADMIN_PASSWORD:-unused}" docker compose "${STACK_ARGS[@]}" ps -a
 }
@@ -788,6 +857,7 @@ cmd_test() {
   export REPSY_E2E_OPT_IN="${REPSY_E2E_OPT_IN:-}"
   env_switch_on "${REPSY_E2E_TLS:-}" && apply_tls_env
   env_switch_on "${REPSY_E2E_PROXY:-}" && apply_proxy_env
+  env_switch_on "${REPSY_E2E_ENCRYPTED:-}" && apply_encrypted_env
   tls_run_args
 
   if [ -z "${REPSY_E2E_RUN_ID:-}" ]; then

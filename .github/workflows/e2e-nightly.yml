@@ -18,16 +18,16 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "Which legs to run: ui (panel UI, PostgreSQL), wire (protocol runners, PostgreSQL), h2 (the embedded-H2 stack: @smoke of every wire runner, the full catalog of one rotating runner and the complete panel UI suite), scanner (the @scanner specs of the ui runner and of the npm-clients, docker, maven and pypi runners against the stub scanner stack), throttle (the @throttle specs of the stack and ui runners against the auth-throttle stack), limits (the @limits specs of the pypi, helm, nuget, ruby, cargo, go, npm, npm-clients and api runners against the tiny-upload-limit stack), browsers (@smoke of the panel UI in Firefox and in WebKit), proxy (@smoke of the panel UI and the @proxy specs of the ui and api runners behind an nginx reverse proxy that terminates TLS), upgrade (the previous release on a populated volume, upgraded to this image: PostgreSQL and H2), trivy (the @trivy contract spec of the api runner against the real repsy-scanner-trivy), tls (@smoke of every runner but stack over Repsy's own https listeners, every client trusting the generated CA, the ui runners in browsers that ignore the certificate error), probe-ban (@smoke of every protocol runner and of the panel against the strict probe-ban stack, where one counted request bans a client, plus the @probe-ban spec of the stack runner), sso (the @sso specs of the ui runner against a stack with a real identity provider, Keycloak: OIDC and SAML sign-in, allowed domains, access rules, require SSO, suspension) or all"
+        description: "Which legs to run: ui (panel UI, PostgreSQL), wire (protocol runners, PostgreSQL), h2 (the embedded-H2 stack: @smoke of every wire runner, the full catalog of one rotating runner and the complete panel UI suite), scanner (the @scanner specs of the ui runner and of the npm-clients, docker, maven and pypi runners against the stub scanner stack), throttle (the @throttle specs of the stack and ui runners against the auth-throttle stack), limits (the @limits specs of the pypi, helm, nuget, ruby, cargo, go, npm, npm-clients and api runners against the tiny-upload-limit stack), browsers (@smoke of the panel UI in Firefox and in WebKit), proxy (@smoke of the panel UI and the @proxy specs of the ui and api runners behind an nginx reverse proxy that terminates TLS), upgrade (the previous release on a populated volume, upgraded to this image: PostgreSQL and H2), trivy (the @trivy contract spec of the api runner against the real repsy-scanner-trivy), tls (@smoke of every runner but stack over Repsy's own https listeners, every client trusting the generated CA, the ui runners in browsers that ignore the certificate error), probe-ban (@smoke of every protocol runner and of the panel against the strict probe-ban stack, where one counted request bans a client, plus the @probe-ban spec of the stack runner), sso (the @sso specs of the ui runner against a stack with a real identity provider, Keycloak: OIDC and SAML sign-in, allowed domains, access rules, require SSO, suspension), encrypted (Repsy OS on encrypted Repsy Cloud storage: the Repsy Cloud storage plugin, MinIO and a stub of the credentials endpoint; @smoke of the nine protocol runners, then the @encrypted spec of the stack runner: ciphertext in the bucket, read-only key, Repsy Cloud unreachable, wrong key, rotation, recovery file) or all"
         type: choice
-        options: [all, ui, wire, h2, scanner, throttle, limits, browsers, proxy, upgrade, trivy, tls, probe-ban, sso]
+        options: [all, ui, wire, h2, scanner, throttle, limits, browsers, proxy, upgrade, trivy, tls, probe-ban, sso, encrypted]
         default: all
       protocol:
         description: "Only these runner services, comma separated (skeleton,maven,npm,npm-clients,cargo,nuget,docker,helm,pypi,go,ruby,stack,api,ui,ui-firefox,ui-webkit,ui-visual). Empty: every runner of the chosen legs"
         type: string
         default: ""
       grep:
-        description: "Playwright --grep pattern, e.g. @smoke. Empty: the whole suite (the h2 and tls legs then keep their default, @smoke; the h2-ui leg runs the whole panel UI suite). The scanner, throttle, limits and trivy legs ignore it and always run @scanner, @throttle, @limits and @trivy. The probe-ban leg ignores it too: it always runs @smoke on the protocol runners and the panel and @probe-ban on the stack runner. So does the sso leg: it always runs @sso. The browsers leg keeps its own filter on top of it (@smoke, @tls and the keyboard walkthrough)"
+        description: "Playwright --grep pattern, e.g. @smoke. Empty: the whole suite (the h2 and tls legs then keep their default, @smoke; the h2-ui leg runs the whole panel UI suite). The scanner, throttle, limits and trivy legs ignore it and always run @scanner, @throttle, @limits and @trivy. The probe-ban leg ignores it too: it always runs @smoke on the protocol runners and the panel and @probe-ban on the stack runner. So does the sso leg: it always runs @sso. And the encrypted leg: @smoke on the protocol runners, @encrypted on the stack runner. The browsers leg keeps its own filter on top of it (@smoke, @tls and the keyboard walkthrough)"
         type: string
         default: ""
       h2_full:
@@ -165,6 +165,12 @@ jobs:
               # specs of the ui runner, which sign in through it over OIDC and SAML. They change the one SSO connection of
               # the instance (and require SSO for a while), so nothing else runs on that stack; the grep input does not apply.
               "sso": ("sso", "--sso", ["ui"], "@sso", 30, "sso", False),
+              # Repsy OS on encrypted Repsy Cloud storage (README.md "Encrypted storage leg", RPS-2954): the image with the
+              # Repsy Cloud storage plugin (built from repsy-mono in the steps of this leg), STORAGE_BACKEND=repsy-cloud,
+              # MinIO in place of B2 and a stub of the credentials endpoint. The @smoke set of the nine protocol runners proves
+              # every client on encrypted storage; the stack runner goes LAST with its @encrypted spec, which reads the raw
+              # bucket and recreates Repsy with other keys. The grep input does not apply.
+              "encrypted": ("encrypted", "--encrypted", ["maven", "npm", "cargo", "nuget", "docker", "helm", "pypi", "go", "ruby", "stack"], "@smoke", 75, "encrypted", False),
               # The tiny-upload-limit overlay (README.md "Size-limit leg"): 64 KiB on every configurable upload
               # limit, so only the opted-in @limits specs run there (any other suite would be refused for
               # every package over 64 KiB). One over-limit push per real client: pypi, helm, nuget, ruby, cargo,
@@ -207,11 +213,11 @@ jobs:
 
           # leg -> the env switches the `test` step sets (README.md "Stack overlays": `up` takes the flag,
           # `test` the env switch, and with it the https URLs).
-          SWITCHES = {"tls": "REPSY_E2E_TLS=1", "proxy": "REPSY_E2E_PROXY=1"}
+          SWITCHES = {"tls": "REPSY_E2E_TLS=1", "proxy": "REPSY_E2E_PROXY=1", "encrypted": "REPSY_E2E_ENCRYPTED=1"}
           # leg -> the spec file that proves the opt-in reached a runner: legs whose runners skip cases of
           # their own (the go TLS-shim case cannot run over https) cannot demand zero skips, so the check
           # only fails when THIS file's cases skipped.
-          OPT_IN_PROBE = {"tls": "tls-listeners.spec.ts", "probe-ban": "probe-ban.spec.ts"}
+          OPT_IN_PROBE = {"tls": "tls-listeners.spec.ts", "probe-ban": "probe-ban.spec.ts", "encrypted": "encrypted-storage.spec.ts"}
 
           # leg -> {runner: --grep} where a runner must not take the leg's default grep ("" is the whole
           # catalog). Ignored when the grep input is given: that one is the person's choice. The stack
@@ -231,6 +237,7 @@ jobs:
               "tls": {"maven": PR_CELLS, "npm": PR_CELLS, **{r: "@smoke|@tls" for r in UI}},
               "proxy": {"api": "@proxy"},
               "probe-ban": {"stack": "@probe-ban"},
+              "encrypted": {"stack": "@encrypted"},
           }
 
           def fail(msg):
@@ -354,9 +361,11 @@ jobs:
 
       - name: Remove the images of earlier runs
         run: |
-          docker images --format '{{.Repository}}:{{.Tag}}' repsy-os-e2e \
-            | { grep ':ci-' || true; } | { grep -v ":ci-${GITHUB_RUN_ID}\$" || true; } \
-            | xargs -r docker rmi || true
+          for repository in repsy-os-e2e repsy-os-e2e-encrypted; do
+            docker images --format '{{.Repository}}:{{.Tag}}' "$repository" \
+              | { grep ':ci-' || true; } | { grep -v ":ci-${GITHUB_RUN_ID}\$" || true; } \
+              | xargs -r docker rmi || true
+          done
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
@@ -438,6 +447,9 @@ jobs:
       # The release the upgrade legs start from (empty: PREVIOUS_RELEASE, e2e/src/upgrade/previous-release.ts);
       # read by `run.sh local up --upgrade` and forwarded to the stack runner.
       REPSY_E2E_UPGRADE_FROM: ${{ inputs.upgrade_from }}
+      # The encrypted leg's image: REPSY_IMAGE plus the Repsy Cloud storage plugin, built by its own steps below;
+      # run.sh starts it as it is. No other leg reads it.
+      REPSY_E2E_ENCRYPTED_IMAGE: repsy-os-e2e-encrypted:ci-${{ github.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -469,6 +481,61 @@ jobs:
       # RPS-2976: MAVEN_MIRROR_URL for the runner image builds (docker-compose.runners.yml).
       - name: Select the Maven Central mirror
         uses: ./.github/actions/maven-mirror
+
+      # The encrypted leg (README.md "Encrypted storage leg", RPS-2954). The Repsy Cloud storage plugin lives in the
+      # private repsyio/repsy-mono: it is checked out with the repsy-release-bot App token (installed on repsy-mono,
+      # Contents read is all it needs here), with THIS checkout in its repsy/repsy-os folder, so the plugin compiles
+      # against the code under test, and built the way repsy-mono's deploy-repsy-os-s3.yml builds it. Its BOM import
+      # reads the private repsy-ext-maven registry: REPSY_EXT_MAVEN_USERNAME and REPSY_EXT_MAVEN_TOKEN (the read
+      # token repsy-mono uses), else the REPSY_REGISTRY_* pair of this repository. Nothing is pushed anywhere.
+      - name: Create the repsy-mono read token
+        id: mono-token
+        if: matrix.leg == 'encrypted'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.REPSY_BOT_APP_ID }}
+          private-key: ${{ secrets.REPSY_BOT_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: repsy-mono
+
+      - name: Check out repsy-mono (the storage plugin)
+        if: matrix.leg == 'encrypted'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: repsyio/repsy-mono
+          token: ${{ steps.mono-token.outputs.token }}
+          path: .e2e-mono
+          submodules: false
+          persist-credentials: false
+
+      - name: Check out this commit as repsy-mono's repsy/repsy-os
+        if: matrix.leg == 'encrypted'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: .e2e-mono/repsy/repsy-os
+          submodules: false
+          persist-credentials: false
+
+      - name: Set up JDK for the storage plugin
+        if: matrix.leg == 'encrypted'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: "25"
+          distribution: "temurin"
+          cache: maven
+          cache-dependency-path: .e2e-mono/**/pom.xml
+
+      - name: Build the image with the storage plugin
+        if: matrix.leg == 'encrypted'
+        env:
+          REPSY_EXT_MAVEN_USERNAME: ${{ secrets.REPSY_EXT_MAVEN_USERNAME || secrets.REPSY_REGISTRY_USERNAME }}
+          REPSY_EXT_MAVEN_TOKEN: ${{ secrets.REPSY_EXT_MAVEN_TOKEN || secrets.REPSY_REGISTRY_TOKEN }}
+          REPSY_E2E_MONO_DIR: ${{ github.workspace }}/.e2e-mono
+          # The repsy-ext-maven server reads the two variables above (the file names them, holds no value).
+          REPSY_E2E_MAVEN_SETTINGS: ${{ github.workspace }}/e2e/repsy-cloud/maven-settings.xml
+          # The docker driver sees the image of the `image` job in the local store (a docker-container builder does not).
+          BUILDX_BUILDER: default
+        run: ./repsy-cloud/build-image.sh "$REPSY_IMAGE" "$REPSY_E2E_ENCRYPTED_IMAGE"
 
       - name: Start the stack
         id: up
