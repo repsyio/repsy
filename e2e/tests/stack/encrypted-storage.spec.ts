@@ -83,6 +83,8 @@ const POLL = { timeout: KEY_CHANGE_TIMEOUT_MS, intervals: [1_000, 2_000, 3_000] 
 let panelApi: PanelBackend;
 let seeder: Seeder;
 let originalStack: ComposeFiles;
+/** The master key Repsy runs on: the stack's, until the rotation case retires it. */
+let activeKey = '';
 let packages: Package[] = [];
 /** The Maven repo of the marker file and of the raw uploads of the read-only case. */
 let rawRepo: string;
@@ -244,6 +246,7 @@ test.describe.serial(
     test.beforeAll(async () => {
       test.setTimeout(600_000);
       originalStack = await currentComposeFiles();
+      activeKey = stackMasterKey();
       panelApi = await createPanelBackend();
       await relogin();
       seeder = new Seeder(panelApi, perTestRunId(env.runId, 36, 1));
@@ -272,7 +275,7 @@ test.describe.serial(
       await setCloudReachable(true);
       await setCloudKeyMode('rw');
       // Not restoreStack: it needs a running container, and a failed case may have left Repsy exited.
-      await startWithKeys(stackMasterKey());
+      await startWithKeys(activeKey);
       await seeder.cleanup();
     });
 
@@ -394,11 +397,15 @@ test.describe.serial(
       await expectEverythingReadable('after the start with the right key');
     });
 
+    // A rotation retires the stack's key for good: a retired key id never comes back, so there is no rotating back.
+    // The cases after it run on the new key, and the stack ends on a key only this spec knew:
+    // `./run.sh local down --encrypted` before the next run (README "Encrypted storage leg").
     test('master key rotation with STORAGE_ENCRYPT_KEY_PREVIOUS rewraps the keys; the old key no longer starts Repsy', async () => {
-      const original = stackMasterKey();
+      const original = activeKey;
       const next = randomBytes(32).toString('base64');
 
       await startWithKeys(next, original);
+      activeKey = next;
       expect((await encryptionInfo()).keyId, 'the new key is active').toBe(masterKeyId(next));
       await expectEverythingReadable('right after the rotation');
 
@@ -409,12 +416,8 @@ test.describe.serial(
         { REPSY_E2E_STORAGE_ENCRYPT_KEY: original },
         'The storage master key is wrong',
       );
-
-      // Back to the key of the stack, the same way, so the leg ends where it began.
-      await startWithKeys(original, next);
-      await startWithKeys(original);
-      expect((await encryptionInfo()).keyId).toBe(masterKeyId(original));
-      await expectEverythingReadable('after rotating back');
+      await startWithKeys(next);
+      expect((await encryptionInfo()).keyId).toBe(masterKeyId(next));
     });
 
     test('the recovery file restores a new install whose local disk was lost', async () => {
@@ -427,9 +430,7 @@ test.describe.serial(
         'no-store',
       );
       const recoveryFile = await res.text();
-      expect(recoveryFile, 'the file names the active key').toContain(
-        masterKeyId(stackMasterKey()),
-      );
+      expect(recoveryFile, 'the file names the active key').toContain(masterKeyId(activeKey));
 
       // The new install: a fresh /app/data, no STORAGE_ENCRYPT_KEY. The database and the bucket are the old ones.
       const container = await expectStartRefused(
@@ -445,7 +446,7 @@ test.describe.serial(
       await relogin();
       const info = await encryptionInfo();
       expect(info.keyId, 'the restored key is the one the installation was set up with').toBe(
-        masterKeyId(stackMasterKey()),
+        masterKeyId(activeKey),
       );
       await expectEverythingReadable('after the restore from the recovery file');
     });

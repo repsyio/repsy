@@ -5277,13 +5277,16 @@ and a raw Maven PUT of a marker file (a run-unique plaintext, repeated):
 | Repsy Cloud unreachable   | stub stopped: the key Repsy holds keeps working, then storage calls answer 503 with `Retry-After` once it is stale; Repsy recovers by itself when the stub is back                                                                                  |
 | Start without Repsy Cloud | restarted while the stub is stopped, Repsy starts and answers 503; it serves as soon as the stub answers                                                                                                                                            |
 | Wrong key                 | recreated with another `STORAGE_ENCRYPT_KEY`, Repsy exits with `The storage master key is wrong`; the right key starts it and everything reads back                                                                                                 |
-| Rotation                  | `STORAGE_ENCRYPT_KEY` new + `STORAGE_ENCRYPT_KEY_PREVIOUS` old: the new key id is active and everything reads back; the old key alone is refused; the spec rotates back the same way                                                                |
+| Rotation                  | `STORAGE_ENCRYPT_KEY` new + `STORAGE_ENCRYPT_KEY_PREVIOUS` old: the new key id is active and everything reads back; the old key alone is refused; no rotating back (a retired key never returns), so the stack ends on the spec's key |
 | Recovery file             | the recovery file is downloaded (`no-store`); a recreate on a fresh `/app/data` without a key exits with `master key is missing`; the file copied to the key file's place (0600, `appuser`) starts it with the original key id, everything readable |
 
 The stub is the default. `REPSY_E2E_CLOUD_URL` and `REPSY_E2E_CLOUD_STORAGE_TOKEN` point Repsy at a real Repsy Cloud
 instead: repsy-mono's cloud-local stack with its vault overlay, where the real `POST /api/storage/credentials` mints
 the keys (repsy-mono `repsy/repsy-cloud/e2e/README.md`, "Encrypted storage leg"). Run only the clients' `@smoke` then:
 `encrypted-storage.spec.ts` drives the stub.
+
+The spec's rotation case retires the stack's master key for good (a retired key never comes back) and leaves Repsy on
+a key that only the spec knew, so run `./run.sh local down --encrypted` before the next `local up --encrypted`.
 
 Not covered here yet: the encrypted database backup (E11, repsyio/repsy#1472, open) and the migration of an existing
 install onto this storage, which waits for the plugin's migration target (RPS-2975). The nightly `encrypted` leg
