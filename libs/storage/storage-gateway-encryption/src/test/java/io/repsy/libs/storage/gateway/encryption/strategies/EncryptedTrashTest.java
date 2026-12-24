@@ -254,14 +254,20 @@ class EncryptedTrashTest {
     write(storage, this.path(POM), "pom");
     write(storage, this.path(LONG), "long");
     storage.delete(this.path(POM));
+    final var pomEntry = storage.listTrash(this.path("")).getFirst().id();
 
     storage.delete(this.path(""));
 
     assertThat(this.names(storage, "")).isEmpty();
     final var entries = storage.listTrash(this.path(""));
     assertThat(entries).hasSize(2);
+    // Both deletes may fall in the same millisecond, so the entry is found by its id, not its
+    // order.
+    final var repoEntry =
+        entries.stream().map(TrashEntry::id).filter(id -> !id.equals(pomEntry)).findFirst();
+    assertThat(repoEntry).isPresent();
 
-    storage.restore(this.path(""), entries.getLast().id());
+    storage.restore(this.path(""), repoEntry.orElseThrow());
 
     assertThat(read(storage, this.path(JAR))).isEqualTo("jar");
     assertThat(read(storage, this.path(LONG))).isEqualTo("long");
