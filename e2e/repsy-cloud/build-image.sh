@@ -44,7 +44,12 @@ PLUGIN_DIR="$MONO_DIR/repsy/repsy-os-storage-s3"
 
 if [ "${REPSY_E2E_PLUGIN_BUILT:-}" != "1" ]; then
   echo "Building the Repsy Cloud storage plugin in $MONO_DIR (against $(git -C "$MONO_DIR/repsy/repsy-os" log -1 --format='%h %s' 2>/dev/null || echo 'its repsy/repsy-os'))"
-  mvn -B -ntp -q -f "$MONO_DIR/pom.xml" package -pl repsy/repsy-os-storage-s3 -am \
+  # REPSY_E2E_MAVEN_SETTINGS: a settings file in place of ~/.m2/settings.xml (CI: maven-settings.xml next to this script).
+  settings=()
+  if [ -n "${REPSY_E2E_MAVEN_SETTINGS:-}" ]; then
+    settings=(-s "$REPSY_E2E_MAVEN_SETTINGS")
+  fi
+  mvn -B -ntp -q "${settings[@]}" -f "$MONO_DIR/pom.xml" package -pl repsy/repsy-os-storage-s3 -am \
     -DskipTests -Dcheckstyle.skip -Dfmt.skip -Drat.skip -Djacoco.skip -Dspotbugs.skip -Dmaven.javadoc.skip
 fi
 test -f "$PLUGIN_DIR/target/repsy-os-storage-s3.jar"

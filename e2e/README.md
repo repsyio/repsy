@@ -5291,7 +5291,8 @@ a key that only the spec knew, so run `./run.sh local down --encrypted` before t
 Not covered here yet: the encrypted database backup (E11, repsyio/repsy#1472, open) and the migration of an existing
 install onto this storage, which waits for the plugin's migration target (RPS-2975). The nightly `encrypted` leg
 builds the plugin from repsy-mono with the `repsy-release-bot` App token and the `repsy-ext-maven` read credentials
-(`REPSY_EXT_MAVEN_USERNAME`/`REPSY_EXT_MAVEN_TOKEN`, else `REPSY_REGISTRY_*`) and pushes nothing.
+(`REPSY_EXT_MAVEN_USERNAME`/`REPSY_EXT_MAVEN_TOKEN`, else `REPSY_REGISTRY_*`), which
+`repsy-cloud/maven-settings.xml` reads from the environment (`REPSY_E2E_MAVEN_SETTINGS`), and pushes nothing.
 
 ## TLS stack (RPS-1474)
 

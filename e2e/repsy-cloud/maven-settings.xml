@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  RPS-2954: the Maven settings of the encrypted nightly leg's plugin build (build-image.sh, REPSY_E2E_MAVEN_SETTINGS).
+  The plugin's dependencies come from repsy-ext-maven, read with the credentials CI puts in the environment; this
+  file names the variables only, never a value. Local builds keep their own ~/.m2/settings.xml (repsy-mono's AGENTS.md).
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+  <servers>
+    <server>
+      <id>repsy-ext-maven</id>
+      <username>${env.REPSY_EXT_MAVEN_USERNAME}</username>
+      <password>${env.REPSY_EXT_MAVEN_TOKEN}</password>
+    </server>
+  </servers>
+</settings>

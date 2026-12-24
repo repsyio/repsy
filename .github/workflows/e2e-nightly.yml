@@ -518,9 +518,6 @@ jobs:
           distribution: "temurin"
           cache: maven
           cache-dependency-path: .e2e-mono/**/pom.xml
-          server-id: repsy-ext-maven
-          server-username: REPSY_EXT_MAVEN_USERNAME
-          server-password: REPSY_EXT_MAVEN_TOKEN
 
       - name: Build the image with the storage plugin
         if: matrix.leg == 'encrypted'
@@ -528,6 +525,8 @@ jobs:
           REPSY_EXT_MAVEN_USERNAME: ${{ secrets.REPSY_EXT_MAVEN_USERNAME || secrets.REPSY_REGISTRY_USERNAME }}
           REPSY_EXT_MAVEN_TOKEN: ${{ secrets.REPSY_EXT_MAVEN_TOKEN || secrets.REPSY_REGISTRY_TOKEN }}
           REPSY_E2E_MONO_DIR: ${{ github.workspace }}/.e2e-mono
+          # The repsy-ext-maven server reads the two variables above (the file names them, holds no value).
+          REPSY_E2E_MAVEN_SETTINGS: ${{ github.workspace }}/e2e/repsy-cloud/maven-settings.xml
           # The docker driver sees the image of the `image` job in the local store (a docker-container builder does not).
           BUILDX_BUILDER: default
         run: ./repsy-cloud/build-image.sh "$REPSY_IMAGE" "$REPSY_E2E_ENCRYPTED_IMAGE"
