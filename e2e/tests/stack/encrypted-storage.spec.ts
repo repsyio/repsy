@@ -203,7 +203,12 @@ async function startWithKeys(key: string, previous = ''): Promise<void> {
       REPSY_E2E_STORAGE_ENCRYPT_KEY_PREVIOUS: previous,
     },
   });
-  expect(outcome.state, 'Repsy starts with the key').toBe('healthy');
+  // A start that fails says why in the assertion: the ERROR lines of Repsy's log (key ids only, never a key).
+  const why =
+    outcome.state === 'healthy'
+      ? ''
+      : (await logLinesContaining(outcome.container, 'ERROR')).slice(-5).join('\n');
+  expect(outcome.state, `Repsy starts with the key${why ? `: ${why}` : ''}`).toBe('healthy');
   await relogin();
 }
 
