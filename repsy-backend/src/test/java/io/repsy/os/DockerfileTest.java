@@ -177,6 +177,16 @@ class DockerfileTest {
   }
 
   @Test
+  @DisplayName("RPS-2971: the image has the PostgreSQL 18 client and a restore command")
+  void imageCarriesTheBackupClientAndTheRestoreCommand() throws IOException {
+    assertThat(read(ROOT.resolve("Dockerfile")))
+        .contains("RUN apk add --no-cache postgresql18-client");
+    assertThat(read(ROOT.resolve("entrypoint.sh")))
+        .contains("if [ \"${1:-}\" = \"restore\" ]; then")
+        .contains("export REPSY_BACKUP_RESTORE=\"${2:-latest}\"");
+  }
+
+  @Test
   @DisplayName(
       "RPS-2646: every JVM the images start turns off the Base64 intrinsic (CVE-2026-114938)")
   void everyJvmStartTurnsOffTheBase64Intrinsic() throws IOException {

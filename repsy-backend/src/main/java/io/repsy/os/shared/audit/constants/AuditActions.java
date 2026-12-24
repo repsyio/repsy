@@ -156,6 +156,25 @@ public final class AuditActions {
   public static final String STORAGE_KEY_SHRED = "storage-key.shred";
 
   /**
+   * A database backup started by an ADMIN in the panel (RPS-2971). The target is the database
+   * dialect; the backup itself is recorded by {@link #DATABASE_BACKUP_CREATE} when it is stored.
+   */
+  public static final String DATABASE_BACKUP_START = "database-backup.start";
+
+  /**
+   * A database backup encrypted and stored, or a failed one (outcome {@code FAILED}, details:
+   * {@code reason}), scheduled or started in the panel (RPS-2971, actor {@code system}). The target
+   * is the name of the backup object.
+   */
+  public static final String DATABASE_BACKUP_CREATE = "database-backup.create";
+
+  /**
+   * A database backup restored into the empty database of this start (RPS-2971, {@code
+   * REPSY_BACKUP_RESTORE}, actor {@code system}). The target is the name of the backup object.
+   */
+  public static final String DATABASE_BACKUP_RESTORE = "database-backup.restore";
+
+  /**
    * A run of the migration to encrypted storage started or taken up again (RPS-2970). The target is
    * the run id; details: {@code to}, the target backend, and {@code method} {@code full} or {@code
    * sync}.

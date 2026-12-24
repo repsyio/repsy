@@ -15,10 +15,13 @@
  */
 package io.repsy.os.shared.storage.keys;
 
+import com.google.crypto.tink.subtle.Hkdf;
 import io.repsy.os.shared.crypto.CryptoProperties;
 import io.repsy.os.shared.crypto.SecretCipherException;
 import io.repsy.os.shared.crypto.SecretCipherService;
 import io.repsy.os.shared.storage.utils.RecoveryFileUtils;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.util.Base64;
 import java.util.Map;
 
@@ -30,11 +33,15 @@ import java.util.Map;
  */
 public final class LocalKeyWrapper implements KeyWrapper {
 
+  private static final int DERIVED_KEY_LENGTH = 32;
+
   private final String keyId;
+  private final byte[] masterKey;
   private final SecretCipherService cipher;
 
   public LocalKeyWrapper(final byte[] masterKey) {
     this.keyId = RecoveryFileUtils.keyIdOf(masterKey);
+    this.masterKey = masterKey.clone();
     this.cipher =
         new SecretCipherService(
             new CryptoProperties(
@@ -64,6 +71,20 @@ public final class LocalKeyWrapper implements KeyWrapper {
     }
 
     return Base64.getDecoder().decode(base64);
+  }
+
+  @Override
+  public byte[] deriveKey(final String purpose) {
+    try {
+      return Hkdf.computeHkdf(
+          "HMACSHA256",
+          this.masterKey,
+          new byte[0],
+          purpose.getBytes(StandardCharsets.UTF_8),
+          DERIVED_KEY_LENGTH);
+    } catch (final GeneralSecurityException e) {
+      throw new IllegalStateException("HKDF-SHA-256 is not available", e);
+    }
   }
 
   @Override

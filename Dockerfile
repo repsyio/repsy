@@ -150,6 +150,10 @@ FROM eclipse-temurin:25-jre-alpine
 
 WORKDIR /app
 
+# RPS-2971: pg_dump and pg_restore of the database backup with PostgreSQL. A client takes servers of
+# its own major version and older ones, so it follows the newest server major README supports.
+RUN apk add --no-cache postgresql18-client
+
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup && \
     mkdir -p /app/data/password-reset /app/data/storage /app/certs && \
     chown -R appuser:appgroup /app/data /app/certs

@@ -1264,6 +1264,52 @@ paths:
         required: true
         schema:
           type: string
+  "/api/database-backups":
+    get:
+      tags:
+        - database-backups
+      operationId: getDatabaseBackups
+      summary: Get the database backup and the stored backups
+      description: >-
+        The encrypted database backup (RPS-2971): whether it is on (`REPSY_BACKUP_ENABLED`, by
+        default with the `repsy-cloud` storage backend only), its schedule, how many backups it
+        keeps, where, the outcome of the last runs since the start, and the stored backups, newest
+        first. A backup is encrypted with a key derived from the storage master key; `currentKey`
+        tells whether the current recovery file opens it. ADMIN only, with a login.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DatabaseBackupInfo"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+  "/api/database-backups/actions/run":
+    post:
+      tags:
+        - database-backups
+      operationId: runDatabaseBackup
+      summary: Back up the database now
+      description: >-
+        Starts a backup in the background (RPS-2971), outside the schedule; the `Location` header is
+        the backup state, which lists the new backup once it is stored. 409
+        `databaseBackupDisabled` while the backup is off; 409 `databaseBackupRunning` while one
+        runs. Recorded in the audit log as `database-backup.start`, and the stored backup as
+        `database-backup.create`. ADMIN only, with a login.
+      x-forbidden-by: [role, token-scope]
+      responses:
+        '202':
+          "$ref": "#/components/responses/Accepted"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '409':
+          "$ref": "#/components/responses/Conflict"
   "/api/storage-migration":
     get:
       tags:
@@ -8667,6 +8713,9 @@ components:
         - storage-key.rekey-start
         - storage-key.rekey-finish
         - storage-key.shred
+        - database-backup.start
+        - database-backup.create
+        - database-backup.restore
         - storage-migration.start
         - storage-migration.stop
         - storage-migration.finish
@@ -8726,8 +8775,7 @@ components:
             What was acted on: `session`, `user`, `access-token`, `deploy-token`, `repo`,
             `key-store`, `public-key`, `retention-policy`, `cleanup-policy`, `team`,
             `sso-connection`, `storage-master-key`, `storage-repo-key`, `storage-migration`,
-            `package` or
-            `package-version`.
+            `database-backup`, `package` or `package-version`.
         targetName:
           type: string
         repoName:
@@ -9053,6 +9101,8 @@ components:
             - ssoSamlNotConfigured
             - storageEncryptionDisabled
             - storageEncryptionSetupRequired
+            - databaseBackupDisabled
+            - databaseBackupRunning
             - storageKeyRotationNotPending
             - storageKeyRotationPending
             - storageMasterKeyExists
@@ -9606,6 +9656,76 @@ components:
       required:
         - enabled
         - state
+    DatabaseBackupInfo:
+      type: object
+      description: The encrypted database backup (RPS-2971) and the backups in its store.
+      properties:
+        enabled:
+          type: boolean
+        running:
+          type: boolean
+          description: Whether a backup runs now.
+        dialect:
+          type: string
+          description: The database the backups are of, `h2` or `postgresql`.
+        schedule:
+          type: string
+          description: When the backup runs, a Spring cron expression (`REPSY_BACKUP_CRON`).
+        keep:
+          type: integer
+          format: int32
+          description: How many backups are kept (`REPSY_BACKUP_KEEP`).
+        store:
+          type: string
+          description: Where the backups are kept; absent while the backup is off.
+        lastSuccessAt:
+          type: string
+          format: date-time
+          description: When the last backup since the start was stored.
+        lastFailureAt:
+          type: string
+          format: date-time
+          description: When the last backup since the start failed.
+        lastError:
+          type: string
+          description: Why the last failed backup failed.
+        backups:
+          type: array
+          description: The stored backups, newest first; empty while the backup is off.
+          items:
+            "$ref": "#/components/schemas/DatabaseBackupItem"
+      required:
+        - enabled
+        - running
+        - dialect
+        - schedule
+        - keep
+        - backups
+    DatabaseBackupItem:
+      type: object
+      properties:
+        name:
+          type: string
+          description: The name of the backup object, which `REPSY_BACKUP_RESTORE` takes.
+        createdAt:
+          type: string
+          format: date-time
+        keyId:
+          type: string
+          description: The id of the master key the backup key was derived from.
+        currentKey:
+          type: boolean
+          description: Whether the master key in use, and so the current recovery file, opens it.
+        size:
+          type: integer
+          format: int64
+          description: The size of the encrypted backup in bytes.
+      required:
+        - name
+        - createdAt
+        - keyId
+        - currentKey
+        - size
     StorageMigrationUnavailableReason:
       type: string
       description: >-
