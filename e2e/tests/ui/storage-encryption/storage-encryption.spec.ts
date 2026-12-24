@@ -114,6 +114,10 @@ test.describe('KEY-01 storage encryption key page', { tag: ['@cloud-skip'] }, ()
     await expect(adminPage.getByTestId('storage-encryption-key-file-note')).toContainText(
       'not a stolen disk',
     );
+    // RPS-2970: the stubs leave /api/storage-migration to the stack, which sets no STORAGE_MIGRATION_TARGET.
+    await expect(adminPage.getByTestId('storage-encryption-migration-unavailable')).toContainText(
+      'STORAGE_MIGRATION_TARGET',
+    );
 
     await adminPage.getByTestId('storage-encryption-generate').click();
     await expect(adminPage.getByTestId('storage-encryption-state')).toHaveText(

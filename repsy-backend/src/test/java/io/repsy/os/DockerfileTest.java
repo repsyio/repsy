@@ -160,7 +160,20 @@ class DockerfileTest {
     assertThat(script.lines().filter(l -> l.startsWith("exec java")).toList())
         .as("the plain start is the only top-level exec, after the launcher branch")
         .hasSize(1)
-        .containsExactly("exec java -XX:-UseBASE64Intrinsics -jar app.jar");
+        .containsExactly("exec java -XX:-UseBASE64Intrinsics -jar app.jar $APP_ARGS");
+  }
+
+  @Test
+  @DisplayName("RPS-2970: entrypoint.sh turns the migrate-storage argument into the command")
+  void entrypointRunsTheStorageMigrationCommand() throws IOException {
+    final String script = read(ROOT.resolve("entrypoint.sh"));
+
+    assertThat(script)
+        .contains("if [ \"${1:-}\" = \"migrate-storage\" ]; then")
+        .contains("APP_ARGS=\"--repsy.storage.migration.command=true\"");
+    assertThat(script.lines().filter(l -> l.strip().startsWith("exec java")).toList())
+        .hasSize(2)
+        .allMatch(l -> l.endsWith(" $APP_ARGS"));
   }
 
   @Test

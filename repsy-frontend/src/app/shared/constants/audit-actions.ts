@@ -105,6 +105,9 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<AuditAction, string>> = {
   'database-backup.start': 'Started a database backup',
   'database-backup.create': 'Stored an encrypted database backup',
   'database-backup.restore': 'Restored a database backup',
+  'storage-migration.start': 'Started the migration to encrypted storage',
+  'storage-migration.stop': 'Stopped the migration to encrypted storage',
+  'storage-migration.finish': 'Finished a run of the migration to encrypted storage',
 };
 
 /** A filter choice of the audit log: a group of actions by what they act on. */
@@ -120,7 +123,7 @@ export const AUDIT_ACTION_GROUPS: readonly AuditActionGroup[] = [
   { label: 'Users', prefixes: ['user.'] },
   { label: 'Teams', prefixes: ['team.'] },
   { label: 'Single sign-on', prefixes: ['sso.'] },
-  { label: 'Storage encryption', prefixes: ['storage-key.', 'database-backup.'] },
+  { label: 'Storage encryption', prefixes: ['storage-key.', 'storage-migration.', 'database-backup.'] },
   { label: 'Tokens and applications', prefixes: ['access-token.', 'deploy-token.', 'connector.'] },
   { label: 'Repositories', prefixes: ['repo.', 'key-store.'] },
   { label: 'Policies and runs', prefixes: ['retention-', 'cleanup-'] },

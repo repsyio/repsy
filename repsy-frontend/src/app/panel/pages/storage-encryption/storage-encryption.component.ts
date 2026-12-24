@@ -15,9 +15,9 @@
 ///
 import { DatePipe } from '@angular/common';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom, Observable } from 'rxjs';
+import { firstValueFrom, Observable, Subscription, switchMap, takeWhile, timer } from 'rxjs';
 
 import {
   RepoStorageKeyInfo,
@@ -26,14 +26,24 @@ import {
   StorageEncryptionDiagnosticsInfo,
   StorageEncryptionInfo,
   StorageEncryptionState,
+  StorageMigrationInfo,
+  StorageMigrationPart,
+  StorageMigrationPartState,
+  StorageMigrationScope,
+  StorageMigrationState,
+  StorageMigrationUnavailableReason,
 } from '../../../../generated/api';
 import { ERROR_CODES } from '../../../shared/constants/error-codes';
 import { problemCode, problemDetail } from '../../../shared/error-handler/problem.utils';
 import { SILENT_ERROR } from '../../../shared/interceptors/error-handler.interceptor';
 import { idFactory } from '../../../shared/utils/unique-id';
 import { ToastService } from '../../shared/components/toast/toast.service';
+import { ByteFormatter } from '../../shared/utils/byte-formatter';
 import { saveBlob } from '../../shared/utils/save-blob.utils';
 import { DatabaseBackupComponent } from './database-backup/database-backup.component';
+
+/** How often the page reloads a running migration to encrypted storage. */
+export const STORAGE_MIGRATION_POLL_MS = 3000;
 
 const silent = (): { context: HttpContext } => ({ context: new HttpContext().set(SILENT_ERROR, true) });
 
@@ -55,6 +65,12 @@ export function storageKeyErrorOf(code: string | undefined): string | null {
       return 'A rekey of this repository is already running.';
     case ERROR_CODES.STORAGE_REPO_KEY_MISSING:
       return 'This repository has stored nothing yet: it has no key to replace.';
+    case ERROR_CODES.STORAGE_MIGRATION_UNAVAILABLE:
+      return 'The migration to encrypted storage is not available. Reload the page.';
+    case ERROR_CODES.STORAGE_MIGRATION_RUNNING:
+      return 'A migration to encrypted storage is already running.';
+    case ERROR_CODES.STORAGE_MIGRATION_NOT_RUNNING:
+      return 'No migration to encrypted storage is running.';
     default:
       return null;
   }
@@ -66,16 +82,23 @@ export function storageKeyErrorOf(code: string | undefined): string | null {
  * The master key leaves the server only as the recovery file; the page never shows it.
  *
  * RPS-2952 adds the rotation of a generated master key, in the same steps as its setup, and the rekey of a repository.
+ *
+ * RPS-2970 adds the migration of an installation that stores its objects as they are to encrypted storage: a
+ * background copy into the target storage, polled while it runs. The installation switches to the target only on a
+ * restart with STORAGE_BACKEND set to it.
  */
 @Component({
   selector: 'app-storage-encryption',
   imports: [DatabaseBackupComponent, DatePipe, FormsModule],
   templateUrl: './storage-encryption.component.html',
 })
-export class StorageEncryptionComponent implements OnInit {
+export class StorageEncryptionComponent implements OnInit, OnDestroy {
   readonly id = idFactory('storage-encryption');
   readonly states = StorageEncryptionState;
   readonly rekeyStates = RepoStorageRekeyState;
+  readonly migrationStates = StorageMigrationState;
+  readonly migrationPartStates = StorageMigrationPartState;
+  readonly unavailableReasons = StorageMigrationUnavailableReason;
 
   info: StorageEncryptionInfo | null = null;
   diagnostics: StorageEncryptionDiagnosticsInfo | null = null;
@@ -89,6 +112,11 @@ export class StorageEncryptionComponent implements OnInit {
   repoName = '';
   repoKey: RepoStorageKeyInfo | null = null;
   repoKeyError: string | null = null;
+  migration: StorageMigrationInfo | null = null;
+  isMigrationWorking = false;
+  migrationError: string | null = null;
+
+  private pollingSub: Subscription | null = null;
 
   constructor(
     private readonly storageEncryptionApi: StorageEncryptionApi,
@@ -107,8 +135,22 @@ export class StorageEncryptionComponent implements OnInit {
     return !!this.repoKey?.keyId && this.repoKey.rekey?.state !== RepoStorageRekeyState.Running && !this.isWorking;
   }
 
+  /** A stopped run resumes; after a completed or failed one the next run copies only what changed (a sync). */
+  get migrationStartLabel(): string {
+    return this.migration?.migration?.state === StorageMigrationState.Stopped ? 'Resume' : 'Start migration';
+  }
+
+  get canStartMigration(): boolean {
+    return !!this.migration?.available && !this.migration.running && !this.isMigrationWorking;
+  }
+
   ngOnInit(): void {
     this.load();
+    this.loadMigration();
+  }
+
+  ngOnDestroy(): void {
+    this.stopPolling();
   }
 
   load(): void {
@@ -207,6 +249,89 @@ export class StorageEncryptionComponent implements OnInit {
       'The rekey could not be started',
       'Rekey started: the objects move to the new key in the background',
     );
+  }
+
+  loadMigration(): void {
+    firstValueFrom(this.storageEncryptionApi.getStorageMigration('body', false, silent()))
+      .then((migration) => this.showMigration(migration))
+      .catch(() => this.toastService.show('The migration to encrypted storage could not be loaded', 'error'));
+  }
+
+  startMigration(): void {
+    if (!this.canStartMigration) {
+      return;
+    }
+    this.isMigrationWorking = true;
+    this.migrationError = null;
+    firstValueFrom(this.storageEncryptionApi.startStorageMigration('body', false, silent()), { defaultValue: null })
+      .then(() => this.toastService.show('Migration started: the objects are copied in the background', 'success'))
+      .catch((error_: HttpErrorResponse) => this.failMigration(error_, 'The migration could not be started'))
+      .finally(() => {
+        this.isMigrationWorking = false;
+        this.loadMigration();
+      });
+  }
+
+  stopMigration(): void {
+    this.isMigrationWorking = true;
+    this.migrationError = null;
+    firstValueFrom(this.storageEncryptionApi.stopStorageMigration('body', false, silent()))
+      .then((migration) => {
+        this.showMigration(migration);
+        this.toastService.show('Migration stopped: start it again to resume', 'success');
+      })
+      .catch((error_: HttpErrorResponse) => {
+        this.failMigration(error_, 'The migration could not be stopped');
+        this.loadMigration();
+      })
+      .finally(() => (this.isMigrationWorking = false));
+  }
+
+  /** The repository a part copies, or the trash of a repository type. */
+  partLabel(part: StorageMigrationPart): string {
+    return part.scope === StorageMigrationScope.Trash ? `Trash (${part.repoType})` : (part.repoName ?? part.repoType);
+  }
+
+  formatBytes(bytes: number): string {
+    return ByteFormatter.formatBytes(bytes);
+  }
+
+  private showMigration(migration: StorageMigrationInfo): void {
+    this.migration = migration;
+    if (migration.running) {
+      this.startPolling();
+    } else {
+      this.stopPolling();
+    }
+  }
+
+  private startPolling(): void {
+    if (this.pollingSub) {
+      return;
+    }
+    this.pollingSub = timer(STORAGE_MIGRATION_POLL_MS, STORAGE_MIGRATION_POLL_MS)
+      .pipe(
+        switchMap(() => this.storageEncryptionApi.getStorageMigration('body', false, silent())),
+        takeWhile((migration) => migration.running, true),
+      )
+      .subscribe({
+        next: (migration) => (this.migration = migration),
+        error: () => {
+          this.pollingSub = null;
+          this.toastService.show('The migration to encrypted storage could not be loaded', 'error');
+        },
+        complete: () => (this.pollingSub = null),
+      });
+  }
+
+  private stopPolling(): void {
+    this.pollingSub?.unsubscribe();
+    this.pollingSub = null;
+  }
+
+  private failMigration(res: HttpErrorResponse, fallback: string): void {
+    this.migrationError = storageKeyErrorOf(problemCode(res)) ?? problemDetail(res) ?? fallback;
+    this.toastService.show(this.migrationError, 'error');
   }
 
   private runOnRepo(request: Observable<RepoStorageKeyInfo>, fallback: string, success?: string): void {

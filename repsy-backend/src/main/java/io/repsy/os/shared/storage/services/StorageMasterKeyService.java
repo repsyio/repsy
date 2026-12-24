@@ -26,6 +26,7 @@ import io.repsy.os.shared.crypto.SecretCipherException;
 import io.repsy.os.shared.crypto.SecretCipherService;
 import io.repsy.os.shared.storage.configs.StorageEncryptionConfig;
 import io.repsy.os.shared.storage.configs.StorageEncryptionProperties;
+import io.repsy.os.shared.storage.configs.StorageMigrationProperties;
 import io.repsy.os.shared.storage.entities.StorageMasterKey;
 import io.repsy.os.shared.storage.exceptions.StorageEncryptionNotReadyException;
 import io.repsy.os.shared.storage.keys.KeyWrapper;
@@ -133,10 +134,13 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
       final StorageMasterKeyTxService txService,
       final StorageEncryptionProperties properties,
       final CryptoProperties cryptoProperties,
-      @Value("${os.app.storage.backend:file-system}") final String storageBackend) {
+      @Value("${os.app.storage.backend:file-system}") final String storageBackend,
+      final StorageMigrationProperties migrationProperties) {
     this.txService = txService;
+    // RPS-2970: a migration to encrypted storage needs the master key before the switch.
     this.enabled =
-        StorageEncryptionConfig.EnabledCondition.isOn(properties.enabled(), storageBackend);
+        StorageEncryptionConfig.EnabledCondition.isOn(properties.enabled(), storageBackend)
+            || migrationProperties.hasTarget();
     final var configured = cryptoProperties.keys().get(SecretCipherService.STORAGE_KEY_ID);
     this.environmentKey = blankToNull(configured);
     this.previousEnvironmentKey = blankToNull(cryptoProperties.keys().get(PREVIOUS_KEY_ID));

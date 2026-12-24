@@ -103,6 +103,8 @@ class AuditCoverageTest {
               "storage-key.rotation-cancel"),
           Map.entry("StorageEncryptionController#rekeyRepoStorage", "storage-key.rekey-start"),
           Map.entry("DatabaseBackupController#runDatabaseBackup", "database-backup.start"),
+          Map.entry("StorageEncryptionController#startStorageMigration", "storage-migration.start"),
+          Map.entry("StorageEncryptionController#stopStorageMigration", "storage-migration.stop"),
           Map.entry("KeyStoreController#create", "key-store.create"),
           Map.entry("KeyStoreController#delete", "key-store.delete"),
           Map.entry("KeyStoreController#createPublicKey", "key-store.public-key-add"),

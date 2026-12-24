@@ -66,6 +66,9 @@ public final class ErrorConstants {
   public static final String STORAGE_MASTER_KEY_FROM_ENVIRONMENT =
       "storageMasterKeyFromEnvironment";
   public static final String STORAGE_RECOVERY_CHECKSUM_MISMATCH = "storageRecoveryChecksumMismatch";
+  public static final String STORAGE_MIGRATION_NOT_RUNNING = "storageMigrationNotRunning";
+  public static final String STORAGE_MIGRATION_RUNNING = "storageMigrationRunning";
+  public static final String STORAGE_MIGRATION_UNAVAILABLE = "storageMigrationUnavailable";
   public static final String STORAGE_REKEY_RUNNING = "storageRekeyRunning";
   public static final String STORAGE_REPO_KEY_MISSING = "storageRepoKeyMissing";
   public static final String TEAM_EXISTS = "teamExists";

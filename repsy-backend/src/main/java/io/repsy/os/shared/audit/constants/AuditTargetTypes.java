@@ -39,6 +39,9 @@ public final class AuditTargetTypes {
   /** A database backup, by its object name, or the database dialect for a start (RPS-2971). */
   public static final String DATABASE_BACKUP = "database-backup";
 
+  /** A run of the migration to encrypted storage, by its id (RPS-2970). */
+  public static final String STORAGE_MIGRATION = "storage-migration";
+
   public static final String PACKAGE_VERSION = ProtocolAuditActions.TARGET_PACKAGE_VERSION;
   public static final String PACKAGE = ProtocolAuditActions.TARGET_PACKAGE;
 

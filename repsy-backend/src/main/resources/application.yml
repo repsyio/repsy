@@ -407,6 +407,13 @@ repsy:
     encryption:
       enabled: ${STORAGE_ENCRYPTION_ENABLED:false}
       key-file: ${STORAGE_ENCRYPT_KEY_FILE:${storage-gateway.fs.base-path}/keys/storage-master-key.txt}
+    # RPS-2970: the migration of an installation to encrypted storage. `target` names the storage
+    # backend the objects are copied to (`repsy-cloud`, provided by its storage plugin); empty means
+    # no migration. While it is set the master key is set up as above, and the storage encryption
+    # page copies every object through the encryption to the target while the installation keeps
+    # serving from its current storage. The switch: STORAGE_BACKEND=<target>, then a restart.
+    migration:
+      target: ${STORAGE_MIGRATION_TARGET:}
     # Deletes the Docker layer and Helm OCI blob uploads that were started and never finalized, and
     # releases the disk usage they were charged for. An upload counts as abandoned once its temp
     # file has not been written to for `ttl`. Durations are ISO-8601 (PT24H = 24 hours).

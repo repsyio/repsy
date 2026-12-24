@@ -174,6 +174,22 @@ public final class AuditActions {
    */
   public static final String DATABASE_BACKUP_RESTORE = "database-backup.restore";
 
+  /**
+   * A run of the migration to encrypted storage started or taken up again (RPS-2970). The target is
+   * the run id; details: {@code to}, the target backend, and {@code method} {@code full} or {@code
+   * sync}.
+   */
+  public static final String STORAGE_MIGRATION_START = "storage-migration.start";
+
+  /** A running migration to encrypted storage stopped by an ADMIN (RPS-2970). */
+  public static final String STORAGE_MIGRATION_STOP = "storage-migration.stop";
+
+  /**
+   * A run of the migration to encrypted storage ended (RPS-2970, actor {@code system}). Details:
+   * {@code status} {@code COMPLETED} or {@code FAILED}, {@code count} of objects copied.
+   */
+  public static final String STORAGE_MIGRATION_FINISH = "storage-migration.finish";
+
   /** A user the connection manages suspended: sessions ended, tokens revoked. */
   public static final String SSO_MEMBER_SUSPEND = "sso.member.suspend";
 
