@@ -235,11 +235,11 @@ class EncryptedTrashIT extends AbstractIT {
             "file-system",
             new StorageMigrationProperties(null));
     rotated.initialize();
+    // One provider for the test and the purge: the purge runs on a thread of its own, which does
+    // not see the keys of this test's transaction, only the ones the provider holds.
+    final var rotatedKeys = new RepoKeyProvider(this.repoStorageKeyTxService, rotated);
     final var storage =
-        new EncryptedStorageStrategy(
-            this.strategy().delegate(),
-            new RepoKeyProvider(this.repoStorageKeyTxService, rotated),
-            Duration.ofDays(7));
+        new EncryptedStorageStrategy(this.strategy().delegate(), rotatedKeys, Duration.ofDays(7));
 
     final var entries = storage.listTrash(this.pathOf(""));
     assertThat(entries).hasSize(1);
@@ -248,10 +248,7 @@ class EncryptedTrashIT extends AbstractIT {
 
     storage.delete(this.pathOf(NOTES));
     assertThat(
-            new EncryptedStorageStrategy(
-                    this.strategy().delegate(),
-                    new RepoKeyProvider(this.repoStorageKeyTxService, rotated),
-                    Duration.ZERO)
+            new EncryptedStorageStrategy(this.strategy().delegate(), rotatedKeys, Duration.ZERO)
                 .clearTrash()
                 .get()
                 .filesDeleted())
