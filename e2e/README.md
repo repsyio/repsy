@@ -7591,6 +7591,9 @@ project but `stack` retry once under `CI`. `test.fail()` is unchanged by all of 
 its first attempt (no retry), and one that unexpectedly passes is retried and reported failed only if it passes again, which
 is the "the fix landed, remove the pin" signal.
 
+`REPSY_E2E_TEST_TIMEOUT=<ms>` raises the default test timeout of every project (120 s; a spec's own `test.setTimeout`
+still wins) for a slow host, such as a cold Maven cache through the Central mirror (Repsy Cloud's encrypted storage leg).
+
 A retry that passes leaves no trace in `junit.xml` (it reports the test as passed) and no `<test>-retry1` directory unless the
 attempt wrote something (the `ui` runner's trace does; a `maven` or `api` test does not), so the config also writes
 `test-results/results.json` (the json reporter) and the nightly reads the tests whose status is `flaky` from it, for the
