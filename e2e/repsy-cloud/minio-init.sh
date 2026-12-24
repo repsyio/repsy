@@ -33,7 +33,12 @@ policy() {
   "Statement": [
     {
       "Effect": "Allow",
-      "Action": ["s3:ListBucket", "s3:GetBucketLocation"],
+      "Action": ["s3:GetBucketLocation"],
+      "Resource": ["arn:aws:s3:::$VAULT_BUCKET"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket"],
       "Resource": ["arn:aws:s3:::$VAULT_BUCKET"],
       "Condition": {"StringLike": {"s3:prefix": ["$VAULT_PREFIX*"]}}
     },

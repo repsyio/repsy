@@ -5280,6 +5280,11 @@ and a raw Maven PUT of a marker file (a run-unique plaintext, repeated):
 | Rotation                  | `STORAGE_ENCRYPT_KEY` new + `STORAGE_ENCRYPT_KEY_PREVIOUS` old: the new key id is active and everything reads back; the old key alone is refused; the spec rotates back the same way                                                                |
 | Recovery file             | the recovery file is downloaded (`no-store`); a recreate on a fresh `/app/data` without a key exits with `master key is missing`; the file copied to the key file's place (0600, `appuser`) starts it with the original key id, everything readable |
 
+The stub is the default. `REPSY_E2E_CLOUD_URL` and `REPSY_E2E_CLOUD_STORAGE_TOKEN` point Repsy at a real Repsy Cloud
+instead: repsy-mono's cloud-local stack with its vault overlay, where the real `POST /api/storage/credentials` mints
+the keys (repsy-mono `repsy/repsy-cloud/e2e/README.md`, "Encrypted storage leg"). Run only the clients' `@smoke` then:
+`encrypted-storage.spec.ts` drives the stub.
+
 Not covered here yet: the encrypted database backup (E11, repsyio/repsy#1472, open) and the migration of an existing
 install onto this storage, which waits for the plugin's migration target (RPS-2975). The nightly `encrypted` leg
 builds the plugin from repsy-mono with the `repsy-release-bot` App token and the `repsy-ext-maven` read credentials

@@ -82,7 +82,7 @@ services:
     volumes:
       - ./repsy-cloud/credentials-stub.py:/stub/credentials-stub.py:ro
     healthcheck:
-      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://localhost:8000/health']
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8000/health']
       interval: 2s
       timeout: 5s
       retries: 30
@@ -96,14 +96,19 @@ services:
         condition: service_healthy
       cloud-stub:
         condition: service_healthy
+    extra_hosts:
+      # A Repsy Cloud and its S3 endpoint published on the Docker host (the cloud-local leg above).
+      - 'host.docker.internal:host-gateway'
     environment:
       STORAGE_BACKEND: repsy-cloud
       STORAGE_ENCRYPTION_ENABLED: 'true'
       STORAGE_ENCRYPT_KEY: ${REPSY_E2E_STORAGE_ENCRYPT_KEY:-}
       # The rotation case sets it for one recreate (tests/stack/encrypted-storage.spec.ts).
       STORAGE_ENCRYPT_KEY_PREVIOUS: ${REPSY_E2E_STORAGE_ENCRYPT_KEY_PREVIOUS:-}
-      REPSY_CLOUD_URL: http://cloud-stub:8000
-      REPSY_CLOUD_STORAGE_TOKEN: rsl-e2e-made-up-token
+      # The credentials stub by default. repsy-mono's cloud-local leg (RPS-2954) points both at a real Repsy Cloud
+      # started next to this stack and a link token made there; the opt-in spec, which drives the stub, is then not run.
+      REPSY_CLOUD_URL: ${REPSY_E2E_CLOUD_URL:-http://cloud-stub:8000}
+      REPSY_CLOUD_STORAGE_TOKEN: ${REPSY_E2E_CLOUD_STORAGE_TOKEN:-rsl-e2e-made-up-token}
       # MinIO is addressed path-style; B2 virtual-hosted.
       OS_APP_STORAGE_REPSY_CLOUD_PATH_STYLE: 'true'
       # Short timings, so a read-only key or an unreachable Repsy Cloud shows within seconds (production: 30
