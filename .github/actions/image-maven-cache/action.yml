@@ -1,0 +1,85 @@
+name: Maven cache of the image build
+description: >-
+  Keeps the Maven downloads of the Dockerfile's Maven stages (the BuildKit cache mount id=repsy-m2) between
+  runs (RPS-2980). Call it with phase restore before `docker/build-push-action` and with phase save right after it,
+  so the cache is saved even when a later step fails or the job runs out of time.
+
+inputs:
+  phase:
+    description: restore (into the builder, before the build) or save (out of the builder, after the build).
+    required: true
+  builder:
+    description: The buildx builder of the build (docker/setup-buildx-action's output `name`).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The key moves with any pom.xml. The prefix restores the newest cache this ref can read (its own, then the
+    # default branch's, which the nightly image build saves), so a pom change downloads only what it added.
+    - name: Restore the Maven cache of the image build
+      id: restore
+      if: inputs.phase == 'restore'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ runner.temp }}/image-m2
+        key: e2e-image-m2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: e2e-image-m2-
+
+    - name: Remember the key for the save phase
+      if: inputs.phase == 'restore'
+      shell: bash
+      env:
+        KEY: ${{ steps.restore.outputs.cache-primary-key }}
+        HIT: ${{ steps.restore.outputs.cache-hit }}
+      run: |
+        mkdir -p "$RUNNER_TEMP/image-m2"
+        echo "IMAGE_M2_KEY=$KEY" >> "$GITHUB_ENV"
+        echo "IMAGE_M2_HIT=${HIT:-false}" >> "$GITHUB_ENV"
+
+    # Copies the directory into the builder's cache mount. Its own extraction (a post step, which runs only when the
+    # whole job succeeds) is off: the save phase below extracts right after the build.
+    - name: Load the Maven cache into BuildKit
+      if: inputs.phase == 'restore'
+      uses: reproducible-containers/buildkit-cache-dance@5422eac04292c961a382e0f584ea0f03ad9da723 # v3.4.0
+      with:
+        builder: ${{ inputs.builder }}
+        cache-map: |
+          {"${{ runner.temp }}/image-m2": {"target": "/m2-cache", "id": "repsy-m2"}}
+        skip-extraction: "true"
+        utility-image: ghcr.io/containerd/busybox@sha256:52f73a0a43a16cf37cd0720c90887ce972fe60ee06a687ee71fb93a7ca601df7
+
+    # An exact hit has nothing new to save under its key. --no-cache: the copy must read the mount as it is now, never
+    # a cached layer of an earlier copy.
+    - name: Extract the Maven cache from BuildKit
+      id: extract
+      if: inputs.phase == 'save' && env.IMAGE_M2_HIT != 'true'
+      shell: bash
+      env:
+        BUILDER: ${{ inputs.builder }}
+      run: |
+        work="$RUNNER_TEMP/image-m2-extract"
+        rm -rf "$work" "$RUNNER_TEMP/image-m2"
+        mkdir -p "$work"
+        cat > "$work/Dockerfile" <<'DOCKERFILE'
+        FROM ghcr.io/containerd/busybox@sha256:52f73a0a43a16cf37cd0720c90887ce972fe60ee06a687ee71fb93a7ca601df7 AS extract
+        RUN --mount=type=cache,id=repsy-m2,target=/m2-cache mkdir -p /out && cp -a /m2-cache/. /out/
+        FROM scratch
+        COPY --from=extract /out /
+        DOCKERFILE
+        docker buildx build --builder "$BUILDER" --no-cache --output "type=local,dest=$RUNNER_TEMP/image-m2" "$work"
+        du -sh "$RUNNER_TEMP/image-m2"
+        # Every Maven layer came from Docker's layer cache and nothing was restored: the mount is empty. An empty
+        # cache saved under this key would be an exact hit from then on, and never be filled.
+        if [ -n "$(ls -A "$RUNNER_TEMP/image-m2")" ]; then
+          echo "filled=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "The cache mount is empty (the Maven layers came from the layer cache); nothing to save."
+        fi
+
+    - name: Save the Maven cache of the image build
+      if: inputs.phase == 'save' && steps.extract.outputs.filled == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ runner.temp }}/image-m2
+        key: ${{ env.IMAGE_M2_KEY }}

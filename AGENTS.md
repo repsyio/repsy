@@ -339,9 +339,13 @@ the mirror again:
   Every Maven `RUN` seeds `cached` from the BuildKit cache mount `id=repsy-m2` (`cp -an`, the layers win),
   and the last one, the backend `package`, writes it back. Only downloads reach the mount, never an
   `io.repsy` artifact of another build. Without CI's cache the mount starts empty, as before.
-- `e2e-pr.yml` and `e2e-nightly.yml` keep that mount with `actions/cache` (key `e2e-image-m2-<hash of the
-  poms>`, restored by prefix) and `reproducible-containers/buildkit-cache-dance`, which copies it into the
-  builder before `Build the image` and back out after it.
+- `e2e-pr.yml` and `e2e-nightly.yml` keep that mount with `.github/actions/image-maven-cache`: before
+  `Build the image` it restores the newest `e2e-image-m2-<hash of the poms>` this ref can read (its own,
+  then `main`'s, which the nightly image build saves) and copies it into the builder with
+  `reproducible-containers/buildkit-cache-dance`; right after the build it copies the mount out and saves
+  it, so a later red step or the job's timeout does not lose it. An empty mount (every Maven layer from
+  the layer cache) is not saved. `e2e-nightly.yml`'s `rebuild_maven_layers` input rebuilds the Maven
+  stages without the layer cache, to measure the Maven cache.
 - The nightly legs that run the maven runner keep its shared Maven tail and Gradle home in `actions/cache`
   and mount them with `REPSY_E2E_MAVEN_SHARED_DIR` and `REPSY_E2E_GRADLE_SHARED_DIR` in place of the named
   volumes (`e2e/docker-compose.runners.yml`).

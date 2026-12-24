@@ -94,28 +94,13 @@ jobs:
         run: |
           echo "OPENAPI_JAR_DIR=$HOME/.cache/openapi-generator-cli" >> "$GITHUB_ENV"
 
-      # RPS-2980: the Maven downloads of the image build (the Dockerfile's cache mount id repsy-m2), kept between runs
-      # so a rebuilt Maven layer resolves only what changed through the slow mirror. The key moves with any pom.xml;
-      # the prefix restores the newest cache, and a new key saves that plus what the changed poms added. e2e-pr.yml
-      # and e2e-nightly.yml share it (same Dockerfile, same downloads).
+      # RPS-2980: the Maven downloads of the image build (the Dockerfile's cache mount id=repsy-m2), kept between runs
+      # so a rebuilt Maven layer resolves only what changed through the slow mirror (.github/actions/image-maven-cache).
       - name: Restore the Maven cache of the image build
-        id: image-m2
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        uses: ./.github/actions/image-maven-cache
         with:
-          path: ${{ runner.temp }}/image-m2
-          key: e2e-image-m2-${{ hashFiles('**/pom.xml') }}
-          restore-keys: e2e-image-m2-
-
-      # Copies that directory into the builder's cache mount before the build and, in its post step (before the cache
-      # above saves), back out of it. An exact hit is not extracted again: nothing new to save under that key.
-      - name: Load the Maven cache into BuildKit
-        uses: reproducible-containers/buildkit-cache-dance@5422eac04292c961a382e0f584ea0f03ad9da723 # v3.4.0
-        with:
+          phase: restore
           builder: ${{ steps.buildx.outputs.name }}
-          cache-map: |
-            {"${{ runner.temp }}/image-m2": {"target": "/m2-cache", "id": "repsy-m2"}}
-          skip-extraction: ${{ steps.image-m2.outputs.cache-hit }}
-          utility-image: ghcr.io/containerd/busybox@sha256:52f73a0a43a16cf37cd0720c90887ce972fe60ee06a687ee71fb93a7ca601df7
 
       - name: Build the image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -132,6 +117,13 @@ jobs:
           tags: ${{ env.REPSY_IMAGE }}
           cache-from: type=gha,scope=e2e-image
           cache-to: type=gha,scope=e2e-image,mode=max
+
+      # Right after the build, not in a post step: a later failure or the job's timeout must not lose it.
+      - name: Save the Maven cache of the image build
+        uses: ./.github/actions/image-maven-cache
+        with:
+          phase: save
+          builder: ${{ steps.buildx.outputs.name }}
 
       # The default PostgreSQL stack, no overlay. REPSY_IMAGE is set, so run.sh starts the image and does not build.
       - name: Start the stack
