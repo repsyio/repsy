@@ -32,6 +32,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -57,6 +58,7 @@ final class EncryptedTrash {
   private static final String ENTRY_SEPARATOR = "-";
   private static final int ENTRY_RANDOM_BYTES = 6;
   private static final SecureRandom RANDOM = new SecureRandom();
+  private static final System.Logger LOGGER = System.getLogger(EncryptedTrash.class.getName());
 
   private final StorageStrategy delegate;
   private final Duration retention;
@@ -163,14 +165,43 @@ final class EncryptedTrash {
    *     the previous one while the repository is rekeyed
    */
   TrashCleanupResult purgeExpired(
-      final Instant now, final Function<StoragePath, List<StoredPathMapper>> mappers) {
+      final Instant now,
+      final Predicate<UUID> hasKey,
+      final Function<StoragePath, List<StoredPathMapper>> mappers) {
     final var threshold = now.minus(this.retention);
     var result = TrashCleanupResult.EMPTY;
 
     for (final var anchor : this.anchors()) {
-      for (final var mapper : mappers.apply(anchor)) {
-        result = result.plus(this.purgeAnchor(mapper, anchor, threshold));
+      result = result.plus(this.purgeRepository(anchor, threshold, hasKey, mappers));
+    }
+
+    return result;
+  }
+
+  /**
+   * Purges the expired entries of one repository. A repository without a key has stored nothing
+   * encrypted, so it has no trash. A repository whose key cannot be read is left for the next run,
+   * so that it does not stop the purge of the others.
+   */
+  private TrashCleanupResult purgeRepository(
+      final StoragePath anchor,
+      final Instant threshold,
+      final Predicate<UUID> hasKey,
+      final Function<StoragePath, List<StoredPathMapper>> mappers) {
+    final var repoId = EncryptedStorageStrategy.repoIdOf(anchor);
+    var result = TrashCleanupResult.EMPTY;
+
+    try {
+      if (hasKey.test(repoId)) {
+        for (final var mapper : mappers.apply(anchor)) {
+          result = result.plus(this.purgeAnchor(mapper, anchor, threshold));
+        }
       }
+    } catch (final RuntimeException e) {
+      LOGGER.log(
+          System.Logger.Level.WARNING,
+          "The trash of repository " + repoId + " was not purged and is tried again later",
+          e);
     }
 
     return result;
@@ -206,7 +237,7 @@ final class EncryptedTrash {
         continue;
       }
 
-      if (UUID_SEGMENT.matcher(name).matches()) {
+      if (isRepoId(name)) {
         anchors.add(StoragePath.of(UUID.fromString(name), ""));
       } else {
         this.directAnchorsIn(name, anchors);
@@ -220,10 +251,14 @@ final class EncryptedTrash {
     for (final var item : this.listOrEmpty(StoragePath.ofPath(directory))) {
       final var name = stripSlash(item.getName());
 
-      if (item.isDirectory() && UUID_SEGMENT.matcher(name).matches()) {
+      if (item.isDirectory() && isRepoId(name)) {
         anchors.add(StoragePath.ofPath(directory + SEPARATOR + name));
       }
     }
+  }
+
+  private static boolean isRepoId(final String name) {
+    return UUID_SEGMENT.matcher(name).matches();
   }
 
   private List<StorageItemInfo> listOrEmpty(final StoragePath directory) {

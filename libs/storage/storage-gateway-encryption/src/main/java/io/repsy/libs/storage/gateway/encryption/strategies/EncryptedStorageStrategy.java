@@ -243,7 +243,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
 
     final var encrypted =
         CompletableFuture.supplyAsync(
-            () -> this.trash.purgeExpired(Instant.now(), this::mappersOf),
+            () -> this.trash.purgeExpired(Instant.now(), this.keys::hasKey, this::mappersOf),
             EncryptedStorageStrategy::startPurgeThread);
 
     return ownTrash.thenCombine(encrypted, TrashCleanupResult::plus);

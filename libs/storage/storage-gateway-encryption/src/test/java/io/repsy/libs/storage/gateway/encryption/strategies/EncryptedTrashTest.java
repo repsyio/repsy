@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.repsy.libs.storage.core.dtos.StorageItemInfo;
 import io.repsy.libs.storage.core.dtos.StoragePath;
+import io.repsy.libs.storage.core.dtos.TrashCleanupResult;
 import io.repsy.libs.storage.core.exceptions.InvalidStoragePathException;
 import io.repsy.libs.storage.gateway.encryption.dtos.TrashEntry;
 import io.repsy.libs.storage.gateway.filesystem.services.FileSystemStorageStrategy;
@@ -212,6 +213,36 @@ class EncryptedTrashTest {
 
     assertThat(expired.filesDeleted()).isEqualTo(1);
     assertThat(expired.bytesFreed()).isPositive();
+    assertThat(keeping.listTrash(this.path(""))).isEmpty();
+  }
+
+  @Test
+  @DisplayName("the purge looks only into repositories with a key, and creates none")
+  void purgeSkipsRepositoriesWithoutKey() throws Exception {
+    final var stranger = UUID.randomUUID();
+    final var strangerFile = this.data.resolve(stranger + "/x");
+    Files.createDirectories(strangerFile.getParent());
+    Files.writeString(strangerFile, "x");
+    Files.createDirectories(this.data.resolve("sbom/" + UUID.randomUUID()));
+
+    assertThat(this.storage(Duration.ZERO).clearTrash().get()).isEqualTo(TrashCleanupResult.EMPTY);
+    assertThat(strangerFile).exists();
+    assertThat(this.keys.hasKey(stranger)).isFalse();
+  }
+
+  @Test
+  @DisplayName("a repository whose key cannot be read does not stop the purge of the others")
+  void purgeGoesOnPastABrokenKey() throws Exception {
+    final var broken = UUID.randomUUID();
+    Files.createDirectories(this.data.resolve(broken.toString()));
+    final var keeping = this.storage(Duration.ofDays(7));
+    write(keeping, this.path(JAR), "jar");
+    keeping.delete(this.path(JAR));
+    this.keys.breakKey(broken);
+
+    final var purged = this.storage(Duration.ZERO).clearTrash();
+
+    assertThat(purged.get().filesDeleted()).isEqualTo(1);
     assertThat(keeping.listTrash(this.path(""))).isEmpty();
   }
 

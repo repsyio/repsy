@@ -59,6 +59,11 @@ public abstract class AbstractRepoKeyProvider implements RepoKeyProvider {
     return key;
   }
 
+  @Override
+  public boolean hasKey(final UUID repoId) {
+    return this.currentKeysByRepo.containsKey(repoId) || this.findCurrentKey(repoId).isPresent();
+  }
+
   /**
    * Forgets the current key of the repository, so the next lookup reads it again: a rekey
    * (RPS-2952) gave the repository a new one.

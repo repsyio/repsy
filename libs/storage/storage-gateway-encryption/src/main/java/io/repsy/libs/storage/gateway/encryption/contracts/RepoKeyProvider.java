@@ -60,4 +60,13 @@ public interface RepoKeyProvider {
   default Optional<RepoKey> findPreviousPathKey(final UUID repoId) {
     return Optional.empty();
   }
+
+  /**
+   * Whether the repository has a key, without creating one (RPS-2979): the purge of the trash looks
+   * only into the repositories that have stored something encrypted. Defaults to true for a
+   * provider that cannot tell.
+   */
+  default boolean hasKey(final UUID repoId) {
+    return true;
+  }
 }
