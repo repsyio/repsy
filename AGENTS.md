@@ -346,6 +346,9 @@ the mirror again:
   it, so a later red step or the job's timeout does not lose it. An empty mount (every Maven layer from
   the layer cache) is not saved. `e2e-nightly.yml`'s `rebuild_maven_layers` input rebuilds the Maven
   stages without the layer cache, to measure the Maven cache.
+- The cached directories live under `.ci-cache/` in the workspace (ignored by git and `.dockerignore`), named
+  by a relative path: `actions/cache` versions a cache by its path string, and the self-hosted runners'
+  `runner.temp` and workspace paths contain the job id, so an absolute path never restores.
 - The nightly legs that run the maven runner keep its shared Maven tail and Gradle home in `actions/cache`
   and mount them with `REPSY_E2E_MAVEN_SHARED_DIR` and `REPSY_E2E_GRADLE_SHARED_DIR` in place of the named
   volumes (`e2e/docker-compose.runners.yml`).

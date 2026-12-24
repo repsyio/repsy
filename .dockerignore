@@ -26,6 +26,8 @@
 # VCS and agent tooling (.claude/worktrees holds whole other checkouts)
 .git
 .claude
+# CI's Maven caches (RPS-2980, .github/actions/image-maven-cache, e2e-nightly.yml)
+.ci-cache
 
 # Maven build output, at any depth (libs/*, repsy-protocols/*, repsy-backend/)
 **/target

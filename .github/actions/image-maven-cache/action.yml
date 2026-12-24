@@ -12,6 +12,9 @@ inputs:
     description: The buildx builder of the build (docker/setup-buildx-action's output `name`).
     required: true
 
+# The cache path is relative to the workspace on purpose: actions/cache versions a cache by its path string, and the
+# self-hosted runners' runner.temp (and workspace) contain the job id, so an absolute path never matches again.
+
 runs:
   using: composite
   steps:
@@ -22,7 +25,7 @@ runs:
       if: inputs.phase == 'restore'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
-        path: ${{ runner.temp }}/image-m2
+        path: .ci-cache/image-m2
         key: e2e-image-m2-${{ hashFiles('**/pom.xml') }}
         restore-keys: e2e-image-m2-
 
@@ -33,7 +36,7 @@ runs:
         KEY: ${{ steps.restore.outputs.cache-primary-key }}
         HIT: ${{ steps.restore.outputs.cache-hit }}
       run: |
-        mkdir -p "$RUNNER_TEMP/image-m2"
+        mkdir -p "$GITHUB_WORKSPACE/.ci-cache/image-m2"
         echo "IMAGE_M2_KEY=$KEY" >> "$GITHUB_ENV"
         echo "IMAGE_M2_HIT=${HIT:-false}" >> "$GITHUB_ENV"
 
@@ -45,7 +48,7 @@ runs:
       with:
         builder: ${{ inputs.builder }}
         cache-map: |
-          {"${{ runner.temp }}/image-m2": {"target": "/m2-cache", "id": "repsy-m2"}}
+          {"${{ github.workspace }}/.ci-cache/image-m2": {"target": "/m2-cache", "id": "repsy-m2"}}
         skip-extraction: "true"
         utility-image: ghcr.io/containerd/busybox@sha256:52f73a0a43a16cf37cd0720c90887ce972fe60ee06a687ee71fb93a7ca601df7
 
@@ -59,7 +62,7 @@ runs:
         BUILDER: ${{ inputs.builder }}
       run: |
         work="$RUNNER_TEMP/image-m2-extract"
-        rm -rf "$work" "$RUNNER_TEMP/image-m2"
+        rm -rf "$work" "$GITHUB_WORKSPACE/.ci-cache/image-m2"
         mkdir -p "$work"
         cat > "$work/Dockerfile" <<'DOCKERFILE'
         FROM ghcr.io/containerd/busybox@sha256:52f73a0a43a16cf37cd0720c90887ce972fe60ee06a687ee71fb93a7ca601df7 AS extract
@@ -67,11 +70,11 @@ runs:
         FROM scratch
         COPY --from=extract /out /
         DOCKERFILE
-        docker buildx build --builder "$BUILDER" --no-cache --output "type=local,dest=$RUNNER_TEMP/image-m2" "$work"
-        du -sh "$RUNNER_TEMP/image-m2"
+        docker buildx build --builder "$BUILDER" --no-cache --output "type=local,dest=$GITHUB_WORKSPACE/.ci-cache/image-m2" "$work"
+        du -sh "$GITHUB_WORKSPACE/.ci-cache/image-m2"
         # Every Maven layer came from Docker's layer cache and nothing was restored: the mount is empty. An empty
         # cache saved under this key would be an exact hit from then on, and never be filled.
-        if [ -n "$(ls -A "$RUNNER_TEMP/image-m2")" ]; then
+        if [ -n "$(ls -A "$GITHUB_WORKSPACE/.ci-cache/image-m2")" ]; then
           echo "filled=true" >> "$GITHUB_OUTPUT"
         else
           echo "The cache mount is empty (the Maven layers came from the layer cache); nothing to save."
@@ -81,5 +84,5 @@ runs:
       if: inputs.phase == 'save' && steps.extract.outputs.filled == 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
-        path: ${{ runner.temp }}/image-m2
+        path: .ci-cache/image-m2
         key: ${{ env.IMAGE_M2_KEY }}
