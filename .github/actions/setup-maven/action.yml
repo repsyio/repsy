@@ -49,7 +49,15 @@ runs:
         XML
         echo "M2_HOME=$home" >> "$GITHUB_ENV"
         echo "MAVEN_HOME=$home" >> "$GITHUB_ENV"
+        # RPS-2976: Maven's groupId remote repository filter. A repository with a
+        # .mvn/rrf/groupId-<repository id>.txt is asked only for the groupIds listed there (exact
+        # groupIds, one per line: resolver takes no wildcards). Without it every Central artifact is
+        # first asked of repsy-maven (and repsy-ext-maven), a slow 404 each on repo.repsy.io.
+        filter=""
+        if [ -d "$GITHUB_WORKSPACE/.mvn/rrf" ]; then
+          filter=" -Daether.remoteRepositoryFilter.groupId=true -Daether.remoteRepositoryFilter.groupId.basedir=$GITHUB_WORKSPACE/.mvn/rrf"
+        fi
         # Appended: the Self Hosted Runners set MAVEN_ARGS (-ntp) in their own environment.
-        echo "MAVEN_ARGS=${MAVEN_ARGS:+$MAVEN_ARGS }--strict-checksums" >> "$GITHUB_ENV"
+        echo "MAVEN_ARGS=${MAVEN_ARGS:+$MAVEN_ARGS }--strict-checksums$filter" >> "$GITHUB_ENV"
         echo "$home/bin" >> "$GITHUB_PATH"
         "$home/bin/mvn" --version

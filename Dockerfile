@@ -39,7 +39,7 @@ FROM eclipse-temurin:25-jdk-alpine AS libs-build
 ARG MAVEN_OPTS_VALUE
 ENV MAVEN_OPTS="${MAVEN_OPTS_VALUE}"
 # RPS-2976: a checksum mismatch of a downloaded artifact fails the build instead of warning.
-ENV MAVEN_ARGS="--strict-checksums"
+ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true"
 
 RUN apk add --no-cache maven
 
@@ -49,6 +49,9 @@ RUN if [ -n "${MAVEN_MIRROR_URL}" ]; then \
       printf '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"><mirrors><mirror><id>central</id><mirrorOf>central,maven_central,maven-central,sonatype-maven-org</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' \
         "${MAVEN_MIRROR_URL}" > /root/.m2/settings.xml; \
     fi
+# RPS-2976: repsy-maven is asked only for io.repsy.core (MAVEN_ARGS above turns the filter on; the
+# later stages copy /root/.m2), so a Central artifact is one request, not a 404 there first.
+COPY .mvn/rrf/ /root/.m2/repository/.remoteRepositoryFilters/
 
 WORKDIR /app
 
@@ -73,7 +76,7 @@ FROM eclipse-temurin:25-jdk-alpine AS protocols-build
 ARG MAVEN_OPTS_VALUE
 ENV MAVEN_OPTS="${MAVEN_OPTS_VALUE}"
 # RPS-2976: a checksum mismatch of a downloaded artifact fails the build instead of warning.
-ENV MAVEN_ARGS="--strict-checksums"
+ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true"
 
 RUN apk add --no-cache maven
 
@@ -137,7 +140,7 @@ FROM eclipse-temurin:25-jdk-alpine AS backend-build
 ARG MAVEN_OPTS_VALUE
 ENV MAVEN_OPTS="${MAVEN_OPTS_VALUE}"
 # RPS-2976: a checksum mismatch of a downloaded artifact fails the build instead of warning.
-ENV MAVEN_ARGS="--strict-checksums"
+ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true"
 
 RUN apk add --no-cache maven
 

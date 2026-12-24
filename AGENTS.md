@@ -308,6 +308,13 @@ What reads the variable:
     global settings. Maven merges those with the `~/.m2/settings.xml` of `actions/setup-java`, so the
     `repsy-maven` and `repsy-ext-maven` entries are unchanged and read directly;
   - adds `--strict-checksums` to `MAVEN_ARGS` (the runners already set `-ntp` there), so a checksum mismatch fails the build.
+  - turns on Maven's groupId remote repository filter: `repsy-maven` is asked only for the groupIds in
+    `.mvn/rrf/groupId-repsy-maven.txt` (`io.repsy.core`). Without it Maven asks `repsy-maven` first for
+    every Central artifact, a slow 404 on repo.repsy.io each, which more than doubled the e2e image
+    build. The file takes exact groupIds, one per line (no wildcards): a new groupId served by
+    `repsy-maven` needs its line. The `Dockerfile` copies the same file into the image's local
+    repository (`.remoteRepositoryFilters`). Locally, pass
+    `-Daether.remoteRepositoryFilter.groupId=true -Daether.remoteRepositoryFilter.groupId.basedir=$PWD/.mvn/rrf`.
   `actions/setup-java` `cache: maven` caches `~/.m2/repository`, keyed on the poms.
 - `.github/actions/openapi-generator-jar`:
   - fetches the `openapi-generator-cli` jar on a cache miss;
