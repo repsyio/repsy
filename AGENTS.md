@@ -307,7 +307,7 @@ What reads the variable:
   - writes the mirror as `<mirror>` of `central` into the distribution's `conf/settings.xml`, the
     global settings. Maven merges those with the `~/.m2/settings.xml` of `actions/setup-java`, so the
     `repsy-maven` and `repsy-ext-maven` entries are unchanged and read directly;
-  - sets `MAVEN_ARGS=--strict-checksums`, so a checksum mismatch fails the build.
+  - adds `--strict-checksums` to `MAVEN_ARGS` (the runners already set `-ntp` there), so a checksum mismatch fails the build.
   `actions/setup-java` `cache: maven` caches `~/.m2/repository`, keyed on the poms.
 - `.github/actions/openapi-generator-jar`:
   - fetches the `openapi-generator-cli` jar on a cache miss;
