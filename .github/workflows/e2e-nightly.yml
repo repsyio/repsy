@@ -374,6 +374,12 @@ jobs:
       - name: Set up Docker Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          # RPS-2980: BuildKit's default GC keeps only 512 MB of cache mounts and build contexts, so it emptied the
+          # repsy-m2 mount between the build and the save. This builder lives for this job only.
+          buildkitd-config-inline: |
+            [worker.oci]
+              gc = false
 
       # Same restore-only cache and build context as release.yml (keep the path literal: it is part
       # of the cache version). A miss only makes the image build download the generator jar.

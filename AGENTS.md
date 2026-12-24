@@ -344,7 +344,9 @@ the mirror again:
   then `main`'s, which the nightly image build saves) and copies it into the builder with
   `reproducible-containers/buildkit-cache-dance`; right after the build it copies the mount out and saves
   it, so a later red step or the job's timeout does not lose it. An empty mount (every Maven layer from
-  the layer cache) is not saved. `e2e-nightly.yml`'s `rebuild_maven_layers` input rebuilds the Maven
+  the layer cache) is not saved. The builder runs with BuildKit's GC off (`buildkitd-config-inline` of
+  `setup-buildx-action`): its default policy keeps 512 MB of cache mounts and contexts and emptied the
+  mount before the save. `e2e-nightly.yml`'s `rebuild_maven_layers` input rebuilds the Maven
   stages without the layer cache, to measure the Maven cache.
 - The image build's cached directory lives under `.ci-cache/` in the workspace (ignored by git and
   `.dockerignore`), named by a relative path: `actions/cache` versions a cache by its path string, and
