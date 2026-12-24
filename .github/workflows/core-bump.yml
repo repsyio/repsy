@@ -78,13 +78,17 @@ jobs:
           ref: main
           token: ${{ steps.app.outputs.token }}
 
-      - name: Setup Maven Action
-        uses: s4u/setup-maven-action@5d4481650d2563723ad6c5e8f009ac8fd746e3e8 # v1.22.0
+      # No Maven cache on purpose: the validate below proves the parent resolves from an empty
+      # local repository.
+      - name: Set up JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          checkout-enabled: false
-          cache-enabled: false
           java-version: "25"
-          java-distribution: temurin
+          distribution: "temurin"
+
+      - name: Set up Maven
+        # RPS-2976: Maven from the Maven Central mirror, with the mirror as `central`.
+        uses: ./.github/actions/setup-maven
 
       - name: Open the bump pull request
         env:

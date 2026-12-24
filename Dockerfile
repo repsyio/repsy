@@ -23,6 +23,11 @@ ARG MAVEN_OPTS_VALUE="--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAM
   --add-opens=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED \
   --add-opens=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED"
 
+# RPS-2976: a Maven Central mirror for the Maven stages, as `<mirror>` of `central` in
+# /root/.m2/settings.xml (the later stages copy /root/.m2 from this one). The CI passes its mirror;
+# empty, the default, keeps Maven Central.
+ARG MAVEN_MIRROR_URL=
+
 # ─────────────────────────────────────────
 # Stage 2: Build libs
 #
@@ -33,8 +38,20 @@ FROM eclipse-temurin:25-jdk-alpine AS libs-build
 
 ARG MAVEN_OPTS_VALUE
 ENV MAVEN_OPTS="${MAVEN_OPTS_VALUE}"
+# RPS-2976: a checksum mismatch of a downloaded artifact fails the build instead of warning.
+ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true"
 
 RUN apk add --no-cache maven
+
+ARG MAVEN_MIRROR_URL
+RUN if [ -n "${MAVEN_MIRROR_URL}" ]; then \
+      mkdir -p /root/.m2 && \
+      printf '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"><mirrors><mirror><id>central</id><mirrorOf>central,maven_central,maven-central,sonatype-maven-org</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' \
+        "${MAVEN_MIRROR_URL}" > /root/.m2/settings.xml; \
+    fi
+# RPS-2976: repsy-maven is asked only for io.repsy.core (MAVEN_ARGS above turns the filter on; the
+# later stages copy /root/.m2), so a Central artifact is one request, not a 404 there first.
+COPY .mvn/rrf/ /root/.m2/repository/.remoteRepositoryFilters/
 
 WORKDIR /app
 
@@ -58,6 +75,8 @@ FROM eclipse-temurin:25-jdk-alpine AS protocols-build
 
 ARG MAVEN_OPTS_VALUE
 ENV MAVEN_OPTS="${MAVEN_OPTS_VALUE}"
+# RPS-2976: a checksum mismatch of a downloaded artifact fails the build instead of warning.
+ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true"
 
 RUN apk add --no-cache maven
 
@@ -120,6 +139,8 @@ FROM eclipse-temurin:25-jdk-alpine AS backend-build
 
 ARG MAVEN_OPTS_VALUE
 ENV MAVEN_OPTS="${MAVEN_OPTS_VALUE}"
+# RPS-2976: a checksum mismatch of a downloaded artifact fails the build instead of warning.
+ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true"
 
 RUN apk add --no-cache maven
 
