@@ -346,12 +346,14 @@ the mirror again:
   it, so a later red step or the job's timeout does not lose it. An empty mount (every Maven layer from
   the layer cache) is not saved. `e2e-nightly.yml`'s `rebuild_maven_layers` input rebuilds the Maven
   stages without the layer cache, to measure the Maven cache.
-- The cached directories live under `.ci-cache/` in the workspace (ignored by git and `.dockerignore`), named
-  by a relative path: `actions/cache` versions a cache by its path string, and the self-hosted runners'
-  `runner.temp` and workspace paths contain the job id, so an absolute path never restores.
-- The nightly legs that run the maven runner keep its shared Maven tail and Gradle home in `actions/cache`
-  and mount them with `REPSY_E2E_MAVEN_SHARED_DIR` and `REPSY_E2E_GRADLE_SHARED_DIR` in place of the named
-  volumes (`e2e/docker-compose.runners.yml`).
+- The image build's cached directory lives under `.ci-cache/` in the workspace (ignored by git and
+  `.dockerignore`), named by a relative path: `actions/cache` versions a cache by its path string, and
+  the self-hosted runners' `runner.temp` and workspace paths contain the job id, so an absolute path
+  never restores.
+- The e2e maven runner image primes Maven's shared tail (`/app/.maven-shared-m2`) at build time
+  (`e2e/runners/maven-warmup`: `mvn deploy` to a file repository and `dependency:get`), and Docker copies
+  it into every new `maven_m2_shared` volume. The maven scenarios' `mvn deploy` and `dependency:get` then
+  find their plugins there instead of fetching them through the mirror inside the 120 s test timeout.
 
 How fresh the mirror is: Repsy Cloud's Maven proxy (`MavenDownloadPreProcessor` and
 `MavenProxyFallbackStrategy` in repsy-mono) answers every path it has cached from that cache, for good,

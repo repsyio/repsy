@@ -167,6 +167,24 @@ RUN chmod -R a+rX "${JAVA_HOME}" "${MAVEN_HOME}"
 # of a fresh named volume copies that (world-writable) ownership instead of defaulting to root.
 RUN mkdir -p /app/.maven-shared-m2 && chmod 777 /app/.maven-shared-m2
 
+# RPS-2980: that directory is primed here, at build time, with the plugins the maven scenarios' `mvn deploy`
+# and `mvn dependency:get` resolve (runners/maven-warmup: the default lifecycle up to deploy, which goes to a
+# throwaway file repository, then the same dependency:get as clients/maven.ts's warm-up). Docker copies an
+# image directory into a new, empty named volume on its first mount, so every fresh maven_m2_shared volume
+# (a CI compose project per run, `run.sh local down` removing it) starts warm, instead of the tests priming
+# it through the slow Maven Central mirror (about 1 s a request) inside their 120 s timeout. The `.e2e-warm`
+# marker tells clients/maven.ts the tail is primed. The warm-up's own artifact leaves the tail again: it only
+# ever holds third-party files.
+COPY ${HARNESS_DIR}/runners/maven-warmup /tmp/maven-warmup
+RUN cd /tmp/maven-warmup \
+    && mvn -B -ntp -Dmaven.repo.local=/app/.maven-shared-m2 \
+        -DaltDeploymentRepository=warm::file:///tmp/maven-warmup-deployed deploy \
+    && mvn -B -ntp -Dmaven.repo.local=/app/.maven-shared-m2 dependency:get \
+        -Dartifact=org.apache.commons:commons-lang3:3.14.0 \
+    && rm -rf /tmp/maven-warmup /tmp/maven-warmup-deployed /app/.maven-shared-m2/io/repsy \
+    && touch /app/.maven-shared-m2/.e2e-warm \
+    && chmod -R a+rwX /app/.maven-shared-m2
+
 # The primed Gradle user home of clients/gradle.ts (a named volume at runtime, like the directory
 # above, so it has to exist here, world-writable, for the same reason).
 RUN mkdir -p /app/.gradle-shared && chmod 777 /app/.gradle-shared
