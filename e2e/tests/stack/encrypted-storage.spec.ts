@@ -92,8 +92,11 @@ function basicAdmin(): string {
   return `Basic ${Buffer.from(`${env.adminUsername}:${env.adminPassword}`).toString('base64')}`;
 }
 
-/** A raw Maven PUT of `content` to `path` of the raw repo, as the admin; the HTTP status and error code. */
-async function putFile(path: string, content: string): Promise<{ status: number; code?: string }> {
+/** A raw Maven PUT of `content` to `path` of the raw repo, as the admin; the HTTP status, error code and `Retry-After`. */
+async function putFile(
+  path: string,
+  content: string,
+): Promise<{ status: number; code?: string; retryAfter: string | null }> {
   const res = await fetch(repoUrl(rawRepo, path), {
     method: 'PUT',
     headers: { Authorization: basicAdmin(), 'Content-Type': 'application/octet-stream' },
@@ -107,7 +110,24 @@ async function putFile(path: string, content: string): Promise<{ status: number;
   } catch {
     code = undefined;
   }
-  return { status: res.status, code };
+  return { status: res.status, code, retryAfter: res.headers.get('retry-after') };
+}
+
+let probeCount = 0;
+
+/**
+ * A storage call that always reaches the bucket: the upload of a new file. A download proves nothing here, because
+ * the plugin keeps a read cache (1 GB by default) and answers a file it read before without the bucket.
+ */
+async function putProbe(): Promise<{ status: number; retryAfter: string | null; stored: boolean }> {
+  probeCount += 1;
+  const artifact = `probe-${seeder.runId}`;
+  const version = `1.0.${probeCount}`;
+  const put = await putFile(
+    `io/repsy/e2e/${artifact}/${version}/${artifact}-${version}.jar`,
+    'probe',
+  );
+  return { ...put, stored: put.status === 200 || put.status === 201 };
 }
 
 /** A raw GET of the marker file: the status, the `Retry-After` header and whether the bytes are the marker's. */
@@ -294,7 +314,7 @@ test.describe.serial(
           async () => {
             attempt += 1;
             return putFile(
-              `io/repsy/e2e/ro-${seeder.runId}/1.0.${attempt}/ro-1.0.${attempt}.jar`,
+              `io/repsy/e2e/ro-${seeder.runId}/1.0.${attempt}/ro-${seeder.runId}-1.0.${attempt}.jar`,
               'x',
             );
           },
@@ -308,34 +328,34 @@ test.describe.serial(
         .poll(
           async () => {
             attempt += 1;
-            return (
-              await putFile(
-                `io/repsy/e2e/rw-${seeder.runId}/1.0.${attempt}/rw-1.0.${attempt}.jar`,
-                'x',
-              )
-            ).status;
+            const put = await putFile(
+              `io/repsy/e2e/rw-${seeder.runId}/1.0.${attempt}/rw-${seeder.runId}-1.0.${attempt}.jar`,
+              'x',
+            );
+            // A Maven PUT answers 200 or 201 (the marker upload above accepts both).
+            return put.status === 200 || put.status === 201;
           },
           { ...POLL, message: 'uploads work again with a read-write key' },
         )
-        .toBe(201);
+        .toBe(true);
     });
 
     test('Repsy Cloud unreachable: the held key keeps working, a stale one answers 503 until it is back', async () => {
       await setCloudReachable(false);
       // The key Repsy holds was issued at most 15 s ago and lives 75 s: nothing changes yet.
-      expect((await getMarker()).intact, 'right after Repsy Cloud went away').toBe(true);
+      expect((await putProbe()).stored, 'right after Repsy Cloud went away').toBe(true);
       await expect
-        .poll(async () => (await getMarker()).status, {
+        .poll(async () => (await putProbe()).status, {
           ...POLL,
           message: 'once the key is stale, storage calls answer 503',
         })
         .toBe(503);
-      const unavailable = await getMarker();
+      const unavailable = await putProbe();
       expect(Number(unavailable.retryAfter), '503 carries Retry-After').toBeGreaterThan(0);
 
       await setCloudReachable(true);
       await expect
-        .poll(async () => (await getMarker()).intact, {
+        .poll(async () => (await putProbe()).stored, {
           ...POLL,
           message: 'Repsy recovers by itself once Repsy Cloud answers again',
         })
@@ -347,11 +367,10 @@ test.describe.serial(
       await setCloudReachable(false);
       await restartRepsy();
       await relogin();
-      const status = await getMarker();
-      expect(status.status, 'no key yet: 503').toBe(503);
+      expect((await putProbe()).status, 'no key yet: 503').toBe(503);
       await setCloudReachable(true);
       await expect
-        .poll(async () => (await getMarker()).intact, {
+        .poll(async () => (await putProbe()).stored, {
           ...POLL,
           message: 'the first key comes as soon as Repsy Cloud answers',
         })
