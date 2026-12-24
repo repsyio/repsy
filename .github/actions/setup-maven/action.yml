@@ -1,0 +1,54 @@
+name: Set up Maven
+description: >-
+  Installs a pinned Apache Maven from the Maven Central mirror, checks its SHA-512, and makes the
+  mirror the `central` mirror of every build (RPS-2976). Replaces s4u/setup-maven-action, which
+  downloaded the distribution from Maven Central itself. The JDK, the ~/.m2/settings.xml server
+  entries and the ~/.m2/repository cache stay with actions/setup-java.
+
+runs:
+  using: composite
+  steps:
+    - name: Select the Maven Central mirror
+      uses: ./.github/actions/maven-mirror
+
+    # A literal pin: the SHA-512 is that of the tarball on Maven Central
+    # (apache-maven-<version>-bin.tar.gz.sha512), so the mirror cannot hand out another file.
+    # The mirror goes into the distribution's conf/settings.xml (the global settings): Maven merges
+    # it with ~/.m2/settings.xml, which actions/setup-java writes for the repsy-maven and
+    # repsy-ext-maven server entries, and with a settings file passed by -s, so no step that writes
+    # those files can drop it. mirrorOf is `central` only: repsy-maven and repsy-ext-maven are not
+    # Central and are read directly. The mirror's id is `central`, so the artifacts that the
+    # ~/.m2/repository cache holds from Central count as available from it and are not downloaded
+    # again. MAVEN_ARGS=--strict-checksums fails the build on a checksum
+    # mismatch of any downloaded artifact instead of the default warning.
+    - name: Install Maven
+      shell: bash
+      env:
+        MAVEN_VERSION: "3.10.0"
+        MAVEN_SHA512: 908b1501bfb420bf7c8affb855534a9c407fd6099367bfb9f2f2dcb8e9799102bffb84518cde74c679bd76870247c6528683abdd620581bffa90f95d92d175aa
+      run: |
+        home="$RUNNER_TEMP/apache-maven-$MAVEN_VERSION"
+        rm -rf "$home"
+        tarball="$RUNNER_TEMP/apache-maven-$MAVEN_VERSION-bin.tar.gz"
+        curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o "$tarball" \
+          "$MAVEN_MIRROR_URL/org/apache/maven/apache-maven/$MAVEN_VERSION/apache-maven-$MAVEN_VERSION-bin.tar.gz"
+        echo "$MAVEN_SHA512  $tarball" | sha512sum -c -
+        tar -xzf "$tarball" -C "$RUNNER_TEMP"
+        rm "$tarball"
+        cat > "$home/conf/settings.xml" <<XML
+        <settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
+          <mirrors>
+            <mirror>
+              <id>central</id>
+              <name>Maven Central through repo.repsy.io (RPS-2976)</name>
+              <mirrorOf>central</mirrorOf>
+              <url>$MAVEN_MIRROR_URL</url>
+            </mirror>
+          </mirrors>
+        </settings>
+        XML
+        echo "M2_HOME=$home" >> "$GITHUB_ENV"
+        echo "MAVEN_HOME=$home" >> "$GITHUB_ENV"
+        echo "MAVEN_ARGS=--strict-checksums" >> "$GITHUB_ENV"
+        echo "$home/bin" >> "$GITHUB_PATH"
+        "$home/bin/mvn" --version

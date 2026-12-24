@@ -23,6 +23,11 @@ ARG MAVEN_OPTS_VALUE="--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAM
   --add-opens=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED \
   --add-opens=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED"
 
+# RPS-2976: a Maven Central mirror for the Maven stages, as `<mirror>` of `central` in
+# /root/.m2/settings.xml (the later stages copy /root/.m2 from this one). The CI passes its mirror;
+# empty, the default, keeps Maven Central.
+ARG MAVEN_MIRROR_URL=
+
 # ─────────────────────────────────────────
 # Stage 2: Build libs
 #
@@ -35,6 +40,13 @@ ARG MAVEN_OPTS_VALUE
 ENV MAVEN_OPTS="${MAVEN_OPTS_VALUE}"
 
 RUN apk add --no-cache maven
+
+ARG MAVEN_MIRROR_URL
+RUN if [ -n "${MAVEN_MIRROR_URL}" ]; then \
+      mkdir -p /root/.m2 && \
+      printf '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"><mirrors><mirror><id>central</id><mirrorOf>central</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' \
+        "${MAVEN_MIRROR_URL}" > /root/.m2/settings.xml; \
+    fi
 
 WORKDIR /app
 

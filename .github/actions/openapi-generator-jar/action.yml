@@ -1,0 +1,54 @@
+name: OpenAPI generator jar
+description: >-
+  Puts the openapi-generator-cli jar that an openapitools.json pins into its storage directory,
+  downloaded from the Maven Central mirror when it is not there yet (a cache miss), and checks its
+  SHA-1 against the .sha1 file Maven Central publishes next to it, also when it came from the cache
+  (RPS-2976). openapi-generator-cli then finds the jar and downloads nothing.
+
+inputs:
+  config:
+    description: The openapitools.json, relative to the workspace root.
+    default: repsy-frontend/openapitools.json
+
+outputs:
+  dir:
+    description: The absolute storage directory that holds the jar (a build context for the Dockerfile).
+    value: ${{ steps.jar.outputs.dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Select the Maven Central mirror
+      uses: ./.github/actions/maven-mirror
+
+    - name: Fetch and check the OpenAPI generator jar
+      id: jar
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+      run: |
+        set -euo pipefail
+        # sed, not node or jq: release.yml runs this before any setup-node.
+        version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$CONFIG" | head -n1)"
+        dir="$(sed -n 's/.*"storageDir": *"\([^"]*\)".*/\1/p' "$CONFIG" | head -n1)"
+        dir="${dir/#\~/$HOME}"
+        if [ -z "$version" ] || [ -z "$dir" ]; then
+          echo "::error::$CONFIG has no generator-cli version or storageDir"
+          exit 1
+        fi
+        mkdir -p "$dir"
+        jar="$dir/$version.jar"
+        base="$MAVEN_MIRROR_URL/org/openapitools/openapi-generator-cli/$version/openapi-generator-cli-$version.jar"
+        curl_() { curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 "$@"; }
+        if [ ! -s "$jar" ]; then
+          echo "OpenAPI generator $version is not cached: downloading it from $MAVEN_MIRROR_URL"
+          curl_ -o "$jar.part" "$base"
+          mv "$jar.part" "$jar"
+        fi
+        sha1="$(curl_ "$base.sha1" | awk '{print $1}')"
+        if ! echo "$sha1  $jar" | sha1sum -c -; then
+          rm -f "$jar"
+          echo "::error::The SHA-1 of openapi-generator-cli-$version.jar does not match $base.sha1"
+          exit 1
+        fi
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"

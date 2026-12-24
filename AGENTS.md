@@ -293,6 +293,50 @@ Coverage (RPS-2359, RPS-2361, RPS-2368):
   and `sonarcloud.yml`). Run the whole `mvn verify` to refresh it: a
   `-pl` build only has the data of the modules it ran.
 
+### Maven Central mirror (RPS-2976)
+
+Maven Central rate-limits (HTTP 429) the shared egress IP of the Self Hosted Runners, so CI reads
+Central through `https://repo.repsy.io/repsy/maven-central`, a public proxy repository of
+`https://repo.maven.apache.org/maven2` on Repsy's own registry; no credentials. The URL lives in
+one place in the workflows, `.github/actions/maven-mirror`. That action exports `MAVEN_MIRROR_URL`.
+If the mirror does not answer, it falls back to Central and writes a warning annotation on the run.
+What reads the variable:
+
+- `.github/actions/setup-maven` (it replaces `s4u/setup-maven-action`):
+  - installs a pinned Maven from the mirror and checks the SHA-512 pinned there;
+  - writes the mirror as `<mirror>` of `central` into the distribution's `conf/settings.xml`, the
+    global settings. Maven merges those with the `~/.m2/settings.xml` of `actions/setup-java`, so the
+    `repsy-maven` and `repsy-ext-maven` entries are unchanged and read directly;
+  - sets `MAVEN_ARGS=--strict-checksums`, so a checksum mismatch fails the build.
+  `actions/setup-java` `cache: maven` caches `~/.m2/repository`, keyed on the poms.
+- `.github/actions/openapi-generator-jar`:
+  - fetches the `openapi-generator-cli` jar on a cache miss;
+  - checks its SHA-1 against Central's `.sha1` on a hit too.
+  `repsy-frontend/openapitools.json` also names the mirror as `repository.downloadUrl`.
+- The Maven stages of `Dockerfile`, through the build arg `MAVEN_MIRROR_URL`. It is empty by default,
+  which means Central.
+- The e2e runner images, through the build arg `MAVEN_CENTRAL_URL` in `e2e/docker-compose.runners.yml`.
+  Their checksum pins stay as they are.
+
+Local builds keep using Central. To use the mirror locally as well, put it in `~/.m2/settings.xml`:
+
+```xml
+<settings>
+  <mirrors>
+    <mirror>
+      <id>central</id>
+      <mirrorOf>central</mirrorOf>
+      <url>https://repo.repsy.io/repsy/maven-central</url>
+    </mirror>
+  </mirrors>
+</settings>
+```
+
+The mirror's id is `central`. Artifacts already in `~/.m2/repository` came from the repository with
+that id, so Maven does not download them again. For a Docker build, pass
+`--build-arg MAVEN_MIRROR_URL=https://repo.repsy.io/repsy/maven-central`. For the e2e runners, export
+`MAVEN_MIRROR_URL` before `./run.sh`.
+
 ## Testing
 
 - **Unit tests** are named `*Test` and run in Surefire (`mvn test`). They must not need Docker.

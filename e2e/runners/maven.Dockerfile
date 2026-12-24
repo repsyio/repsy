@@ -55,6 +55,10 @@ ARG TEMURIN_VERSION=21.0.12.1+1
 ARG TEMURIN_SHA256
 ARG MAVEN_VERSION=3.9.9
 ARG MAVEN_SHA512
+# RPS-2976: where the Maven (and in maven.Dockerfile Ant and Ivy) downloads come from, and the `central`
+# mirror the image's Maven uses. docker-compose.runners.yml passes the CI mirror (MAVEN_MIRROR_URL); the
+# default is Maven Central. The pinned checksums above do not depend on it.
+ARG MAVEN_CENTRAL_URL=https://repo.maven.apache.org/maven2
 # The published checksum of gradle-${GRADLE_VERSION}-bin.zip (https://gradle.org/release-checksums/);
 # change both together. The build fails on a mismatch.
 ARG GRADLE_VERSION=8.14.3
@@ -110,11 +114,12 @@ RUN mkdir -p /opt/java \
     && rm /tmp/temurin.tgz \
     && mv /opt/java/jdk-* "${JAVA_HOME}"
 
-RUN curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o /tmp/maven.tgz "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}/apache-maven-${MAVEN_VERSION}-bin.tar.gz" \
+RUN curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o /tmp/maven.tgz "${MAVEN_CENTRAL_URL}/org/apache/maven/apache-maven/${MAVEN_VERSION}/apache-maven-${MAVEN_VERSION}-bin.tar.gz" \
     && echo "${MAVEN_SHA512}  /tmp/maven.tgz" | sha512sum -c - \
     && tar -xzf /tmp/maven.tgz -C /opt \
     && rm /tmp/maven.tgz \
-    && mv "/opt/apache-maven-${MAVEN_VERSION}" "${MAVEN_HOME}"
+    && mv "/opt/apache-maven-${MAVEN_VERSION}" "${MAVEN_HOME}" \
+    && printf '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"><mirrors><mirror><id>central</id><mirrorOf>central</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' "${MAVEN_CENTRAL_URL}" > "${MAVEN_HOME}/conf/settings.xml"
 
 RUN curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" \
     && echo "${GRADLE_SHA256}  /tmp/gradle.zip" | sha256sum -c - \
@@ -138,8 +143,8 @@ RUN mkdir -p /tmp/sbt-2-extract \
     && chmod -R a+rX "${SBT_HOME_2}"
 
 RUN mkdir -p "${ANT_HOME}/bin" "${ANT_HOME}/lib" \
-    && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o "${ANT_HOME}/lib/ant.jar" "https://repo.maven.apache.org/maven2/org/apache/ant/ant/${ANT_VERSION}/ant-${ANT_VERSION}.jar" \
-    && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o "${ANT_HOME}/lib/ant-launcher.jar" "https://repo.maven.apache.org/maven2/org/apache/ant/ant-launcher/${ANT_VERSION}/ant-launcher-${ANT_VERSION}.jar" \
+    && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o "${ANT_HOME}/lib/ant.jar" "${MAVEN_CENTRAL_URL}/org/apache/ant/ant/${ANT_VERSION}/ant-${ANT_VERSION}.jar" \
+    && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o "${ANT_HOME}/lib/ant-launcher.jar" "${MAVEN_CENTRAL_URL}/org/apache/ant/ant-launcher/${ANT_VERSION}/ant-launcher-${ANT_VERSION}.jar" \
     && echo "${ANT_SHA512}  ${ANT_HOME}/lib/ant.jar" | sha512sum -c - \
     && echo "${ANT_LAUNCHER_SHA512}  ${ANT_HOME}/lib/ant-launcher.jar" | sha512sum -c - \
     && chmod -R a+rX "${ANT_HOME}"
@@ -147,7 +152,7 @@ RUN mkdir -p "${ANT_HOME}/bin" "${ANT_HOME}/lib" \
 COPY --chmod=755 ${HARNESS_DIR}/runners/ant-wrapper.sh ${ANT_HOME}/bin/ant
 
 RUN mkdir -p /opt/ivy \
-    && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o "${IVY_JAR}" "https://repo.maven.apache.org/maven2/org/apache/ivy/ivy/${IVY_VERSION}/ivy-${IVY_VERSION}.jar" \
+    && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o "${IVY_JAR}" "${MAVEN_CENTRAL_URL}/org/apache/ivy/ivy/${IVY_VERSION}/ivy-${IVY_VERSION}.jar" \
     && echo "${IVY_SHA512}  ${IVY_JAR}" | sha512sum -c - \
     && chmod -R a+rX /opt/ivy
 

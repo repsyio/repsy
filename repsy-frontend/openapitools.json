@@ -3,6 +3,9 @@
   "spaces": 2,
   "generator-cli": {
     "version": "7.22.0",
-    "storageDir": "~/.cache/openapi-generator-cli"
+    "storageDir": "~/.cache/openapi-generator-cli",
+    "repository": {
+      "downloadUrl": "https://repo.repsy.io/repsy/maven-central/${groupId}/${artifactId}/${versionName}/${artifactId}-${versionName}.jar"
+    }
   }
 }
