@@ -311,7 +311,8 @@ What reads the variable:
   `actions/setup-java` `cache: maven` caches `~/.m2/repository`, keyed on the poms.
 - `.github/actions/openapi-generator-jar`:
   - fetches the `openapi-generator-cli` jar on a cache miss;
-  - checks its SHA-1 against Central's `.sha1` on a hit too.
+  - checks its SHA-1 against Central's `.sha1`, which is cached with the jar, so a hit is checked
+    without a request.
   `repsy-frontend/openapitools.json` also names the mirror as `repository.downloadUrl`.
 - The Maven stages of `Dockerfile`, through the build arg `MAVEN_MIRROR_URL`. It is empty by default,
   which means Central.
