@@ -108,6 +108,7 @@ public class RepoStorageKeyService {
   }
 
   private void shred(final UUID repoId) {
+    this.eraseStorage(repoId);
     final var keyIds = this.txService.shredKeys(repoId);
     final var provider = this.repoKeyProvider.getIfAvailable();
 
@@ -117,6 +118,20 @@ public class RepoStorageKeyService {
 
     keyIds.forEach(this::evictKey);
     log.info("Shredded the {} storage keys of deleted repository {}", keyIds.size(), repoId);
+  }
+
+  /**
+   * Erases what the storage still holds of the deleted repository, its trash included (RPS-2979),
+   * before its keys go: the trash of the encrypted storage finds its entries only with them. A
+   * failure leaves the keys, and the next pass tries again.
+   */
+  private void eraseStorage(final UUID repoId) {
+    final var roots = RepoStorageRekeyService.roots(repoId);
+
+    this.storageStrategyRegistry.asMap().values().stream()
+        .filter(EncryptedStorageStrategy.class::isInstance)
+        .map(EncryptedStorageStrategy.class::cast)
+        .forEach(strategy -> roots.forEach(strategy::eraseRepository));
   }
 
   /** Forgets a deleted key in every cache that holds it or what is derived from it. */

@@ -54,6 +54,42 @@ public interface StorageStrategy {
    */
   CompletableFuture<TrashCleanupResult> clearTrash();
 
+  /**
+   * Whether this strategy implements {@link #move} and {@link #erase} (RPS-2979). A strategy that
+   * wraps another one and keeps a trash of its own (the encrypted storage) needs both; a strategy
+   * that predates them answers false, and the wrapper falls back to {@link #delete}.
+   */
+  default boolean canMoveAndErase() {
+    return false;
+  }
+
+  /**
+   * Moves the object at {@code source}, or every object below the directory {@code source}, to
+   * {@code target}, keeping the paths below it. An object already at the target is replaced, and a
+   * directory already at the target receives the objects next to the ones it has. Nothing goes to
+   * the trash. Idempotent: a source that holds nothing (any more) moves nothing.
+   *
+   * @throws UnsupportedOperationException when {@link #canMoveAndErase} answers false
+   */
+  default void move(final StoragePath source, final StoragePath target) {
+    throw new UnsupportedOperationException(
+        "%s cannot move %s to %s"
+            .formatted(this.getClass().getName(), source.getPath(), target.getPath()));
+  }
+
+  /**
+   * Removes the object at {@code path}, or the directory {@code path} with everything below it, for
+   * good: unlike {@link #delete}, it does not go to the trash. Idempotent: a path that holds
+   * nothing removes nothing.
+   *
+   * @return what was removed
+   * @throws UnsupportedOperationException when {@link #canMoveAndErase} answers false
+   */
+  default TrashCleanupResult erase(final StoragePath path) {
+    throw new UnsupportedOperationException(
+        "%s cannot erase %s".formatted(this.getClass().getName(), path.getPath()));
+  }
+
   long calculatePathUsage(StoragePath paths);
 
   long getFileUsage(StoragePath storagePath, String repoName) throws IOException;

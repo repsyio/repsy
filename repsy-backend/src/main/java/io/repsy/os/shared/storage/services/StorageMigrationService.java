@@ -36,6 +36,7 @@ import io.repsy.os.shared.storage.utils.StorageMigrationReportUtils;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import io.repsy.protocols.shared.storage.StorageMigrationTarget;
 import io.repsy.protocols.shared.storage.StorageStrategyRegistry;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.Map;
@@ -82,6 +83,7 @@ public class StorageMigrationService implements DisposableBean {
   private final ObjectProvider<StorageMigrationTarget> targets;
   private final Executor executor;
   private final @Nullable String target;
+  private final Duration trashRetention;
   private final boolean sourceEncrypted;
 
   /** The encrypted strategies of the target, built on first use. */
@@ -107,6 +109,7 @@ public class StorageMigrationService implements DisposableBean {
       final StorageMigrationProperties migrationProperties,
       final StorageEncryptionProperties encryptionProperties,
       @Value("${os.app.storage.backend:file-system}") final String storageBackend,
+      @Value(StorageEncryptionConfig.TRASH_RETENTION) final Duration trashRetention,
       @Qualifier(MaintenanceTaskExecutorConfig.BEAN_NAME) final Executor executor) {
     this.txService = txService;
     this.storageMasterKeyService = storageMasterKeyService;
@@ -115,6 +118,7 @@ public class StorageMigrationService implements DisposableBean {
     this.repoKeyProvider = repoKeyProvider;
     this.targets = targets;
     this.executor = executor;
+    this.trashRetention = trashRetention;
     this.target = migrationProperties.hasTarget() ? migrationProperties.target() : null;
     this.sourceEncrypted =
         StorageEncryptionConfig.EnabledCondition.isOn(
@@ -418,7 +422,9 @@ public class StorageMigrationService implements DisposableBean {
 
     for (final Map.Entry<RepoType, StorageStrategy> entry :
         this.findTarget().orElseThrow().registry().asMap().entrySet()) {
-      strategies.put(entry.getKey(), new EncryptedStorageStrategy(entry.getValue(), keys));
+      strategies.put(
+          entry.getKey(),
+          new EncryptedStorageStrategy(entry.getValue(), keys, this.trashRetention));
     }
 
     final var registry = new StorageStrategyRegistry(strategies);

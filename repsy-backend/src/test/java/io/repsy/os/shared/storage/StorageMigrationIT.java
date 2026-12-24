@@ -257,6 +257,7 @@ class StorageMigrationIT extends AbstractRetentionSourceIT {
         this.migrationProperties,
         this.encryptionProperties,
         "file-system",
+        EncryptedStorageStrategy.DEFAULT_TRASH_RETENTION,
         Runnable::run);
   }
 

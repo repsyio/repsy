@@ -596,6 +596,82 @@ public class FileSystemStorageStrategy implements StorageStrategy {
     }
   }
 
+  @Override
+  public boolean canMoveAndErase() {
+    return true;
+  }
+
+  /**
+   * Moves the file, or the directory: renamed in one step when the target does not exist, else file
+   * by file into it, replacing what is there, and the emptied source directories removed.
+   */
+  @SneakyThrows
+  @Override
+  public void move(final StoragePath source, final StoragePath target) {
+    final Path from = this.toPhysicalPath(source);
+    final Path to = this.toPhysicalPath(target);
+
+    if (Files.notExists(from, LinkOption.NOFOLLOW_LINKS)) {
+      return;
+    }
+
+    Files.createDirectories(to.getParent());
+
+    if (!Files.isDirectory(from) || Files.notExists(to)) {
+      Files.move(from, to, REPLACE_EXISTING);
+      return;
+    }
+
+    mergeInto(from, to);
+  }
+
+  private static void mergeInto(final Path from, final Path to) throws IOException {
+    Files.walkFileTree(
+        from,
+        new SimpleFileVisitor<>() {
+          @Override
+          public FileVisitResult preVisitDirectory(final Path dir, final BasicFileAttributes attrs)
+              throws IOException {
+            Files.createDirectories(to.resolve(from.relativize(dir)));
+            return FileVisitResult.CONTINUE;
+          }
+
+          @Override
+          public FileVisitResult visitFile(final Path file, final BasicFileAttributes attrs)
+              throws IOException {
+            Files.move(file, to.resolve(from.relativize(file)), REPLACE_EXISTING);
+            return FileVisitResult.CONTINUE;
+          }
+
+          @Override
+          public FileVisitResult postVisitDirectory(final Path dir, final @Nullable IOException exc)
+              throws IOException {
+            if (exc != null) {
+              throw exc;
+            }
+            Files.delete(dir);
+            return FileVisitResult.CONTINUE;
+          }
+        });
+  }
+
+  /** Deletes the file, or the directory and everything below it, without the trash. */
+  @SneakyThrows
+  @Override
+  public TrashCleanupResult erase(final StoragePath path) {
+    final Path physical = this.toPhysicalPath(path);
+
+    if (physical.equals(this.basePath.normalize())) {
+      throw new InvalidStoragePathException("invalidStoragePath");
+    }
+
+    if (Files.notExists(physical, LinkOption.NOFOLLOW_LINKS)) {
+      return TrashCleanupResult.EMPTY;
+    }
+
+    return deleteRecursivelyWithStats(physical);
+  }
+
   /**
    * Deletes the date directories of the trash that are older than the retention period, for good.
    *
