@@ -76,11 +76,6 @@ import { target } from '../../src/target.js';
 
 /** Where Repsy keeps a master key generated in the panel, and so where a recovery file restores it. */
 const KEY_FILE = '/app/data/storage/keys/storage-master-key.txt';
-/**
- * The plaintext part of a deleted object's name, `<type>/trash/<date>/<timestamp>/` before `<repo id>/<encrypted path>`
- * (until RPS-2979). Replaced by `<type>/`, the name reads like a live object's.
- */
-const TRASH_PREFIX = /^([^/]+)\/trash\/\d{4}-\d{2}-\d{2}\/[^/]+\//;
 /** How long a change of the key (read-only, stale) may take to show: the stub's key lives 75 s. */
 const KEY_CHANGE_TIMEOUT_MS = 120_000;
 const POLL = { timeout: KEY_CHANGE_TIMEOUT_MS, intervals: [1_000, 2_000, 3_000] };
@@ -303,16 +298,14 @@ test.describe.serial(
       // The layout is <prefix><type>/<repo id>/<encrypted path...> (the plugin's S3 layout; the type and the
       // repository id are not secret, the repository NAME is never in the bucket). Below the repository, every
       // segment is an AES-SIV name or a keyed hash: none is a name a client sent.
-      // A deleted file moves to <type>/trash/<date>/<timestamp>/<repo id>/<encrypted path...>: that trash prefix is
-      // plaintext (the repository type and the deletion time) until RPS-2979 encrypts it; then drop TRASH_PREFIX
-      // and check every segment again. What follows the prefix is checked like any other stored path.
       const plaintext = plaintextNames();
-      const leaks = snapshot.keys.filter((key) => {
-        const segments = key.slice(VAULT_PREFIX.length).replace(TRASH_PREFIX, '$1/').split('/');
-        return segments
+      const leaks = snapshot.keys.filter((key) =>
+        key
+          .slice(VAULT_PREFIX.length)
+          .split('/')
           .slice(2)
-          .some((segment) => plaintext.has(segment) || segment.includes(marker.needle));
-      });
+          .some((segment) => plaintext.has(segment) || segment.includes(marker.needle)),
+      );
       expect(leaks, 'no stored path below a repository carries a plaintext name').toEqual([]);
       const repoNames = [rawRepo, ...packages.map((pkg) => pkg.world.repoName)];
       expect(
