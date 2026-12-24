@@ -116,6 +116,7 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
 
   private final StorageMasterKeyTxService txService;
   private final boolean enabled;
+  private final boolean storageEncrypted;
   private final @Nullable String environmentKey;
   private final @Nullable String previousEnvironmentKey;
   private final @Nullable Path keyFile;
@@ -137,10 +138,10 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
       @Value("${os.app.storage.backend:file-system}") final String storageBackend,
       final StorageMigrationProperties migrationProperties) {
     this.txService = txService;
+    this.storageEncrypted =
+        StorageEncryptionConfig.EnabledCondition.isOn(properties.enabled(), storageBackend);
     // RPS-2970: a migration to encrypted storage needs the master key before the switch.
-    this.enabled =
-        StorageEncryptionConfig.EnabledCondition.isOn(properties.enabled(), storageBackend)
-            || migrationProperties.hasTarget();
+    this.enabled = this.storageEncrypted || migrationProperties.hasTarget();
     final var configured = cryptoProperties.keys().get(SecretCipherService.STORAGE_KEY_ID);
     this.environmentKey = blankToNull(configured);
     this.previousEnvironmentKey = blankToNull(cryptoProperties.keys().get(PREVIOUS_KEY_ID));
@@ -203,6 +204,11 @@ public class StorageMasterKeyService implements SmartInitializingSingleton {
 
   public boolean isEnabled() {
     return this.enabled;
+  }
+
+  /** Whether the storage itself is encrypted, not only keyed for a migration to encryption. */
+  public boolean isStorageEncrypted() {
+    return this.storageEncrypted;
   }
 
   public StorageEncryptionInfo getInfo() {

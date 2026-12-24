@@ -39,7 +39,6 @@ import io.repsy.os.server.protocols.shared.AbstractRetentionSourceIT;
 import io.repsy.os.server.protocols.shared.storage.FileSystemStorageBeanRegistrar;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.os.shared.repo.services.RepoTxService;
-import io.repsy.os.shared.storage.configs.StorageEncryptionProperties;
 import io.repsy.os.shared.storage.configs.StorageMigrationProperties;
 import io.repsy.os.shared.storage.keys.RepoKeyProvider;
 import io.repsy.os.shared.storage.services.StorageMasterKeyService;
@@ -158,7 +157,6 @@ class StorageMigrationIT extends AbstractRetentionSourceIT {
   @Autowired private ObjectProvider<StorageMigrationTarget> targets;
   @Autowired private StorageMigrationTarget target;
   @Autowired private StorageMigrationProperties migrationProperties;
-  @Autowired private StorageEncryptionProperties encryptionProperties;
   @Autowired private ObjectMapper objectMapper;
 
   private final List<Published> published = new ArrayList<>();
@@ -255,8 +253,6 @@ class StorageMigrationIT extends AbstractRetentionSourceIT {
         this.repoKeyProviders,
         this.targets,
         this.migrationProperties,
-        this.encryptionProperties,
-        "file-system",
         EncryptedStorageStrategy.DEFAULT_TRASH_RETENTION,
         Runnable::run);
   }

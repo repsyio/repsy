@@ -26,7 +26,6 @@ import io.repsy.os.shared.constants.ErrorConstants;
 import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.os.shared.repo.services.RepoTxService;
 import io.repsy.os.shared.storage.configs.StorageEncryptionConfig;
-import io.repsy.os.shared.storage.configs.StorageEncryptionProperties;
 import io.repsy.os.shared.storage.configs.StorageMigrationProperties;
 import io.repsy.os.shared.storage.entities.StorageMigration;
 import io.repsy.os.shared.storage.entities.StorageMigrationProgress;
@@ -107,8 +106,6 @@ public class StorageMigrationService implements DisposableBean {
       final ObjectProvider<RepoKeyProvider> repoKeyProvider,
       final ObjectProvider<StorageMigrationTarget> targets,
       final StorageMigrationProperties migrationProperties,
-      final StorageEncryptionProperties encryptionProperties,
-      @Value("${os.app.storage.backend:file-system}") final String storageBackend,
       @Value(StorageEncryptionConfig.TRASH_RETENTION) final Duration trashRetention,
       @Qualifier(MaintenanceTaskExecutorConfig.BEAN_NAME) final Executor executor) {
     this.txService = txService;
@@ -120,9 +117,7 @@ public class StorageMigrationService implements DisposableBean {
     this.executor = executor;
     this.trashRetention = trashRetention;
     this.target = migrationProperties.hasTarget() ? migrationProperties.target() : null;
-    this.sourceEncrypted =
-        StorageEncryptionConfig.EnabledCondition.isOn(
-            encryptionProperties.enabled(), storageBackend);
+    this.sourceEncrypted = storageMasterKeyService.isStorageEncrypted();
   }
 
   /** Lets a running run stop after its current object; it goes on at the next start. */
