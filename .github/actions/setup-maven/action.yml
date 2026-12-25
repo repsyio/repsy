@@ -57,9 +57,6 @@ runs:
         if [ -d "$GITHUB_WORKSPACE/.mvn/rrf" ]; then
           filter=" -Daether.remoteRepositoryFilter.groupId=true -Daether.remoteRepositoryFilter.groupId.basedir=$GITHUB_WORKSPACE/.mvn/rrf"
         fi
-        # The breadth-first collector fetches the POMs of a dependency graph in parallel. Against the
-        # mirror (about 1 s a request) it collects a Spring Boot graph in 29 s instead of 150 s.
-        filter="$filter -Daether.dependencyCollector.impl=bf"
         # Appended: the Self Hosted Runners set MAVEN_ARGS (-ntp) in their own environment.
         echo "MAVEN_ARGS=${MAVEN_ARGS:+$MAVEN_ARGS }--strict-checksums$filter" >> "$GITHUB_ENV"
         echo "$home/bin" >> "$GITHUB_PATH"

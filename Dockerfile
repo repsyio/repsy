@@ -38,9 +38,8 @@ FROM eclipse-temurin:25-jdk-alpine AS libs-build
 
 ARG MAVEN_OPTS_VALUE
 ENV MAVEN_OPTS="${MAVEN_OPTS_VALUE}"
-# RPS-2976: a checksum mismatch of a downloaded artifact fails the build instead of warning; the
-# breadth-first collector fetches POMs in parallel (the mirror answers in about 1 s a request).
-ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true -Daether.dependencyCollector.impl=bf"
+# RPS-2976: a checksum mismatch of a downloaded artifact fails the build instead of warning.
+ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true"
 
 RUN apk add --no-cache maven
 
@@ -77,7 +76,7 @@ FROM eclipse-temurin:25-jdk-alpine AS protocols-build
 ARG MAVEN_OPTS_VALUE
 ENV MAVEN_OPTS="${MAVEN_OPTS_VALUE}"
 # RPS-2976: a checksum mismatch of a downloaded artifact fails the build instead of warning.
-ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true -Daether.dependencyCollector.impl=bf"
+ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true"
 
 RUN apk add --no-cache maven
 
@@ -141,7 +140,7 @@ FROM eclipse-temurin:25-jdk-alpine AS backend-build
 ARG MAVEN_OPTS_VALUE
 ENV MAVEN_OPTS="${MAVEN_OPTS_VALUE}"
 # RPS-2976: a checksum mismatch of a downloaded artifact fails the build instead of warning.
-ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true -Daether.dependencyCollector.impl=bf"
+ENV MAVEN_ARGS="--strict-checksums -Daether.remoteRepositoryFilter.groupId=true"
 
 RUN apk add --no-cache maven
 
