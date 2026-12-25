@@ -112,9 +112,6 @@ services:
         TEMURIN_SHA256: 'ce79869e1307ed8ee1e2baa86a412b1eb5b75d10a01006d788a6f968bcfaee94'
         MAVEN_VERSION: '3.9.9'
         MAVEN_SHA512: 'a555254d6b53d267965a3404ecb14e53c3827c09c3b94b5678835887ab404556bfaf78dcfe03ba76fa2508649dca8531c74bca4d5846513522404d48e8c4ac8b'
-        # RPS-2976: the Maven Central mirror the CI exports (MAVEN_MIRROR_URL), Central when unset. Unquoted,
-        # so runners/bump-pins.sh, which reads the single-quoted pins only, leaves it alone.
-        MAVEN_CENTRAL_URL: ${MAVEN_MIRROR_URL:-https://repo.maven.apache.org/maven2}
         GRADLE_VERSION: '8.14.3'
         GRADLE_SHA256: 'bd71102213493060956ec229d946beee57158dbd89d0e62b91bca0fa2c5f3531'
         ANT_VERSION: '1.10.15'
@@ -383,9 +380,6 @@ services:
         TEMURIN_SHA256: 'ce79869e1307ed8ee1e2baa86a412b1eb5b75d10a01006d788a6f968bcfaee94'
         MAVEN_VERSION: '3.9.9'
         MAVEN_SHA512: 'a555254d6b53d267965a3404ecb14e53c3827c09c3b94b5678835887ab404556bfaf78dcfe03ba76fa2508649dca8531c74bca4d5846513522404d48e8c4ac8b'
-        # RPS-2976: the Maven Central mirror the CI exports (MAVEN_MIRROR_URL), Central when unset. Unquoted,
-        # so runners/bump-pins.sh, which reads the single-quoted pins only, leaves it alone.
-        MAVEN_CENTRAL_URL: ${MAVEN_MIRROR_URL:-https://repo.maven.apache.org/maven2}
         CRANE_VERSION: 'v0.22.1'
         CRANE_IMAGE_DIGEST: 'sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1'
         # The upgrade-path and persistence legs (RPS-1719/RPS-1720) also publish a Helm chart and a Go

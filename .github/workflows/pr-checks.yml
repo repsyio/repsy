@@ -70,16 +70,23 @@ jobs:
       - name: Remove the former core submodule checkout
         run: rm -rf core
 
+      - name: Setup Maven Action
+        uses: s4u/setup-maven-action@5d4481650d2563723ad6c5e8f009ac8fd746e3e8 # v1.22.0
+        with:
+          # Checkout already ran above with fetch-depth: 0 for SonarCloud blame data;
+          # setup-maven-action's own default checkout would re-shallow the repo.
+          checkout-enabled: false
+          # The JDK step below owns the Temurin JDK and the Maven cache; without these two the
+          # action installs Zulu and keeps a second ~/.m2 cache.
+          cache-enabled: false
+          java-distribution: zulu
+
       - name: Set up JDK
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: "25"
-          distribution: "temurin"
+          distribution: "zulu"
           cache: maven
-
-      - name: Set up Maven
-        # RPS-2976: Maven from the Maven Central mirror, with the mirror as `central`.
-        uses: ./.github/actions/setup-maven
 
       # RPS-2734: a pull request runs the integration tests tagged "extended" only when it could
       # change what they cover; every other PR leaves them to the scheduled builds (sonarcloud.yml
