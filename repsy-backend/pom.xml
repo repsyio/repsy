@@ -28,7 +28,7 @@
         <release.version>${project.version}</release.version>
         <!-- RPS-2971: the S3 client of the database backup store; the version the repsy-cloud storage
             plugin (repsy-mono, spring-cloud-aws 4.2.2) brings, which repsy-core does not manage. -->
-        <awssdk.version>2.57.0</awssdk.version>
+        <awssdk.version>2.61.5</awssdk.version>
     </properties>
 
     <dependencies>
