@@ -122,6 +122,8 @@ export const ERROR_CODES = {
   SSO_LAST_LOCAL_ADMIN: 'ssoLastLocalAdmin',
   SSO_LINK_REQUIRED: 'ssoLinkRequired',
   SSO_REQUIRED: 'ssoRequired',
+  STORAGE_KEY_ROTATION_NOT_PENDING: 'storageKeyRotationNotPending',
+  STORAGE_MASTER_KEY_FROM_ENVIRONMENT: 'storageMasterKeyFromEnvironment',
   STORAGE_RECOVERY_CHECKSUM_MISMATCH: 'storageRecoveryChecksumMismatch',
   TAG_NOT_FOUND: 'tagNotFound',
   TOO_MANY_REQUESTS: 'tooManyRequests',
