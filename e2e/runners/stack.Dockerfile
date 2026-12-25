@@ -112,10 +112,6 @@ ARG TEMURIN_VERSION=21.0.12.1+1
 ARG TEMURIN_SHA256
 ARG MAVEN_VERSION=3.9.9
 ARG MAVEN_SHA512
-# RPS-2976: where the Maven (and in maven.Dockerfile Ant and Ivy) downloads come from, and the `central`
-# mirror the image's Maven uses. docker-compose.runners.yml passes the CI mirror (MAVEN_MIRROR_URL); the
-# default is Maven Central. The pinned checksums above do not depend on it.
-ARG MAVEN_CENTRAL_URL=https://repo.maven.apache.org/maven2
 ENV JAVA_HOME="/opt/java/temurin"
 ENV MAVEN_HOME="/opt/maven"
 ENV PATH="${JAVA_HOME}/bin:${MAVEN_HOME}/bin:${PATH}"
@@ -138,12 +134,11 @@ RUN mkdir -p /opt/java \
     && rm /tmp/temurin.tgz \
     && mv /opt/java/jdk-* "${JAVA_HOME}"
 
-RUN curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o /tmp/maven.tgz "${MAVEN_CENTRAL_URL}/org/apache/maven/apache-maven/${MAVEN_VERSION}/apache-maven-${MAVEN_VERSION}-bin.tar.gz" \
+RUN curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o /tmp/maven.tgz "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}/apache-maven-${MAVEN_VERSION}-bin.tar.gz" \
     && echo "${MAVEN_SHA512}  /tmp/maven.tgz" | sha512sum -c - \
     && tar -xzf /tmp/maven.tgz -C /opt \
     && rm /tmp/maven.tgz \
     && mv "/opt/apache-maven-${MAVEN_VERSION}" "${MAVEN_HOME}" \
-    && printf '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"><mirrors><mirror><id>central</id><mirrorOf>central,maven_central,maven-central,sonatype-maven-org</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' "${MAVEN_CENTRAL_URL}" > "${MAVEN_HOME}/conf/settings.xml" \
     && chmod -R a+rX "${JAVA_HOME}" "${MAVEN_HOME}"
 
 COPY --from=crane /ko-app/crane /usr/local/bin/crane

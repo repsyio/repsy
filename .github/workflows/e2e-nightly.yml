@@ -379,14 +379,15 @@ jobs:
           path: ~/.cache/openapi-generator-cli
           key: openapi-generator-${{ runner.os }}-${{ hashFiles('repsy-frontend/openapitools.json') }}
 
-      # RPS-2976: a cache miss downloads the jar from the Maven Central mirror here, and its pinned SHA-256 is
-      # checked either way, so the image build never downloads it itself.
-      - name: Fetch the OpenAPI generator jar
-        uses: ./.github/actions/openapi-generator-jar
-
       - name: Prepare OpenAPI generator jar build context
+        env:
+          CACHE_HIT: ${{ steps.openapi-jar.outputs.cache-hit }}
         run: |
+          mkdir -p "$HOME/.cache/openapi-generator-cli"
           echo "OPENAPI_JAR_DIR=$HOME/.cache/openapi-generator-cli" >> "$GITHUB_ENV"
+          if [ "$CACHE_HIT" != "true" ]; then
+            echo "::warning::OpenAPI generator jar cache miss: the image build will download it from Maven Central"
+          fi
 
       - name: Build the image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -395,9 +396,6 @@ jobs:
           file: Dockerfile
           build-contexts: |
             openapi-jar=${{ env.OPENAPI_JAR_DIR }}
-          # RPS-2976: the Maven stages resolve Maven Central through the mirror.
-          build-args: |
-            MAVEN_MIRROR_URL=${{ env.MAVEN_MIRROR_URL }}
           load: true
           push: false
           tags: ${{ env.REPSY_IMAGE }}
@@ -477,10 +475,6 @@ jobs:
       - name: Load the image
         if: steps.image.outputs.present != 'true'
         run: gunzip -c "$RUNNER_TEMP/repsy-image.tar.gz" | docker load
-
-      # RPS-2976: MAVEN_MIRROR_URL for the runner image builds (docker-compose.runners.yml).
-      - name: Select the Maven Central mirror
-        uses: ./.github/actions/maven-mirror
 
       # The encrypted leg (README.md "Encrypted storage leg", RPS-2954). The Repsy Cloud storage plugin lives in the
       # private repsyio/repsy-mono: it is checked out with the repsy-release-bot App token (installed on repsy-mono,

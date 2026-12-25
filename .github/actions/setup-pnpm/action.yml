@@ -84,8 +84,8 @@ runs:
         java-version: ${{ inputs.java-version }}
         distribution: "zulu"
 
-    # openapi-generator-cli would download the generator jar the first time it runs; keep it in a
-    # cache, so neither Maven Central nor its mirror is read on most runs.
+    # openapi-generator-cli downloads the generator jar from Maven Central the first time it
+    # runs, so keep it in a cache and a Maven Central outage cannot fail a required check.
     # openapitools.json pins the version and the storage directory. A cache is only readable from
     # the ref that saved it and from main, so openapi-generator-cache.yml seeds it from main.
     # The path and key must stay byte-identical to the restore step in release.yml.
@@ -95,14 +95,6 @@ runs:
       with:
         path: ~/.cache/openapi-generator-cli
         key: openapi-generator-${{ runner.os }}-${{ hashFiles('repsy-frontend/openapitools.json') }}
-
-    # RPS-2976: on a miss the jar comes from the Maven Central mirror, not from Central, and on a
-    # hit or a miss its SHA-1 is checked before gen:api runs it.
-    - name: Fetch the OpenAPI generator jar
-      if: inputs.generate-api == 'true'
-      uses: ./.github/actions/openapi-generator-jar
-      with:
-        config: ${{ inputs.working-directory }}/openapitools.json
 
     - name: Generate API client
       if: inputs.generate-api == 'true'
