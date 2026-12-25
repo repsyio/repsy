@@ -259,7 +259,11 @@ class StorageMigrationCopyUtilsTest {
     assertThat(tally.getCopied()).isEqualTo(1);
     assertThat(tally.getSkipped()).isEqualTo(1);
     assertThat(this.target.get(this.path("old/old-1.0.jar"), REPO_NAME)).isEmpty();
-    assertThat(this.storedFiles("target/trash")).isEqualTo(1);
+    assertThat(this.storedFiles("target")).isEqualTo(1);
+    final var entries = this.target.listTrash(this.path(""));
+    assertThat(entries).hasSize(1);
+    assertThat(this.target.restore(this.path(""), entries.getFirst().id())).isTrue();
+    assertThat(this.readTarget(this.path("old/old-1.0.jar"))).isEqualTo("old");
   }
 
   @Test

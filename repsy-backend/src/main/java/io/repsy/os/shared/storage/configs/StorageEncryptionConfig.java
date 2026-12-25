@@ -22,8 +22,10 @@ import io.repsy.os.shared.storage.services.RepoStorageKeyTxService;
 import io.repsy.os.shared.storage.services.StorageMasterKeyService;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import io.repsy.protocols.shared.storage.StorageStrategyRegistry;
+import java.time.Duration;
 import java.util.EnumMap;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.condition.ConditionOutcome;
 import org.springframework.boot.autoconfigure.condition.SpringBootCondition;
@@ -49,6 +51,12 @@ public class StorageEncryptionConfig {
   public static final String MIGRATION_TARGET_PROPERTY = "repsy.storage.migration.target";
 
   /**
+   * How long the trash of the encrypted storage keeps what a delete removed (RPS-2979): the trash
+   * retention of the storage ({@code TRASH_RETENTION}).
+   */
+  public static final String TRASH_RETENTION = "${os.app.storage.file-system.trash-retention:P7D}";
+
+  /**
    * The repository keys: with the encryption on, and for the migration to encrypted storage
    * (RPS-2970), which encrypts the copies with them while the installation still stores plaintext.
    */
@@ -67,7 +75,8 @@ public class StorageEncryptionConfig {
   @Bean
   @Conditional(StorageEncryptionConfig.EnabledCondition.class)
   public static BeanPostProcessor storageEncryptionPostProcessor(
-      final ObjectProvider<RepoKeyProvider> repoKeyProvider) {
+      final ObjectProvider<RepoKeyProvider> repoKeyProvider,
+      @Value(TRASH_RETENTION) final Duration trashRetention) {
     return new BeanPostProcessor() {
       @Override
       public Object postProcessAfterInitialization(final Object bean, final String beanName) {
@@ -85,7 +94,7 @@ public class StorageEncryptionConfig {
                         type,
                         strategy instanceof EncryptedStorageStrategy
                             ? strategy
-                            : new EncryptedStorageStrategy(strategy, keys)));
+                            : new EncryptedStorageStrategy(strategy, keys, trashRetention)));
 
         return new StorageStrategyRegistry(encrypted);
       }

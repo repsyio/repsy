@@ -295,9 +295,9 @@ test.describe.serial(
         'no object holds the plaintext of the marker file',
       ).toEqual([]);
 
-      // The layout is <prefix><type>/<repo id>/<encrypted path...> (the plugin's S3 layout; the type and the
-      // repository id are not secret, the repository NAME is never in the bucket). Below the repository, every
-      // segment is an AES-SIV name or a keyed hash: none is a name a client sent.
+      // The layout is <prefix><type>/<repo id>/<encrypted path...> (the plugin's S3 layout, deleted objects
+      // included; the type and the repository id are not secret, the repository NAME is never in the bucket).
+      // Below the repository, every segment is an AES-SIV name or a keyed hash: none is a name a client sent.
       const plaintext = plaintextNames();
       const leaks = snapshot.keys.filter((key) =>
         key
@@ -307,6 +307,15 @@ test.describe.serial(
           .some((segment) => plaintext.has(segment) || segment.includes(marker.needle)),
       );
       expect(leaks, 'no stored path below a repository carries a plaintext name').toEqual([]);
+      // RPS-2979: a deleted object lies in the trash inside its repository, under encrypted names, so it reads like
+      // a live one. No key names the trash, the deletion date or the deletion time in plaintext.
+      const trashed = snapshot.keys.filter((key) => {
+        const segments = key.slice(VAULT_PREFIX.length).split('/');
+        return (
+          segments[1] === 'trash' || segments.some((segment) => /^\d{4}-\d{2}-\d{2}/.test(segment))
+        );
+      });
+      expect(trashed, 'no stored path names the trash, a date or a time in plaintext').toEqual([]);
       const repoNames = [rawRepo, ...packages.map((pkg) => pkg.world.repoName)];
       expect(
         snapshot.keys.filter((key) => repoNames.some((name) => key.includes(name))),

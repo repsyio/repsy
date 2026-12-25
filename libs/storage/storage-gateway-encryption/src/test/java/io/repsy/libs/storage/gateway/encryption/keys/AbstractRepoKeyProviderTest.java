@@ -60,6 +60,21 @@ class AbstractRepoKeyProviderTest {
   }
 
   @Test
+  @DisplayName("Whether a repository has a key is answered without creating one")
+  void hasKeyCreatesNothing() {
+    final var provider = new CountingProvider();
+    final var repoId = UUID.randomUUID();
+
+    assertThat(provider.hasKey(repoId)).isFalse();
+    assertThat(provider.creates).hasValue(0);
+
+    provider.getCurrentKey(repoId);
+
+    assertThat(provider.hasKey(repoId)).isTrue();
+    assertThat(provider.hasKey(UUID.randomUUID())).isFalse();
+  }
+
+  @Test
   @DisplayName("A repository's key is created once and then served from memory")
   void currentKeyIsCreatedOnceAndCached() {
     final var provider = new CountingProvider();

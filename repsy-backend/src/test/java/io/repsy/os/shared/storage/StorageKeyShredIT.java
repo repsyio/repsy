@@ -144,6 +144,8 @@ class StorageKeyShredIT extends AbstractIT {
         .isCloseTo(Instant.now().plus(TRASH_RETENTION), within(1, ChronoUnit.MINUTES));
     assertThat(this.repoStorageKeyService.shredDueKeys(Instant.now())).isZero();
     assertThat(this.repoKeyProvider.getKey(keyId).keyId()).isEqualTo(keyId);
+    final var strategy = (EncryptedStorageStrategy) this.registry.get(RepoType.MAVEN);
+    assertThat(strategy.listTrash(StoragePath.of(this.repo.getId(), ""))).hasSize(1);
 
     // Hard purge: the trash window is over.
     assertThat(
@@ -152,6 +154,8 @@ class StorageKeyShredIT extends AbstractIT {
         .isEqualTo(1);
 
     assertThat(this.keys()).isEmpty();
+    // RPS-2979: the storage of the repository, its trash included, is erased before its keys go.
+    assertThat(storageDirOf(this.repo)).doesNotExist();
     assertThat(this.auditEvents("storage-key.shred", this.repo.getId().toString())).isEqualTo(1);
     // The key the stored object names is gone, from the database and from every cache: a copy of
     // the object, in the trash or in a backup, cannot be decrypted.

@@ -26,6 +26,7 @@ import io.repsy.libs.storage.core.exceptions.IsADirectoryException;
 import io.repsy.libs.storage.core.services.StorageStrategy;
 import io.repsy.libs.storage.gateway.encryption.contracts.RepoKeyProvider;
 import io.repsy.libs.storage.gateway.encryption.dtos.RepoKey;
+import io.repsy.libs.storage.gateway.encryption.dtos.TrashEntry;
 import io.repsy.libs.storage.gateway.encryption.exceptions.EncryptedObjectException;
 import io.repsy.libs.storage.gateway.encryption.format.EncryptionAlgorithm;
 import io.repsy.libs.storage.gateway.encryption.format.ObjectHeader;
@@ -36,9 +37,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.SequenceInputStream;
 import java.io.UncheckedIOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -98,6 +101,11 @@ import org.springframework.core.io.Resource;
  */
 public class EncryptedStorageStrategy implements StorageStrategy {
 
+  /** The trash retention of Repsy OS ({@code TRASH_RETENTION}) unless a strategy is given one. */
+  public static final Duration DEFAULT_TRASH_RETENTION = Duration.ofDays(7);
+
+  private static final String INVALID_STORAGE_PATH = "invalidStoragePath";
+
   /** A name record holds the ciphertext of one name; anything longer is not one. */
   private static final int MAX_NAME_RECORD_SIZE = 4096;
 
@@ -114,14 +122,28 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   private final StoredPathMapper previousMapper;
 
   private final RekeyLocks rekeyLocks = new RekeyLocks();
+  private final EncryptedTrash trash;
 
+  /** A strategy whose trash keeps what a delete removed for {@link #DEFAULT_TRASH_RETENTION}. */
   public EncryptedStorageStrategy(final StorageStrategy delegate, final RepoKeyProvider keys) {
+    this(delegate, keys, DEFAULT_TRASH_RETENTION);
+  }
+
+  /**
+   * @param trashRetention how long the trash keeps what a delete removed (RPS-2979): the setting of
+   *     the wrapped strategy's own trash
+   */
+  public EncryptedStorageStrategy(
+      final StorageStrategy delegate, final RepoKeyProvider keys, final Duration trashRetention) {
     this.delegate = delegate;
     this.keys = keys;
     this.algorithm = EncryptionAlgorithm.AES256_GCM_HKDF_1MB;
     this.pathMapper = new StoredPathMapper(keys, path -> readNameRecord(delegate, path));
     this.previousMapper =
         new StoredPathMapper(new PreviousPathKeys(keys), path -> readNameRecord(delegate, path));
+    this.trash =
+        new EncryptedTrash(
+            delegate, trashRetention, nameRecord -> this.writeNameRecord("", nameRecord));
   }
 
   /** The wrapped strategy, which holds the ciphertext. */
@@ -132,6 +154,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   @Override
   public void createDirectory(final String name) {
     final var path = StoragePath.ofPath(name);
+    checkLive(path);
     final var stored = this.storedPath(path);
 
     this.writeNameRecords("", path);
@@ -139,14 +162,33 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   }
 
   /**
-   * Deletes the object or directory, and the name record of its name if it has one; while its
-   * repository is rekeyed, under its previous name too.
+   * Moves the object or directory into a new entry of the trash of its repository (RPS-2979, see
+   * {@link EncryptedTrash}); while the repository is rekeyed, under its previous name too. A whole
+   * repository moves everything it holds but its trash. A wrapped strategy that cannot {@linkplain
+   * StorageStrategy#move move} keeps the deleted objects in its own trash instead, with the name
+   * record of the name if it has one.
    */
   @Override
   public void delete(final StoragePath storagePath) {
+    checkLive(storagePath);
+
     try (var _ = this.lockRepo(storagePath)) {
-      this.deleteNamed(this.pathMapper, storagePath);
-      this.deletePreviousName(storagePath);
+      if (!this.trash.isEnabled() || StoredPathMapper.anchorOf(storagePath).isEmpty()) {
+        this.deleteNamed(this.pathMapper, storagePath);
+        this.deleteNamed(this.previousMappers(storagePath), storagePath);
+        return;
+      }
+
+      final var now = Instant.now();
+
+      if (StoredPathMapper.isAnchor(storagePath)) {
+        this.trash.moveAnchorToTrash(this.mappersOf(storagePath), storagePath, now);
+        return;
+      }
+
+      for (final var mapper : this.mappersOf(storagePath)) {
+        this.trash.moveToTrash(mapper, storagePath, now);
+      }
     }
   }
 
@@ -155,41 +197,179 @@ public class EncryptedStorageStrategy implements StorageStrategy {
     mapper.nameRecordPathOf(path).ifPresent(this.delegate::delete);
   }
 
-  /** Deletes the object under its previous name, while its repository is rekeyed. */
-  private void deletePreviousName(final StoragePath path) {
-    if (this.isRekeyed(path)) {
-      this.deleteNamed(this.previousMapper, path);
+  private void deleteNamed(final List<StoredPathMapper> mappers, final StoragePath path) {
+    mappers.forEach(mapper -> this.deleteNamed(mapper, path));
+  }
+
+  /**
+   * Removes an object the caller replaced or moved, under the names of {@code mapper}: for good, or
+   * into the wrapped strategy's trash when it cannot erase.
+   */
+  private void discardNamed(final StoredPathMapper mapper, final StoragePath path) {
+    if (this.trash.isEnabled()) {
+      this.trash.erase(mapper, path);
+    } else {
+      this.deleteNamed(mapper, path);
+    }
+  }
+
+  /** Removes the object under its previous name, while its repository is rekeyed. */
+  private void discardPreviousName(final StoragePath path) {
+    this.previousMappers(path).forEach(mapper -> this.discardNamed(mapper, path));
+  }
+
+  /** Removes a stored object, a name record, for good when the wrapped strategy can. */
+  private void discardStored(final StoragePath stored) {
+    if (this.trash.isEnabled()) {
+      this.delegate.erase(stored);
+    } else {
+      this.delegate.delete(stored);
     }
   }
 
   /**
-   * Empties the trash of the wrapped strategy. The bytes it reports freed are stored bytes, the
-   * ciphertext: the trash is not part of any usage, so nothing converts them.
+   * Empties the trash: the entries of this strategy's trash whose retention is over, and the
+   * expired part of the wrapped strategy's own trash, which still holds what was deleted before
+   * RPS-2979 (or what a strategy that cannot move deletes). The bytes reported freed are stored
+   * bytes, the ciphertext: the trash is not part of any usage, so nothing converts them.
    */
   @Override
   public CompletableFuture<TrashCleanupResult> clearTrash() {
-    return this.delegate.clearTrash();
+    final var ownTrash = this.delegate.clearTrash();
+
+    if (!this.trash.isEnabled()) {
+      return ownTrash;
+    }
+
+    final var encrypted =
+        CompletableFuture.supplyAsync(
+            () -> this.trash.purgeExpired(Instant.now(), this.keys::hasKey, this::mappersOf),
+            EncryptedStorageStrategy::startPurgeThread);
+
+    return ownTrash.thenCombine(encrypted, TrashCleanupResult::plus);
+  }
+
+  /**
+   * The entries of the trash of the repository of {@code path}, the oldest first (RPS-2979): what
+   * {@link #restore} can bring back. While the repository is rekeyed, an entry the rekey is moving
+   * is listed once.
+   */
+  public List<TrashEntry> listTrash(final StoragePath path) {
+    final var anchor = this.requireAnchor(path);
+
+    return this.mappersOf(anchor).stream()
+        .flatMap(mapper -> this.trash.entries(mapper, anchor).stream())
+        .distinct()
+        .sorted(Comparator.comparing(TrashEntry::deletedAt))
+        .toList();
+  }
+
+  /**
+   * Moves what the entry {@code entryId} of the trash of the repository of {@code path} holds back
+   * to where it was, replacing what is there now, and removes the entry.
+   *
+   * @return whether the trash had such an entry
+   */
+  public boolean restore(final StoragePath path, final String entryId) {
+    final var anchor = this.requireAnchor(path);
+
+    try (var _ = this.lockRepo(anchor)) {
+      return this.mappersOf(anchor).stream()
+          .anyMatch(mapper -> this.trash.restore(mapper, anchor, entryId));
+    }
+  }
+
+  /**
+   * Erases everything the wrapped strategy holds for the repository of {@code root}, its trash
+   * included, for good (RPS-2979): the crypto-shredding of a deleted repository calls it before it
+   * deletes the keys, which the trash needs to find its entries. Does nothing when the wrapped
+   * strategy cannot erase; its own trash then expires what the repository's delete moved there.
+   *
+   * @param root the repository ({@code StoragePath.of(repoId, "")}) or a direct path of it ({@code
+   *     sbom/<repoId>/})
+   * @return what was erased
+   */
+  public TrashCleanupResult eraseRepository(final StoragePath root) {
+    if (!this.trash.isEnabled()) {
+      return TrashCleanupResult.EMPTY;
+    }
+
+    final var anchor = this.requireAnchor(root);
+
+    try (var _ = this.lockRepo(anchor)) {
+      return this.delegate.erase(anchor);
+    }
+  }
+
+  private StoragePath requireAnchor(final StoragePath path) {
+    if (!this.trash.isEnabled()) {
+      throw new UnsupportedOperationException(
+          "The wrapped storage keeps the trash, so it cannot be restored from here");
+    }
+
+    return StoredPathMapper.anchorOf(path)
+        .orElseThrow(
+            () ->
+                new IllegalArgumentException(
+                    "The storage path " + path.getPath() + " names no repository"));
+  }
+
+  /** The purge of the trash runs on a thread of its own, as the wrapped strategies' do. */
+  private static void startPurgeThread(final Runnable purge) {
+    Thread.ofVirtual().name("encrypted-trash-purge").start(purge);
+  }
+
+  /** The mappers whose names the objects of the repository of {@code path} may have. */
+  private List<StoredPathMapper> mappersOf(final StoragePath path) {
+    return this.isRekeyed(path)
+        ? List.of(this.pathMapper, this.previousMapper)
+        : List.of(this.pathMapper);
+  }
+
+  /** The mapper of the previous names while the repository of {@code path} is rekeyed. */
+  private List<StoredPathMapper> previousMappers(final StoragePath path) {
+    return this.isRekeyed(path) ? List.of(this.previousMapper) : List.of();
+  }
+
+  /** Refuses a path in the trash: only the trash itself puts anything there. */
+  private static void checkLive(final StoragePath path) {
+    if (StoredPathMapper.isInTrash(path)) {
+      throw new InvalidStoragePathException(INVALID_STORAGE_PATH);
+    }
   }
 
   @Override
   public long calculatePathUsage(final StoragePath paths) {
-    final long usage = this.storedUsage(this.storedPath(paths));
+    return this.mappersOf(paths).stream().mapToLong(mapper -> this.liveUsage(mapper, paths)).sum();
+  }
 
-    return this.isRekeyed(paths)
-        ? usage + this.storedUsage(this.previousMapper.toStored(paths))
-        : usage;
+  /** The usage below {@code path} under the names of {@code mapper}, without the trash. */
+  private long liveUsage(final StoredPathMapper mapper, final StoragePath path) {
+    final long usage = this.storedUsage(mapper.toStored(path));
+
+    if (!StoredPathMapper.isAnchor(path)) {
+      return usage;
+    }
+
+    final var trashed = mapper.toStored(StoredPathMapper.trashOf(path));
+
+    return this.isListable(trashed) ? usage - this.treeUsage(trashed) : usage;
   }
 
   private long storedUsage(final StoragePath path) {
     try {
       return this.delegate.get(path, "").map(EncryptedStorageStrategy::plaintextLength).orElse(0L);
     } catch (final IsADirectoryException _) {
-      return this.delegate.listStorageItems(asDirectory(path)).stream()
-          .filter(item -> !item.isDirectory() && item.getSize() != null)
-          .filter(item -> !StoredPathMapper.isNameRecord(item.getName()))
-          .mapToLong(item -> EncryptionAlgorithm.plaintextSize(item.getSize()))
-          .sum();
+      return this.treeUsage(path);
     }
+  }
+
+  private long treeUsage(final StoragePath directory) {
+    return this.delegate.listStorageItems(asDirectory(directory)).stream()
+        .filter(item -> !item.isDirectory() && item.getSize() != null)
+        .filter(item -> !StoredPathMapper.isNameRecord(item.getName()))
+        .mapToLong(item -> EncryptionAlgorithm.plaintextSize(item.getSize()))
+        .sum();
   }
 
   @Override
@@ -204,6 +384,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   @Override
   public BaseUsages renameObject(final StoragePath storagePath, final String digest) {
     checkDigest(digest);
+    checkLive(storagePath);
 
     try (var _ = this.lockObject(storagePath)) {
       if (this.isRekeyed(storagePath)) {
@@ -222,7 +403,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
         .siblingNameRecord(storagePath, digest)
         .ifPresent(nameRecord -> this.writeNameRecord("", nameRecord));
     final var usages = this.delegate.renameObject(source, target);
-    this.pathMapper.nameRecordPathOf(storagePath).ifPresent(this.delegate::delete);
+    this.pathMapper.nameRecordPathOf(storagePath).ifPresent(this::discardStored);
     final long stored = usages.getDiskUsage();
 
     return BaseUsages.ofDisk(stored < 0 ? -EncryptionAlgorithm.plaintextSize(-stored) : stored);
@@ -231,10 +412,12 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   @Override
   public BaseUsages write(
       final String repoName, final StoragePath storagePath, final InputStream inputStream) {
+    checkLive(storagePath);
+
     try (var _ = this.lockObject(storagePath)) {
       final long existing = this.plaintextLength(storagePath, repoName);
       final long written = this.encryptInto(repoName, storagePath, inputStream);
-      this.deletePreviousName(storagePath);
+      this.discardPreviousName(storagePath);
 
       return BaseUsages.ofDisk(written - existing);
     }
@@ -248,9 +431,11 @@ public class EncryptedStorageStrategy implements StorageStrategy {
   @Override
   public BaseUsages appendStream(
       final String repoName, final StoragePath storagePath, final InputStream inputStream) {
+    checkLive(storagePath);
+
     try (var _ = this.lockObject(storagePath)) {
       final var usages = this.appendUnlocked(repoName, storagePath, inputStream);
-      this.deletePreviousName(storagePath);
+      this.discardPreviousName(storagePath);
 
       return usages;
     }
@@ -364,6 +549,8 @@ public class EncryptedStorageStrategy implements StorageStrategy {
 
   @Override
   public Optional<Resource> get(final StoragePath path, final String repoName) {
+    checkLive(path);
+
     return this.findStored(path, repoName)
         .map(stored -> new DecryptedResource(stored, this.keys, fileNameOf(path)));
   }
@@ -394,7 +581,11 @@ public class EncryptedStorageStrategy implements StorageStrategy {
    */
   @Override
   public List<StorageItemInfo> listDirectoryContents(final StoragePath storagePath) {
+    checkLive(storagePath);
+    final boolean anchor = StoredPathMapper.isAnchor(storagePath);
+
     return this.namesInDirectory(storagePath).stream()
+        .filter(item -> !anchor || !isTrashName(item.getName()))
         .map(EncryptedStorageStrategy::withPlaintextSize)
         .collect(Collectors.toCollection(ArrayList::new));
   }
@@ -441,6 +632,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
    */
   @Override
   public List<StorageItemInfo> listStorageItems(final StoragePath storagePath) {
+    checkLive(storagePath);
     final List<StorageItemInfo> items;
 
     if (this.isRekeyed(storagePath)) {
@@ -450,9 +642,18 @@ public class EncryptedStorageStrategy implements StorageStrategy {
       items = this.itemsInTree(this.pathMapper, storagePath, false);
     }
 
+    final var repoId = findRepoId(storagePath);
+
     return items.stream()
+        .filter(
+            item ->
+                repoId.isEmpty() || !StoredPathMapper.isTrashItemPath(item.getPath(), repoId.get()))
         .map(EncryptedStorageStrategy::withPlaintextSize)
         .collect(Collectors.toCollection(ArrayList::new));
+  }
+
+  private static boolean isTrashName(final String name) {
+    return StoredPathMapper.TRASH_NAME.equals(stripSlash(name));
   }
 
   private List<StorageItemInfo> itemsInTree(
@@ -746,7 +947,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
       }
     }
 
-    this.deleteNamed(this.previousMapper, path);
+    this.discardNamed(this.previousMapper, path);
 
     return true;
   }
@@ -766,7 +967,7 @@ public class EncryptedStorageStrategy implements StorageStrategy {
         final var name = stripSlash(item.getName());
 
         if (!isNavigationEntry(name)) {
-          this.deleteNamed(
+          this.discardNamed(
               this.previousMapper, StorageTreeWalk.child(root, name, item.isDirectory()));
         }
       }

@@ -21,6 +21,7 @@ import java.security.SecureRandom;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -33,10 +34,25 @@ public final class InMemoryRepoKeyProvider implements RepoKeyProvider {
   private final Map<UUID, RepoKey> byKeyId = new ConcurrentHashMap<>();
   private final Map<UUID, RepoKey> pathKeyByRepo = new ConcurrentHashMap<>();
   private final Map<UUID, RepoKey> previousPathKeyByRepo = new ConcurrentHashMap<>();
+  private final Set<UUID> brokenRepos = ConcurrentHashMap.newKeySet();
 
   @Override
   public RepoKey getCurrentKey(final UUID repoId) {
     return this.currentByRepo.computeIfAbsent(repoId, _ -> this.newKey());
+  }
+
+  @Override
+  public boolean hasKey(final UUID repoId) {
+    if (this.brokenRepos.contains(repoId)) {
+      throw new IllegalStateException("The key of " + repoId + " cannot be unwrapped");
+    }
+
+    return this.currentByRepo.containsKey(repoId);
+  }
+
+  /** Makes the key of the repository unreadable, as a key wrapped by a lost master key is. */
+  public void breakKey(final UUID repoId) {
+    this.brokenRepos.add(repoId);
   }
 
   /** The first key of the repository: a rotation keeps the stored names. */

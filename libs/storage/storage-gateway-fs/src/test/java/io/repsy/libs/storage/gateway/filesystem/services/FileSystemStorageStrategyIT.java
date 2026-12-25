@@ -25,10 +25,13 @@ import io.repsy.libs.storage.core.dtos.StoragePath;
 import io.repsy.libs.storage.core.dtos.TrashCleanupResult;
 import io.repsy.libs.storage.core.exceptions.InvalidStoragePathException;
 import io.repsy.libs.storage.core.exceptions.IsADirectoryException;
+import io.repsy.libs.storage.core.services.StorageStrategy;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.SequenceInputStream;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -920,5 +923,114 @@ class FileSystemStorageStrategyIT {
   /** Returns a direct-path StoragePath (storageKey == null). */
   private StoragePath directPath(final String path) {
     return StoragePath.ofPath(path);
+  }
+
+  /** RPS-2979: moves and erases without the trash, for the encrypted trash. */
+  @Nested
+  @DisplayName("move() and erase()")
+  class MoveAndErase {
+
+    private Path file(final String relative, final String content) throws IOException {
+      final var file = FileSystemStorageStrategyIT.this.basePath.resolve(relative);
+      Files.createDirectories(file.getParent());
+      Files.writeString(file, content);
+      return file;
+    }
+
+    /** A strategy that implements none of the contract: its default methods answer for it. */
+    private static StorageStrategy onlyDefaultMethods() {
+      final InvocationHandler defaults =
+          (proxy, method, args) -> {
+            if (!method.isDefault()) {
+              throw new AssertionError(method.getName() + " is not a default method");
+            }
+            return InvocationHandler.invokeDefault(proxy, method, args);
+          };
+
+      return (StorageStrategy)
+          Proxy.newProxyInstance(
+              StorageStrategy.class.getClassLoader(),
+              new Class<?>[] {StorageStrategy.class},
+              defaults);
+    }
+
+    @Test
+    @DisplayName("moves and erases, which a strategy does not unless it says so")
+    void canMoveAndErase() {
+      final StorageStrategy plain = onlyDefaultMethods();
+
+      assertThat(FileSystemStorageStrategyIT.this.strategy.canMoveAndErase()).isTrue();
+      assertThat(plain.canMoveAndErase()).isFalse();
+      assertThatThrownBy(() -> plain.move(StoragePath.ofPath("a"), StoragePath.ofPath("b")))
+          .isInstanceOf(UnsupportedOperationException.class)
+          .hasMessageContaining("a to b");
+      assertThatThrownBy(() -> plain.erase(StoragePath.ofPath("a")))
+          .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    @DisplayName("moves a file, replacing the target, and a directory into a new place")
+    void movesFilesAndDirectories() throws IOException {
+      this.file("a/x.txt", "x");
+      this.file("b/x.txt", "old");
+      this.file("d/1/one.txt", "1");
+
+      FileSystemStorageStrategyIT.this.strategy.move(
+          StoragePath.ofPath("a/x.txt"), StoragePath.ofPath("b/x.txt"));
+      FileSystemStorageStrategyIT.this.strategy.move(
+          StoragePath.ofPath("d"), StoragePath.ofPath("e/f"));
+
+      assertThat(FileSystemStorageStrategyIT.this.basePath.resolve("b/x.txt")).hasContent("x");
+      assertThat(FileSystemStorageStrategyIT.this.basePath.resolve("a/x.txt")).doesNotExist();
+      assertThat(FileSystemStorageStrategyIT.this.basePath.resolve("e/f/1/one.txt"))
+          .hasContent("1");
+      assertThat(FileSystemStorageStrategyIT.this.basePath.resolve("d")).doesNotExist();
+      assertThat(FileSystemStorageStrategyIT.this.trashPath).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("merges a directory into one that exists, and moves nothing from nowhere")
+    void mergesDirectories() throws IOException {
+      this.file("from/1/one.txt", "new one");
+      this.file("from/two.txt", "two");
+      this.file("to/1/one.txt", "old one");
+      this.file("to/three.txt", "three");
+
+      FileSystemStorageStrategyIT.this.strategy.move(
+          StoragePath.ofPath("from"), StoragePath.ofPath("to"));
+      FileSystemStorageStrategyIT.this.strategy.move(
+          StoragePath.ofPath("nothing"), StoragePath.ofPath("to"));
+
+      assertThat(FileSystemStorageStrategyIT.this.basePath.resolve("to/1/one.txt"))
+          .hasContent("new one");
+      assertThat(FileSystemStorageStrategyIT.this.basePath.resolve("to/two.txt")).hasContent("two");
+      assertThat(FileSystemStorageStrategyIT.this.basePath.resolve("to/three.txt"))
+          .hasContent("three");
+      assertThat(FileSystemStorageStrategyIT.this.basePath.resolve("from")).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("erases a file or a tree for good and answers what it removed")
+    void erases() throws IOException {
+      this.file("t/a.txt", "abc");
+      this.file("t/s/b.txt", "de");
+      this.file("f.txt", "f");
+
+      assertThat(FileSystemStorageStrategyIT.this.strategy.erase(StoragePath.ofPath("f.txt")))
+          .isEqualTo(new TrashCleanupResult(0, 1, 1));
+      assertThat(FileSystemStorageStrategyIT.this.strategy.erase(StoragePath.ofPath("t")))
+          .isEqualTo(new TrashCleanupResult(2, 2, 5));
+      assertThat(FileSystemStorageStrategyIT.this.strategy.erase(StoragePath.ofPath("t")))
+          .isEqualTo(TrashCleanupResult.EMPTY);
+      assertThat(FileSystemStorageStrategyIT.this.basePath.resolve("t")).doesNotExist();
+      assertThat(FileSystemStorageStrategyIT.this.trashPath).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("refuses to erase the whole storage")
+    void refusesTheRoot() {
+      assertThatThrownBy(() -> FileSystemStorageStrategyIT.this.strategy.erase(StoragePath.of()))
+          .isInstanceOf(InvalidStoragePathException.class);
+    }
   }
 }

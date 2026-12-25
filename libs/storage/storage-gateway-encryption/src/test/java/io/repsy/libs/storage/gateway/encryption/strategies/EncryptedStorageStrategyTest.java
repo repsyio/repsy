@@ -315,7 +315,7 @@ class EncryptedStorageStrategyTest {
   }
 
   @Test
-  @DisplayName("Deletes, directories and the trash go to the wrapped strategy")
+  @DisplayName("Directories go to the wrapped strategy, a delete to the trash of the repository")
   void deletesGoThrough() throws Exception {
     this.storage.write(REPO, this.path("gone"), new ByteArrayInputStream(random(10)));
     this.storage.createDirectory(this.repoId + "/made");
@@ -324,7 +324,8 @@ class EncryptedStorageStrategyTest {
 
     assertThat(this.storage.get(this.path("gone"), REPO)).isEmpty();
     assertThat(this.stored("made")).isDirectory();
-    assertThat(this.storage.clearTrash().get().filesDeleted()).isEqualTo(1);
+    assertThat(this.storage.clearTrash().get().filesDeleted()).isZero();
+    assertThat(this.storage.listTrash(this.path(""))).hasSize(1);
     assertThat(this.storage.delegate()).isSameAs(this.files);
   }
 

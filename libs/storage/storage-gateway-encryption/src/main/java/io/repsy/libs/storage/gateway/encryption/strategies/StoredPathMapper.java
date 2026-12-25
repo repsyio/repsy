@@ -73,6 +73,26 @@ final class StoredPathMapper {
    */
   static final int SIV_PATH_BUDGET = 400;
 
+  /**
+   * The name of the trash of a repository (RPS-2979), the first segment below it. Encrypted like
+   * any other segment, so the storage shows no trash, no deletion time and no repository type;
+   * {@link EncryptedStorageStrategy} refuses it as a path of its callers.
+   */
+  static final String TRASH_NAME = ".repsy-trash";
+
+  /**
+   * The segments of a trashed path before its own: the trash and the entry. Below them, the
+   * segments are encrypted as if the entry were the repository, so a path keeps its stored names in
+   * the trash and a delete moves a whole tree in one step.
+   */
+  static final int TRASH_DEPTH = 2;
+
+  /**
+   * What a trashed path may have on top of {@link #MAX_STORED_PATH_LENGTH}: the stored names of the
+   * trash (38 characters) and of an entry (56), with their separators.
+   */
+  static final int TRASH_PATH_ALLOWANCE = 100;
+
   private static final Pattern UUID_SEGMENT =
       Pattern.compile(
           "\\p{XDigit}{8}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{12}");
@@ -116,10 +136,13 @@ final class StoredPathMapper {
             mapped.relative(mapped.segments().size())
                 + (anchored.trailingSlash() ? SEPARATOR : ""));
 
-    if (storedPath.getPath().length() > MAX_STORED_PATH_LENGTH) {
+    final int maxLength =
+        MAX_STORED_PATH_LENGTH + (anchored.isInTrash() ? TRASH_PATH_ALLOWANCE : 0);
+
+    if (storedPath.getPath().length() > maxLength) {
       throw new InvalidStoragePathException(
           "The encrypted storage path is %d characters, above the %d a stored path can have"
-              .formatted(storedPath.getPath().length(), MAX_STORED_PATH_LENGTH));
+              .formatted(storedPath.getPath().length(), maxLength));
     }
 
     return storedPath;
@@ -280,6 +303,102 @@ final class StoredPathMapper {
     return items.stream().sorted(DIRECTORIES_FIRST_BY_NAME).toList();
   }
 
+  /**
+   * The parent under which the segment after {@code names} is encrypted: their path, or in the
+   * trash, the part of it below the entry.
+   */
+  private static String contextParent(final List<String> names) {
+    return String.join(SEPARATOR, names.subList(contextStartOf(names, names.size()), names.size()));
+  }
+
+  private static int contextStartOf(final List<String> names, final int index) {
+    return isTrash(names) && index >= TRASH_DEPTH ? TRASH_DEPTH : 0;
+  }
+
+  private static boolean isTrash(final List<String> names) {
+    return !names.isEmpty() && TRASH_NAME.equals(names.getFirst());
+  }
+
+  /**
+   * The repository (or the direct path naming it) {@code path} lies in, as a directory: {@code
+   * StoragePath.of(repoId, "")} or {@code sbom/<repoId>/}; empty for a path that names none.
+   */
+  static Optional<StoragePath> anchorOf(final StoragePath path) {
+    final var anchored = Anchored.of(path);
+
+    return anchored == null ? Optional.empty() : Optional.of(anchored.storedPath(""));
+  }
+
+  /** Whether {@code path} names the repository itself, nothing below it. */
+  static boolean isAnchor(final StoragePath path) {
+    final var anchored = Anchored.of(path);
+
+    return anchored != null && anchored.segments().isEmpty();
+  }
+
+  /** Whether {@code path} lies in the trash of its repository, or is the trash. */
+  static boolean isInTrash(final StoragePath path) {
+    final var anchored = Anchored.of(path);
+
+    return anchored != null && anchored.isInTrash();
+  }
+
+  /** The trash of the repository of {@code path}, as a directory. */
+  static StoragePath trashOf(final StoragePath path) {
+    return requireAnchored(path).storedPath(TRASH_NAME + SEPARATOR);
+  }
+
+  /** The entry {@code entry} of the trash of the repository of {@code path}, as a directory. */
+  static StoragePath trashEntryOf(final StoragePath path, final String entry) {
+    return requireAnchored(path).storedPath(TRASH_NAME + SEPARATOR + entry + SEPARATOR);
+  }
+
+  /** The path {@code path} has in the entry {@code entry} of the trash of its repository. */
+  static StoragePath inTrashEntry(final StoragePath path, final String entry) {
+    final var anchored = requireAnchored(path);
+    final var below = String.join(SEPARATOR, anchored.segments());
+
+    return anchored.storedPath(
+        TRASH_NAME
+            + SEPARATOR
+            + entry
+            + SEPARATOR
+            + below
+            + (anchored.trailingSlash() ? SEPARATOR : ""));
+  }
+
+  /**
+   * Whether the plaintext path of a tree item lies in the trash: the segment after the repository
+   * {@code repoId} is the trash.
+   */
+  static boolean isTrashItemPath(final @Nullable String plainPath, final UUID repoId) {
+    if (plainPath == null) {
+      return false;
+    }
+
+    final String repo = repoId.toString();
+    final int start = repoSegmentIndex(plainPath, repo);
+
+    if (start < 0 || start + repo.length() >= plainPath.length()) {
+      return false;
+    }
+
+    final String below = plainPath.substring(start + repo.length() + 1);
+
+    return below.equals(TRASH_NAME) || below.startsWith(TRASH_NAME + SEPARATOR);
+  }
+
+  private static Anchored requireAnchored(final StoragePath path) {
+    final var anchored = Anchored.of(path);
+
+    if (anchored == null) {
+      throw new IllegalArgumentException(
+          "The storage path " + path.getPath() + " names no repository");
+    }
+
+    return anchored;
+  }
+
   /** Forgets the cipher of a key that was deleted (RPS-2952). */
   void evictCipher(final UUID keyId) {
     this.ciphersByKeyId.remove(keyId);
@@ -296,10 +415,16 @@ final class StoredPathMapper {
     int length = 0;
 
     for (int i = 0; i < anchored.segments().size(); i++) {
+      final int contextStart = anchored.contextStart(i);
+
+      if (i == contextStart) {
+        length = 0;
+      }
+
       final var segment =
           storedSegment(cipher, anchored.segments().get(i), anchored.parentOf(i), length);
       segments.add(segment);
-      length += (i == 0 ? 0 : 1) + segment.stored().length();
+      length += (i == contextStart ? 0 : 1) + segment.stored().length();
     }
 
     return new Mapped(anchored, cipher, List.copyOf(segments));
@@ -538,21 +663,21 @@ final class StoredPathMapper {
     private Optional<String> decryptSegments(
         final String prefix, final String stored, final char separator) {
       final var plain = new StringBuilder(prefix);
-      final var parent = new StringBuilder();
+      final var names = new ArrayList<String>();
       final var storedParent = new StringBuilder();
 
       for (final String segment : stored.split(Pattern.quote(String.valueOf(separator)), -1)) {
         plain.append(separator);
 
         if (!segment.isEmpty()) {
-          final var name = this.name(storedParent.toString(), segment, parent.toString());
+          final var name = this.name(storedParent.toString(), segment, contextParent(names));
 
           if (name.isEmpty()) {
             return Optional.empty();
           }
 
           plain.append(name.get());
-          parent.append(parent.isEmpty() ? "" : SEPARATOR).append(name.get());
+          names.add(name.get());
           storedParent.append(storedParent.isEmpty() ? "" : SEPARATOR).append(segment);
         }
       }
@@ -598,9 +723,22 @@ final class StoredPathMapper {
       return null;
     }
 
-    /** The plaintext path of the parent of the segment at {@code index}. */
+    /**
+     * The plaintext path the segment at {@code index} is encrypted under: the path of its parent,
+     * or in the trash, of its parent below the entry.
+     */
     String parentOf(final int index) {
-      return String.join(SEPARATOR, this.segments.subList(0, index));
+      return String.join(SEPARATOR, this.segments.subList(this.contextStart(index), index));
+    }
+
+    /** The index of the first segment of the context of the segment at {@code index}. */
+    int contextStart(final int index) {
+      return contextStartOf(this.segments, index);
+    }
+
+    /** Whether the path lies in the trash of its repository. */
+    boolean isInTrash() {
+      return isTrash(this.segments);
     }
 
     /** The stored path whose part below the repository is {@code relative}. */
