@@ -301,9 +301,14 @@ public class RepoStorageRekeyService implements SmartInitializingSingleton, Disp
     return provider;
   }
 
-  /** The roots of what the repository stores: its directory and its direct paths. */
+  /**
+   * The roots of what the repository stores: its directory and its direct paths, each as a
+   * directory. The trailing slash matters on an object store: a listing of {@code <repoId>} without
+   * it answers the one prefix {@code <repoId>/}, which the walk skips as the directory itself, so a
+   * rekey on the repsy-cloud backend moved nothing (RPS-2984).
+   */
   static List<StoragePath> roots(final UUID repoId) {
-    return List.of(StoragePath.of(repoId, ""), StoragePath.ofPath(SBOM_ROOT + repoId + "/"));
+    return List.of(StoragePath.of(repoId, "/"), StoragePath.ofPath(SBOM_ROOT + repoId + "/"));
   }
 
   /** The count of moved objects of one rekey, saved every {@value #PROGRESS_INTERVAL}. */
