@@ -107,8 +107,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     unzip \
     && rm -rf /var/lib/apt/lists/*
 
+# RPS-2981: the release tarball from Adoptium's GitHub release, not api.adoptium.net, which Adoptium took
+# offline on 2026-12-24 after a security incident. It is the same file, checked against the same pinned SHA-256.
 RUN mkdir -p /opt/java \
-    && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o /tmp/temurin.tgz "https://api.adoptium.net/v3/binary/version/jdk-${TEMURIN_VERSION}/linux/x64/jdk/hotspot/normal/eclipse" \
+    && major="${TEMURIN_VERSION%%.*}" \
+    && tag="$(printf '%s' "${TEMURIN_VERSION}" | sed 's/+/%2B/')" \
+    && file="$(printf '%s' "${TEMURIN_VERSION}" | sed 's/+/_/')" \
+    && curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o /tmp/temurin.tgz \
+      "https://github.com/adoptium/temurin${major}-binaries/releases/download/jdk-${tag}/OpenJDK${major}U-jdk_x64_linux_hotspot_${file}.tar.gz" \
     && echo "${TEMURIN_SHA256}  /tmp/temurin.tgz" | sha256sum -c - \
     && tar -xzf /tmp/temurin.tgz -C /opt/java \
     && rm /tmp/temurin.tgz \
