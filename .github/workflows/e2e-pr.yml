@@ -105,7 +105,11 @@ jobs:
           push: false
           tags: ${{ env.REPSY_IMAGE }}
           cache-from: type=gha,scope=e2e-image
-          cache-to: type=gha,scope=e2e-image,mode=max
+          # RPS-2985: a pull request reads the layers and never writes them. A full copy per PR (mode=max, 1-2 GB each)
+          # pushed the repository's Actions cache over GitHub's 10 GB, which evicted main's layers too, and every build
+          # downloaded the Maven dependencies again (15 min instead of 1). Main's copy is written by the nightly and by a
+          # run dispatched on main.
+          cache-to: ${{ github.event_name == 'pull_request' && '' || 'type=gha,scope=e2e-image,mode=max' }}
 
       # The default PostgreSQL stack, no overlay. REPSY_IMAGE is set, so run.sh starts the image and does not build.
       - name: Start the stack
