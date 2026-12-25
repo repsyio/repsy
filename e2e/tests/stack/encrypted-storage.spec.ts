@@ -250,11 +250,15 @@ async function panelPost(path: string, body?: unknown): Promise<{ status: number
   return panelApi.rawRequest('POST', path, body);
 }
 
-/** A panel GET as the admin that must answer 200; the body. */
+/**
+ * A panel GET as the admin that must answer 200; the body, without the `data` envelope of the routes that still
+ * answer one (`GET /api/repos/{repoName}`).
+ */
 async function panelGet<T>(path: string): Promise<T> {
   const res = await panelApi.rawRequest('GET', path);
   expect(res.status, `GET ${path}`).toBe(200);
-  return res.body as T;
+  const body = res.body as { data?: unknown } | undefined;
+  return (body?.data ?? body) as T;
 }
 
 /** The recovery file Repsy answers now: of the active key, or of the new key of a rotation that waits for it. */
@@ -267,12 +271,16 @@ async function downloadRecoveryFile(): Promise<string> {
   return res.text();
 }
 
-/** The id of a repository, which names its directory in the bucket (`RepoInfo.storageKey`). */
+/**
+ * The id of a repository, which names its directory in the bucket. No panel route answers it, so it is read from
+ * the database (the name is one the seeder made: `e2e-` and letters, digits and dashes).
+ */
 async function repoIdOf(repoName: string): Promise<string> {
-  const info = await panelGet<{ storageKey?: string }>(`/api/repos/${repoName}`);
-  const id = info.storageKey ?? '';
-  expect(id, `the id of ${repoName}`).toMatch(UUID);
-  return id;
+  expect(repoName, 'a seeded repository name').toMatch(/^[a-z0-9-]+$/);
+  const rows = await querySql(`select id from repo where name = '${repoName}';`);
+  expect(rows, `the id of ${repoName}`).toHaveLength(1);
+  expect(rows[0]).toMatch(UUID);
+  return rows[0];
 }
 
 /** The audit events of `action` recorded since `since` (newest first, one page). */
@@ -666,6 +674,17 @@ test.describe.serial(
       expect([200, 201], `PUT ${deletedPath}`).toContain(
         (await putFile(deletedPath, 'deleted before the rekey')).status,
       );
+      // The POM makes the files a version the panel knows, and so one it deletes.
+      const pom = [
+        '<project xmlns="http://maven.apache.org/POM/4.0.0">',
+        '  <modelVersion>4.0.0</modelVersion>',
+        '  <groupId>io.repsy.e2e</groupId>',
+        `  <artifactId>${artifact}</artifactId>`,
+        '  <version>1.0.0</version>',
+        '</project>',
+      ].join('\n');
+      const pomPath = deletedPath.replace(/\.jar$/, '.pom');
+      expect([200, 201], `PUT ${pomPath}`).toContain((await putFile(pomPath, pom)).status);
       const session = await loginPanel(env.adminUsername, env.adminPassword);
       const deleted = await fetch(
         `${env.apiBaseUrl}/api/mvn/artifacts/${rawRepo}/io.repsy.e2e/${artifact}/versions/1.0.0`,
