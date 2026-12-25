@@ -146,7 +146,9 @@ export default defineConfig({
   // A real `mvn deploy`/`dependency:get` (network round trips, cold JVM/plugin startup) is slower
   // than the skeleton's plain HTTP calls; 30s (this file's default before maven existed) was too
   // tight for it.
-  timeout: 120_000,
+  // REPSY_E2E_TEST_TIMEOUT (ms) raises it for a slow host, such as a cold Maven cache through the Central mirror on
+  // Repsy Cloud's encrypted storage leg (RPS-2954); a spec's own test.setTimeout still wins.
+  timeout: Number(process.env.REPSY_E2E_TEST_TIMEOUT) || 120_000,
   expect: { timeout: 10_000 },
   workers: uiWorkers ?? e2eWorkers,
   projects: [

@@ -65,6 +65,8 @@ x-runner-environment: &runner-environment
   # Overrides the retry count of every project but stack (empty: the per-project default), see
   # playwright.config.ts and README.md "CI".
   REPSY_E2E_RETRIES: ${REPSY_E2E_RETRIES:-}
+  # Overrides the default test timeout of playwright.config.ts in ms (empty: 120 s), see README.md "CI".
+  REPSY_E2E_TEST_TIMEOUT: ${REPSY_E2E_TEST_TIMEOUT:-}
 
 services:
   skeleton:
