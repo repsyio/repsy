@@ -296,3 +296,91 @@ export async function writeOwnerOnlyFile(
 export async function repsyContainer(): Promise<string> {
   return findRepsyContainer();
 }
+
+/** The keys of `snapshot` that belong to the repository `repoId`: `<prefix><type>/<repo id>/...` (RPS-2984). */
+export function keysOfRepo(snapshot: VaultSnapshot, repoId: string): string[] {
+  return snapshot.keys.filter((key) => key.slice(VAULT_PREFIX.length).split('/')[1] === repoId);
+}
+
+/** The database backups in the bucket: `<prefix>backups/repsy-db-<time>-<master key id>.<dialect>.rbk` (RPS-2974). */
+export function backupKeys(snapshot: VaultSnapshot): string[] {
+  return snapshot.keys.filter((key) => key.startsWith(`${VAULT_PREFIX}backups/`));
+}
+
+/** The `master-key` and `checksum` lines of a recovery file (`RecoveryFileUtils.format`). */
+export function parseRecoveryFile(content: string): { masterKey: string; checksum: string } {
+  const field = (name: string): string => {
+    const line = content.split('\n').find((candidate) => candidate.startsWith(`${name}:`));
+    if (line === undefined) {
+      throw new Error(`the recovery file has no "${name}" line`);
+    }
+    return line.slice(name.length + 1).trim();
+  };
+  return { masterKey: field('master-key'), checksum: field('checksum') };
+}
+
+/**
+ * Runs `sql` in the stack's PostgreSQL database as its owner (docker-compose.stack.yml) and returns the rows,
+ * one line each, the columns separated by `|`. The SQL goes through stdin. For what the API does not show: the
+ * wrapped repository keys of a deleted repository and the end of its trash window (RPS-2984).
+ */
+export async function querySql(sql: string): Promise<string[]> {
+  const postgres = await findServiceContainer('postgres');
+  const out = await docker(
+    [
+      'exec',
+      '--interactive',
+      postgres,
+      'psql',
+      '--username',
+      'repsy',
+      '--dbname',
+      'repsy',
+      '--no-psqlrc',
+      '--set',
+      'ON_ERROR_STOP=1',
+      '--tuples-only',
+      '--no-align',
+    ],
+    'psql',
+    60_000,
+    sql,
+  );
+  return out.split('\n').filter((line) => line.trim() !== '');
+}
+
+/** Stops the Repsy container (a clean stop) and returns it. */
+export async function stopRepsy(): Promise<string> {
+  const repsy = await findServiceContainer('repsy');
+  await docker(['stop', '--time', '120', repsy], 'docker-stop-repsy', 180_000);
+  return repsy;
+}
+
+/**
+ * The database of a new install: stops Repsy, then drops the stack's database and creates it again empty. The
+ * bucket is left as it is; the next start of Repsy (with `renewVolumes`, for a lost local disk too) is a new
+ * install on the old storage.
+ */
+export async function emptyDatabase(): Promise<void> {
+  await stopRepsy();
+  const postgres = await findServiceContainer('postgres');
+  await docker(
+    [
+      'exec',
+      postgres,
+      'psql',
+      '--username',
+      'repsy',
+      '--dbname',
+      'postgres',
+      '--no-psqlrc',
+      '--set',
+      'ON_ERROR_STOP=1',
+      '--command',
+      'DROP DATABASE IF EXISTS repsy WITH (FORCE)',
+      '--command',
+      'CREATE DATABASE repsy OWNER repsy',
+    ],
+    'psql-empty-database',
+  );
+}

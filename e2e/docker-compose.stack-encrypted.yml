@@ -100,8 +100,17 @@ services:
       # A Repsy Cloud and its S3 endpoint published on the Docker host (the cloud-local leg above).
       - 'host.docker.internal:host-gateway'
     environment:
-      STORAGE_BACKEND: repsy-cloud
-      STORAGE_ENCRYPTION_ENABLED: 'true'
+      # repsy-cloud and on, unless a case of the spec recreates Repsy as a plaintext install on the local disk that
+      # migrates to this storage (RPS-2984: file-system, false and repsy-cloud as STORAGE_MIGRATION_TARGET).
+      STORAGE_BACKEND: ${REPSY_E2E_STORAGE_BACKEND:-repsy-cloud}
+      STORAGE_ENCRYPTION_ENABLED: ${REPSY_E2E_STORAGE_ENCRYPTION_ENABLED:-true}
+      STORAGE_MIGRATION_TARGET: ${REPSY_E2E_STORAGE_MIGRATION_TARGET:-}
+      # The restore case sets it for one start on an empty database (README "Database backup and restore").
+      REPSY_BACKUP_RESTORE: ${REPSY_E2E_BACKUP_RESTORE:-}
+      # The key task (rekeys taken up again, the shredding of a deleted repository's keys) runs every 15 s instead
+      # of every hour, so the shredding case sees it within a poll (production: PT10M, then PT1H).
+      REPSY_STORAGE_ENCRYPTION_KEY_TASK_INITIAL_DELAY: PT15S
+      REPSY_STORAGE_ENCRYPTION_KEY_TASK_INTERVAL: PT15S
       STORAGE_ENCRYPT_KEY: ${REPSY_E2E_STORAGE_ENCRYPT_KEY:-}
       # The rotation case sets it for one recreate (tests/stack/encrypted-storage.spec.ts).
       STORAGE_ENCRYPT_KEY_PREVIOUS: ${REPSY_E2E_STORAGE_ENCRYPT_KEY_PREVIOUS:-}

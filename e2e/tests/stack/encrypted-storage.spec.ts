@@ -34,7 +34,22 @@
  *  6. the recovery file on a new install: the local disk is lost and the master key is not given; Repsy does
  *     not start, and the recovery file copied to the key file's place restores it, everything readable.
  *
- * Serial, one worker, the stack runner: it recreates the Repsy container and stops the stub, so it runs LAST in
+ * RPS-2984 adds what only the stack shows of the key management, the backup and the migration:
+ *
+ *  7. master key rotation in the panel (`start-rotation`, `cancel-rotation`, `confirm-rotation` with the
+ *     checksum of the new key's recovery file): the repository keys are rewrapped, the key file holds the new
+ *     key, so a restart starts on it, and a key from the environment is refused;
+ *  8. the rekey of one repository: every object, its trash included, is under a new name, none is lost, and
+ *     everything stays readable;
+ *  9. a deleted repository: its objects wait in the trash with their keys, and once the trash window ends its
+ *     objects are erased and its keys shredded (the window is ended in the database: it is a day at least);
+ * 10. an encrypted database backup in Repsy Cloud storage, restored into an empty install (a new database and
+ *     local disk, the old bucket): everything readable;
+ * 11. the migration of a populated plaintext install on the local disk to encrypted Repsy Cloud storage: after
+ *     the switch it serves everything from the bucket, which holds ciphertext only.
+ *
+ * Serial, one worker, the stack runner: it recreates the Repsy container, stops the stub and replaces the
+ * database (10 and 11 end with an install the spec made, on the same bucket), so it runs LAST in
  * the leg and never next to another runner. `@encrypted`: it skips itself without the overlay
  * (`REPSY_E2E_ENCRYPTED=1 ./run.sh test --protocol stack --grep @encrypted`).
  */
@@ -44,8 +59,13 @@ import { createPanelBackend, loginPanel } from '../../src/api/backend-registry.j
 import { type PanelBackend, RepoType } from '../../src/api/panel-backend.js';
 import { dockerAdapter } from '../../src/clients/docker.js';
 import {
+  backupKeys,
+  emptyDatabase,
   findServiceContainer,
+  keysOfRepo,
   masterKeyId,
+  parseRecoveryFile,
+  querySql,
   recreateRepsyUnwaited,
   setCloudKeyMode,
   setCloudReachable,
@@ -89,6 +109,10 @@ let packages: Package[] = [];
 /** The Maven repo of the marker file and of the raw uploads of the read-only case. */
 let rawRepo: string;
 let marker: { path: string; content: string; needle: string };
+/** The repos of the plaintext install of the migration case (RPS-2984), deleted after the spec. */
+let migrationSeeder: Seeder | undefined;
+/** A UUID, a plain string so it can go into SQL. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function basicAdmin(): string {
   return `Basic ${Buffer.from(`${env.adminUsername}:${env.adminPassword}`).toString('base64')}`;
@@ -98,8 +122,9 @@ function basicAdmin(): string {
 async function putFile(
   path: string,
   content: string,
+  repo = rawRepo,
 ): Promise<{ status: number; code?: string; retryAfter: string | null }> {
-  const res = await fetch(repoUrl(rawRepo, path), {
+  const res = await fetch(repoUrl(repo, path), {
     method: 'PUT',
     headers: { Authorization: basicAdmin(), 'Content-Type': 'application/octet-stream' },
     body: content,
@@ -113,6 +138,12 @@ async function putFile(
     code = undefined;
   }
   return { status: res.status, code, retryAfter: res.headers.get('retry-after') };
+}
+
+/** A raw GET of `path` of `repo` as the admin: the status and the body. */
+async function getFile(path: string, repo = rawRepo): Promise<{ status: number; body: string }> {
+  const res = await fetch(repoUrl(repo, path), { headers: { Authorization: basicAdmin() } });
+  return { status: res.status, body: await res.text() };
 }
 
 let probeCount = 0;
@@ -180,20 +211,101 @@ function plaintextNames(): Set<string> {
   return names;
 }
 
-async function publish(adapter: ProtocolAdapter, repoType: RepoType): Promise<Package> {
-  const repo = await seeder.createRepo(repoType, { privateRepo: true });
-  const token = await seeder.createToken(repo.name, { readOnly: false });
-  return publishInto(adapter, seeder.runId, repo.name, {
+async function publish(
+  adapter: ProtocolAdapter,
+  repoType: RepoType,
+  into: Seeder = seeder,
+): Promise<Package> {
+  const repo = await into.createRepo(repoType, { privateRepo: true });
+  const token = await into.createToken(repo.name, { readOnly: false });
+  return publishInto(adapter, into.runId, repo.name, {
     username: token.username,
     password: token.token,
   });
 }
 
+interface EncryptionInfo {
+  enabled?: boolean;
+  state?: string;
+  keyId?: string;
+  pendingKeyId?: string;
+  source?: string;
+}
+
 /** `GET /api/storage-encryption` as the admin: the state and the id of the active master key. */
-async function encryptionInfo(): Promise<{ state?: string; keyId?: string; source?: string }> {
+async function encryptionInfo(): Promise<EncryptionInfo> {
   const res = await panelApi.rawRequest('GET', '/api/storage-encryption');
   expect(res.status, 'GET /api/storage-encryption').toBe(200);
-  return res.body as { state?: string; keyId?: string; source?: string };
+  return res.body as EncryptionInfo;
+}
+
+/** The error code of a problem+json body (`code`, or the older `msgId`). */
+function codeOf(body: unknown): string | undefined {
+  const problem = body as { code?: string; msgId?: string } | undefined;
+  return problem?.code ?? problem?.msgId;
+}
+
+/** A panel POST as the admin; the status and the body. */
+async function panelPost(path: string, body?: unknown): Promise<{ status: number; body: unknown }> {
+  return panelApi.rawRequest('POST', path, body);
+}
+
+/** A panel GET as the admin that must answer 200; the body. */
+async function panelGet<T>(path: string): Promise<T> {
+  const res = await panelApi.rawRequest('GET', path);
+  expect(res.status, `GET ${path}`).toBe(200);
+  return res.body as T;
+}
+
+/** The recovery file Repsy answers now: of the active key, or of the new key of a rotation that waits for it. */
+async function downloadRecoveryFile(): Promise<string> {
+  const session = await loginPanel(env.adminUsername, env.adminPassword);
+  const res = await fetch(`${env.apiBaseUrl}/api/storage-encryption/recovery-file`, {
+    headers: { Authorization: `Bearer ${session.token}` },
+  });
+  expect(res.status, 'GET the recovery file').toBe(200);
+  return res.text();
+}
+
+/** The id of a repository, which names its directory in the bucket (`RepoInfo.storageKey`). */
+async function repoIdOf(repoName: string): Promise<string> {
+  const info = await panelGet<{ storageKey?: string }>(`/api/repos/${repoName}`);
+  const id = info.storageKey ?? '';
+  expect(id, `the id of ${repoName}`).toMatch(UUID);
+  return id;
+}
+
+/** The audit events of `action` recorded since `since` (newest first, one page). */
+async function auditEventsSince(
+  action: string,
+  since: Date,
+): Promise<{ targetName?: string; repoName?: string; outcome?: string }[]> {
+  const page = await panelGet<{
+    content?: { createdAt?: string; targetName?: string; repoName?: string; outcome?: string }[];
+  }>(`/api/audit-events?action=${encodeURIComponent(action)}&size=100`);
+  return (page.content ?? []).filter(
+    (event) => event.createdAt !== undefined && new Date(event.createdAt) >= since,
+  );
+}
+
+/** The wrapped keys of the repository `repoId` in the database, `<master key id>|<shred after>` each. */
+async function repoKeyRows(repoId: string): Promise<string[]> {
+  expect(repoId).toMatch(UUID);
+  return querySql(
+    `select coalesce(master_key_id, ''), coalesce(shred_after::text, '') from repo_storage_key where repo_id = '${repoId}';`,
+  );
+}
+
+const DATABASE_BACKUPS = '/api/database-backups';
+const STORAGE_MIGRATION = '/api/storage-migration';
+const ROTATION = '/api/storage-encryption/actions';
+
+/** Why a start failed, for an assertion message: the last ERROR lines of Repsy's log (key ids only, never a key). */
+async function whyNot(outcome: { state: string; container: string }): Promise<string> {
+  if (outcome.state === 'healthy') {
+    return '';
+  }
+  return `: ${(await logLinesContaining(outcome.container, 'ERROR')).slice(-5).join('\n')}`;
 }
 
 /** Recreates Repsy with `key` (and `previous`), expecting it to come up healthy, and signs in again. */
@@ -276,6 +388,9 @@ test.describe.serial(
       await setCloudKeyMode('rw');
       // Not restoreStack: it needs a running container, and a failed case may have left Repsy exited.
       await startWithKeys(activeKey);
+      await migrationSeeder?.cleanup();
+      // The repos of the first install are gone with its database after the restore and migration cases: 404s,
+      // which cleanup() ignores.
       await seeder.cleanup();
     });
 
@@ -458,6 +573,376 @@ test.describe.serial(
         masterKeyId(activeKey),
       );
       await expectEverythingReadable('after the restore from the recovery file');
+    });
+
+    // RPS-2984 from here on. The recovery case left Repsy on its key file, with no STORAGE_ENCRYPT_KEY: a key the
+    // panel may rotate (RPS-2952).
+    test('master key rotation in the panel: a cancelled rotation changes nothing, a confirmed one rewraps the keys', async () => {
+      const before = await encryptionInfo();
+      expect(before.keyId, 'Repsy runs on the key of the recovery file').toBe(
+        masterKeyId(activeKey),
+      );
+      expect(before.pendingKeyId, 'no rotation waits').toBeUndefined();
+      const since = new Date();
+
+      const cancelled = await panelPost(`${ROTATION}/start-rotation`);
+      expect(cancelled.status, 'start-rotation').toBe(200);
+      const cancelledKeyId = (cancelled.body as EncryptionInfo).pendingKeyId;
+      expect(cancelledKeyId, 'a new key waits for its recovery file').toMatch(/^mk-[0-9a-f]{16}$/);
+      expect((cancelled.body as EncryptionInfo).keyId, 'the active key is unchanged').toBe(
+        before.keyId,
+      );
+      const cancel = await panelPost(`${ROTATION}/cancel-rotation`);
+      expect(cancel.status, 'cancel-rotation').toBe(200);
+      expect((cancel.body as EncryptionInfo).pendingKeyId, 'no key waits any more').toBeUndefined();
+      const notPending = await panelPost(`${ROTATION}/confirm-rotation`, {
+        checksum: '0000-0000-0000',
+      });
+      expect(
+        { status: notPending.status, code: codeOf(notPending.body) },
+        'a confirm without a pending rotation',
+      ).toEqual({ status: 409, code: ERROR_CODES.STORAGE_KEY_ROTATION_NOT_PENDING });
+
+      const started = await panelPost(`${ROTATION}/start-rotation`);
+      expect(started.status, 'start-rotation again').toBe(200);
+      const pendingKeyId = (started.body as EncryptionInfo).pendingKeyId;
+      expect(pendingKeyId, 'a second new key, not the cancelled one').not.toBe(cancelledKeyId);
+      // While the rotation waits, the recovery file is the one of the new key.
+      const recovery = parseRecoveryFile(await downloadRecoveryFile());
+      expect(masterKeyId(recovery.masterKey), 'the recovery file holds the new key').toBe(
+        pendingKeyId,
+      );
+      const mismatch = await panelPost(`${ROTATION}/confirm-rotation`, {
+        checksum: recovery.checksum === '0000-0000-0000' ? '1111-1111-1111' : '0000-0000-0000',
+      });
+      expect(
+        { status: mismatch.status, code: codeOf(mismatch.body) },
+        'a wrong checksum rotates nothing',
+      ).toEqual({ status: 400, code: ERROR_CODES.STORAGE_RECOVERY_CHECKSUM_MISMATCH });
+      expect((await encryptionInfo()).keyId, 'still the old key').toBe(before.keyId);
+
+      const confirmed = await panelPost(`${ROTATION}/confirm-rotation`, {
+        checksum: recovery.checksum,
+      });
+      expect(confirmed.status, 'confirm-rotation with the checksum of the new key').toBe(200);
+      const after = confirmed.body as EncryptionInfo;
+      expect(after.keyId, 'the new key is active').toBe(pendingKeyId);
+      expect(after.pendingKeyId, 'nothing waits any more').toBeUndefined();
+      expect(after.source, 'a key of the panel').toBe('PANEL');
+      activeKey = recovery.masterKey;
+      expect(
+        await querySql(
+          `select count(*) from repo_storage_key where master_key_id = '${before.keyId ?? ''}';`,
+        ),
+        'no repository key is wrapped by the old key any more',
+      ).toEqual(['0']);
+      expect(
+        await auditEventsSince('storage-key.rotate', since),
+        'the rotation is audited',
+      ).not.toHaveLength(0);
+      await expectEverythingReadable('right after the rotation in the panel');
+
+      // The key file now holds the new key: a restart starts on it.
+      await restartRepsy();
+      await relogin();
+      expect((await encryptionInfo()).keyId, 'after a restart').toBe(masterKeyId(activeKey));
+      await expectEverythingReadable('after a restart on the rotated key file');
+
+      // With STORAGE_ENCRYPT_KEY the key belongs to the environment: the panel does not rotate it. The cases below
+      // run on this key, from the environment.
+      await startWithKeys(activeKey);
+      const refused = await panelPost(`${ROTATION}/start-rotation`);
+      expect(
+        { status: refused.status, code: codeOf(refused.body) },
+        'start-rotation of a key from the environment',
+      ).toEqual({ status: 409, code: ERROR_CODES.STORAGE_MASTER_KEY_FROM_ENVIRONMENT });
+    });
+
+    test('a rekey of one repository moves every object, its trash included, to a new key', async () => {
+      const repoId = await repoIdOf(rawRepo);
+      // A deleted version: its file lies in the repository's trash, inside the repository (RPS-2979).
+      const artifact = `trash-${seeder.runId}`;
+      const deletedPath = `io/repsy/e2e/${artifact}/1.0.0/${artifact}-1.0.0.jar`;
+      expect([200, 201], `PUT ${deletedPath}`).toContain(
+        (await putFile(deletedPath, 'deleted before the rekey')).status,
+      );
+      const session = await loginPanel(env.adminUsername, env.adminPassword);
+      const deleted = await fetch(
+        `${env.apiBaseUrl}/api/mvn/artifacts/${rawRepo}/io.repsy.e2e/${artifact}/versions/1.0.0`,
+        { method: 'DELETE', headers: { Authorization: `Bearer ${session.token}` } },
+      );
+      expect(deleted.status, 'the version is deleted').toBe(204);
+      expect((await getFile(deletedPath)).status, 'the deleted file is gone').toBe(404);
+
+      const before = keysOfRepo(await vaultSnapshot(marker.needle), repoId);
+      expect(before.length, 'the repository has objects in the bucket').toBeGreaterThan(0);
+      const keyBefore = await panelGet<{ keyId?: string }>(`/api/repos/${rawRepo}/storage-key`);
+      expect(keyBefore.keyId, 'the repository has a data key').toMatch(UUID);
+      const since = new Date();
+
+      const rekey = await panelPost(`/api/repos/${rawRepo}/storage-key/actions/rekey`);
+      expect(rekey.status, 'the rekey is accepted').toBe(202);
+      await expect
+        .poll(
+          async () =>
+            (await panelGet<{ rekey?: { state?: string } }>(`/api/repos/${rawRepo}/storage-key`))
+              .rekey?.state,
+          { ...POLL, message: 'the rekey finishes' },
+        )
+        .toBe('DONE');
+      const keyAfter = await panelGet<{
+        keyId?: string;
+        rekey?: { previousKeyId?: string; newKeyId?: string; movedObjects?: number };
+      }>(`/api/repos/${rawRepo}/storage-key`);
+      expect(keyAfter.keyId, 'a new data key').not.toBe(keyBefore.keyId);
+      expect(keyAfter.rekey?.newKeyId).toBe(keyAfter.keyId);
+      expect(keyAfter.rekey?.previousKeyId).toBe(keyBefore.keyId);
+      expect(await repoKeyRows(repoId), 'the previous data key is deleted').toHaveLength(1);
+      expect(
+        await auditEventsSince('storage-key.rekey-finish', since),
+        'the rekey is audited',
+      ).not.toHaveLength(0);
+
+      // The names of a repository are encrypted with its key: after the rekey none is left, and nothing is lost,
+      // so the trash moved too (a trash left behind keeps old names; one dropped makes fewer objects).
+      const after = keysOfRepo(await vaultSnapshot(marker.needle), repoId);
+      expect(
+        after.filter((key) => before.includes(key)),
+        'no object is left under a name of the previous key',
+      ).toEqual([]);
+      expect(after, 'every object, the trash included, moved to the new key').toHaveLength(
+        before.length,
+      );
+      await expectEverythingReadable('after the rekey of the raw repository');
+      expect((await getFile(deletedPath)).status, 'the deleted file stays deleted').toBe(404);
+    });
+
+    test('a deleted repository: its trash waits with its keys, then its objects are erased and its keys shredded', async () => {
+      const doomed = await seeder.createRepo(RepoType.MAVEN, { privateRepo: true });
+      const repoId = await repoIdOf(doomed.name);
+      const path = `io/repsy/e2e/doomed-${seeder.runId}/1.0.0/doomed-${seeder.runId}-1.0.0.jar`;
+      expect([200, 201], `PUT ${path}`).toContain(
+        (await putFile(path, 'shredded later', doomed.name)).status,
+      );
+      const stored = keysOfRepo(await vaultSnapshot(marker.needle), repoId);
+      expect(stored.length, 'the repository has objects in the bucket').toBeGreaterThan(0);
+      const live = await repoKeyRows(repoId);
+      expect(live, 'one data key, wrapped by the master key, no shredding planned').toEqual([
+        `${masterKeyId(activeKey)}|`,
+      ]);
+      const since = new Date();
+
+      await panelApi.deleteRepo(doomed.name);
+      // In the trash for TRASH_RETENTION (P7D): the objects stay, and so do the keys that read them.
+      expect(
+        keysOfRepo(await vaultSnapshot(marker.needle), repoId),
+        'the objects of the deleted repository wait in its trash',
+      ).toHaveLength(stored.length);
+      const planned = await querySql(
+        `select extract(epoch from shred_after - now())::bigint from repo_storage_key where repo_id = '${repoId}';`,
+      );
+      expect(planned, 'one data key, to be shredded').toHaveLength(1);
+      const sevenDays = 7 * 24 * 3600;
+      expect(Number(planned[0]), 'once the trash window (P7D) ends').toBeGreaterThan(
+        sevenDays - 600,
+      );
+      expect(Number(planned[0])).toBeLessThanOrEqual(sevenDays);
+
+      // The window cannot be shorter than a day (TRASH_RETENTION, StorageTrashProperties): it is ended in the
+      // database instead. The key task (every 15 s in this stack) then purges and shreds.
+      await querySql(
+        `update repo_storage_key set shred_after = now() - interval '1 second' where repo_id = '${repoId}';`,
+      );
+      await expect
+        .poll(async () => (await repoKeyRows(repoId)).length, {
+          ...POLL,
+          message: 'the keys of the deleted repository are shredded',
+        })
+        .toBe(0);
+      expect(
+        keysOfRepo(await vaultSnapshot(marker.needle), repoId),
+        'its objects, the trash included, are erased from the bucket',
+      ).toEqual([]);
+      // No wrapped key of the repository is left anywhere: an object of it kept elsewhere (a copy of the bucket)
+      // cannot be decrypted any more.
+      expect(
+        await auditEventsSince('storage-key.shred', since),
+        'the shredding is audited',
+      ).not.toHaveLength(0);
+    });
+
+    test('an encrypted database backup in Repsy Cloud storage restores an empty install', async () => {
+      test.setTimeout(900_000);
+      const since = new Date();
+      const run = await panelPost(`${DATABASE_BACKUPS}/actions/run`);
+      expect(run.status, 'the backup is accepted').toBe(202);
+      type Backups = {
+        enabled?: boolean;
+        running?: boolean;
+        lastError?: string;
+        backups?: { name: string; createdAt: string; keyId: string; currentKey: boolean }[];
+      };
+      let backup: { name: string; keyId: string; currentKey: boolean } | undefined;
+      await expect
+        .poll(
+          async () => {
+            const info = await panelGet<Backups>(DATABASE_BACKUPS);
+            backup = info.running
+              ? undefined
+              : info.backups?.find((candidate) => new Date(candidate.createdAt) >= since);
+            return backup !== undefined ? true : (info.lastError ?? 'not stored yet');
+          },
+          { ...POLL, message: 'the backup is stored' },
+        )
+        .toBe(true);
+      expect(backup?.keyId, 'under the active master key').toBe(masterKeyId(activeKey));
+      expect(backup?.currentKey).toBe(true);
+
+      // Only ciphertext leaves the machine: the dump names the repositories, the backup object does not, and it
+      // is no pg_dump archive (its files start with PGDMP).
+      const named = await vaultSnapshot(rawRepo);
+      const backupKey = `${VAULT_PREFIX}backups/${backup?.name ?? ''}`;
+      expect(backupKeys(named), 'the backup is in the backups/ prefix of the account').toContain(
+        backupKey,
+      );
+      expect(named.objectsContaining, 'no backup holds a repository name').not.toContain(backupKey);
+      expect(
+        (await vaultSnapshot('PGDMP')).objectsContaining.filter((key) =>
+          backupKeys(named).includes(key),
+        ),
+        'no backup is a plaintext pg_dump archive',
+      ).toEqual([]);
+
+      // The new install: an empty database and a new local disk; the bucket, the link token and the master key
+      // are the old ones (README "Restore into an empty installation").
+      await emptyDatabase();
+      const restored = await recreateRepsyUnwaited({
+        files: originalStack,
+        env: {
+          REPSY_E2E_STORAGE_ENCRYPT_KEY: activeKey,
+          REPSY_E2E_STORAGE_ENCRYPT_KEY_PREVIOUS: '',
+          REPSY_E2E_BACKUP_RESTORE: 'latest',
+        },
+        renewVolumes: true,
+      });
+      expect(restored.state, `Repsy restores the backup and starts${await whyNot(restored)}`).toBe(
+        'healthy',
+      );
+      await relogin();
+      expect((await encryptionInfo()).keyId, 'the restored install').toBe(masterKeyId(activeKey));
+      expect(
+        await auditEventsSince('database-backup.restore', since),
+        'the restore is audited',
+      ).not.toHaveLength(0);
+      await expectEverythingReadable('after the restore into an empty install');
+
+      // README: without REPSY_BACKUP_RESTORE for the next starts.
+      await startWithKeys(activeKey);
+      await expectEverythingReadable('after the next start of the restored install');
+    });
+
+    test('a populated plaintext install migrates to encrypted Repsy Cloud storage and serves from it', async () => {
+      test.setTimeout(1_200_000);
+      // A plaintext install on the local disk: an empty database and data volume, the encryption off.
+      const plaintext = {
+        REPSY_E2E_STORAGE_BACKEND: 'file-system',
+        REPSY_E2E_STORAGE_ENCRYPTION_ENABLED: 'false',
+        REPSY_E2E_STORAGE_ENCRYPT_KEY: '',
+        REPSY_E2E_STORAGE_ENCRYPT_KEY_PREVIOUS: '',
+      };
+      await emptyDatabase();
+      const fresh = await recreateRepsyUnwaited({
+        files: originalStack,
+        env: plaintext,
+        renewVolumes: true,
+      });
+      expect(fresh.state, 'the plaintext install starts').toBe('healthy');
+      await relogin();
+      expect((await encryptionInfo()).enabled, 'the storage is not encrypted').toBe(false);
+
+      migrationSeeder = new Seeder(panelApi, perTestRunId(env.runId, 36, 2));
+      const migrated = [
+        await publish(mavenAdapter, RepoType.MAVEN, migrationSeeder),
+        await publish(npmAdapter, RepoType.NPM, migrationSeeder),
+      ];
+      const plainRepo = (await migrationSeeder.createRepo(RepoType.MAVEN, { privateRepo: true }))
+        .name;
+      const needle = `RPS2984-PLAINTEXT-${migrationSeeder.runId}-${randomBytes(8).toString('hex')}`;
+      const plainPath = `io/repsy/e2e/plain-${migrationSeeder.runId}/1.0.0/plain-${migrationSeeder.runId}-1.0.0.jar`;
+      const plainContent = `${needle}\n`.repeat(64);
+      expect([200, 201], `PUT ${plainPath}`).toContain(
+        (await putFile(plainPath, plainContent, plainRepo)).status,
+      );
+
+      // Prepare: the plugin's target and the master key; Repsy keeps serving from the local disk.
+      const prepared = await recreateRepsyUnwaited({
+        files: originalStack,
+        env: {
+          ...plaintext,
+          REPSY_E2E_STORAGE_MIGRATION_TARGET: 'repsy-cloud',
+          REPSY_E2E_STORAGE_ENCRYPT_KEY: activeKey,
+        },
+      });
+      expect(prepared.state, 'Repsy starts with the migration target').toBe('healthy');
+      await relogin();
+      const ready = await panelGet<{
+        available?: boolean;
+        target?: string;
+        unavailableReason?: string;
+      }>(STORAGE_MIGRATION);
+      expect(ready, 'the migration can run').toMatchObject({
+        available: true,
+        target: 'repsy-cloud',
+      });
+      const start = await panelPost(`${STORAGE_MIGRATION}/actions/start`);
+      expect(start.status, 'the migration starts').toBe(202);
+      type Run = { state?: string; copiedObjects?: number; failedObjects?: number };
+      let finished: Run | undefined;
+      await expect
+        .poll(
+          async () => {
+            finished = (await panelGet<{ migration?: Run }>(STORAGE_MIGRATION)).migration;
+            return finished?.state;
+          },
+          { timeout: 600_000, intervals: [2_000, 5_000], message: 'the migration completes' },
+        )
+        .toMatch(/^(COMPLETED|FAILED|STOPPED)$/);
+      expect(finished?.state, `the migration completes (${JSON.stringify(finished)})`).toBe(
+        'COMPLETED',
+      );
+      expect(finished?.failedObjects).toBe(0);
+      expect(finished?.copiedObjects ?? 0, 'it copied objects').toBeGreaterThan(0);
+
+      // Switch: STORAGE_BACKEND=repsy-cloud, no target. Everything is read from the bucket, decrypted.
+      await startWithKeys(activeKey);
+      for (const pkg of migrated) {
+        await consume(pkg, ADMIN, 'after the migration');
+        await consume(pkg, pkg.token, 'after the migration');
+      }
+      const read = await getFile(plainPath, plainRepo);
+      expect(read.status === 200 && read.body === plainContent, 'the raw file reads back').toBe(
+        true,
+      );
+
+      const snapshot = await vaultSnapshot(needle);
+      expect(snapshot.objectsContaining, 'no object holds the plaintext of the raw file').toEqual(
+        [],
+      );
+      const repoIds = [plainRepo, ...migrated.map((pkg) => pkg.world.repoName)];
+      for (const name of repoIds) {
+        expect(
+          keysOfRepo(snapshot, await repoIdOf(name)).length,
+          `${name} is in the bucket`,
+        ).toBeGreaterThan(0);
+      }
+      expect(
+        snapshot.keys.filter((key) => repoIds.some((name) => key.includes(name))),
+        'no stored path carries a repository name',
+      ).toEqual([]);
+      packages = migrated;
+      marker = { needle, content: plainContent, path: plainPath };
+      rawRepo = plainRepo;
+      await expectEverythingReadable('on the migrated install');
     });
   },
 );
