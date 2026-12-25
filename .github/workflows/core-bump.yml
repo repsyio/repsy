@@ -84,7 +84,7 @@ jobs:
           checkout-enabled: false
           cache-enabled: false
           java-version: "25"
-          java-distribution: temurin
+          java-distribution: zulu
 
       - name: Open the bump pull request
         env:

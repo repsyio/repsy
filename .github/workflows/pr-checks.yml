@@ -79,7 +79,7 @@ jobs:
           # The JDK step below owns the Temurin JDK and the Maven cache; without these two the
           # action installs Zulu and keeps a second ~/.m2 cache.
           cache-enabled: false
-          java-distribution: temurin
+          java-distribution: zulu
 
       - name: Set up JDK
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
