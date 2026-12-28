@@ -1512,7 +1512,7 @@ team uses a private plugin repository: `clients/gradle-plugin.ts` builds a tiny 
 block resolves through; a consumer build then applies it, from a `settings.gradle[.kts]` whose
 `pluginManagement { repositories { maven { ... } } }` names Repsy as the only plugin repository. Naming
 one switches Gradle's default, the Gradle Plugin Portal, off, so a plugin can only come from Repsy.
-Repsy OS has no remote (proxy) Maven repository, so mirroring the portal itself is not covered.
+Mirroring the portal itself through a proxy repository (RPS-2977) is not covered.
 
 The plugin jar carries a random marker resource, and the plugin's `e2eMarker` task prints it: the marker
 a consumer's build printed proves which published jar it applied, the way the jar digest does for a
