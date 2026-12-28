@@ -268,9 +268,10 @@ test.describe('Create repository modal', () => {
       // so the browser never cuts typed or pasted text and the message can show.
       await expect(modal.descriptionInput).not.toHaveAttribute('maxlength', /.*/);
       await expect(modal.descriptionCounter()).toHaveText('0/500');
-      // Real key presses (what a user types), not fill().
+      // Real key presses (what a user types), not fill(). 501 of them outlast the 10 s action timeout on a
+      // loaded runner (the h2-ui leg of RPS-2987's nightly), so this one action gets more time.
       await modal.descriptionInput.click();
-      await modal.descriptionInput.pressSequentially('d'.repeat(501));
+      await modal.descriptionInput.pressSequentially('d'.repeat(501), { timeout: 60_000 });
       await modal.descriptionInput.blur();
 
       await expect(modal.descriptionInput).toHaveValue('d'.repeat(501));

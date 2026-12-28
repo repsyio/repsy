@@ -188,7 +188,7 @@ export class StorageEncryptionComponent implements OnInit, OnDestroy {
     this.isWorking = true;
     this.actionError = null;
     // The file is text/plain; left to itself the generated client asks for its JSON error type instead and parses
-    // the file as JSON, which fails on every download (RPS-2986).
+    // the file as JSON, which fails on every download (RPS-2987).
     firstValueFrom(
       this.storageEncryptionApi.downloadStorageRecoveryFile('body', false, {
         ...silent(),
