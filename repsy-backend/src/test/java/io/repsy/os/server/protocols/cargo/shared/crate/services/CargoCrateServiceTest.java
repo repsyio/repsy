@@ -48,6 +48,7 @@ import io.repsy.os.shared.repo.entities.Repo;
 import io.repsy.os.shared.repo.services.RepoTxService;
 import io.repsy.protocols.cargo.shared.crate.dtos.BaseCrateInfo;
 import io.repsy.protocols.cargo.shared.crate.dtos.CratePublishRequest;
+import io.repsy.protocols.cargo.shared.crate.exceptions.CrateNameSpellingMismatchException;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import java.io.IOException;
@@ -136,8 +137,8 @@ class CargoCrateServiceTest {
 
     @Test
     @DisplayName(
-        "throws ItemAlreadyExistException when a second version is published under a different"
-            + " spelling of the crate's name (RPS-1721)")
+        "throws CrateNameSpellingMismatchException when a second version is published under"
+            + " a different spelling of the crate's name (RPS-1721)")
     void throwsExceptionWhenNameSpellingDiffers() {
       final var repoId = UUID.randomUUID();
       final var repoInfo = CargoCrateServiceTest.this.createRepoInfo(repoId);
@@ -156,7 +157,7 @@ class CargoCrateServiceTest {
 
       assertThatThrownBy(
               () -> CargoCrateServiceTest.this.cargoCrateService.publish(repoInfo, request))
-          .isInstanceOf(ItemAlreadyExistException.class)
+          .isInstanceOf(CrateNameSpellingMismatchException.class)
           .hasMessage("crateNameSpellingMismatch");
 
       verify(CargoCrateServiceTest.this.crateIndexRepository, never())

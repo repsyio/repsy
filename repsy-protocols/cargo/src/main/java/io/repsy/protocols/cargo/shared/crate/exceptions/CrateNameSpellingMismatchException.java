@@ -15,15 +15,14 @@
  */
 package io.repsy.protocols.cargo.shared.crate.exceptions;
 
-import io.repsy.core.error_handling.exceptions.ItemAlreadyExistException;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
 
 /**
  * A publish that spells the name of an existing crate differently from the crate's first publish
  * (RPS-1721). It carries both spellings, so that the answer cargo prints can name the one to use
- * (RPS-2988).
+ * (RPS-2988). The Cargo publish handler is the one that answers it.
  */
-public class CrateNameSpellingMismatchException extends ItemAlreadyExistException {
+public class CrateNameSpellingMismatchException extends RuntimeException {
 
   private final String originalName;
   private final String requestedName;
