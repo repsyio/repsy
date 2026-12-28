@@ -52,7 +52,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>What the scan recognises: an identifier-like string literal or an {@code UPPER_SNAKE} constant
  * that is the first argument of {@code success}/{@code warning}/{@code error} on the response
- * factory, or of a msgId-carrying exception constructor, plus the three shapes below. Ids held in
+ * factory, or of a msgId-carrying exception constructor, plus the four shapes below. Ids held in
  * other variables are not seen. A string literal that starts an exception's msgId but is free text
  * or continued by a concatenation, {@code .formatted(} or {@code String.format(} cannot have a
  * bundle entry, so {@link #msgIdsAreFixedIdentifiers()} fails on it (RPS-992, RPS-1127).
@@ -102,6 +102,14 @@ class MessageKeysTest {
               + "\\.[A-Z][A-Z0-9_]*))\\s*\\)");
 
   /**
+   * The code an exception class passes to its parent itself, as {@code
+   * CrateNameSpellingMismatchException} does, so it is not at the {@code throw}.
+   */
+  private static final Pattern OWN_MSG_ID =
+      Pattern.compile(
+          "\\bsuper\\(\\s*(?<constant>(?:ProtocolErrorCodes|ErrorConstants)\\.[A-Z][A-Z0-9_]*)");
+
+  /**
    * Exceptions {@code ProtocolErrorAdvice} renders with the exception message as the msgId. The
    * list and the response factory names equal the scanner's defaults and are passed anyway, so a
    * change of those defaults cannot change what this test scans.
@@ -126,6 +134,7 @@ class MessageKeysTest {
           .extraPattern(ERROR_RESPONSE_MSG_ID)
           .extraPattern(FALLBACK_MSG_ID)
           .extraPattern(FORWARDED_MSG_ID)
+          .extraPattern(OWN_MSG_ID)
           .build();
 
   /**

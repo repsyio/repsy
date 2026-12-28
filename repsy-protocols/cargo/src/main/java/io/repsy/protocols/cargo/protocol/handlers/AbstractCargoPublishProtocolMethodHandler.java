@@ -21,6 +21,7 @@ import io.repsy.libs.protocol.router.ProtocolContext;
 import io.repsy.protocols.cargo.protocol.CargoProtocolProvider;
 import io.repsy.protocols.cargo.protocol.facades.contracts.CargoProtocolFacade;
 import io.repsy.protocols.cargo.shared.constants.CargoConstants;
+import io.repsy.protocols.cargo.shared.crate.exceptions.CrateNameSpellingMismatchException;
 import io.repsy.protocols.shared.dtos.ProtocolErrorBody;
 import io.repsy.protocols.shared.handlers.AbstractFacadeProtocolMethodHandler;
 import io.repsy.protocols.shared.handlers.HandlerRoute;
@@ -84,6 +85,11 @@ public abstract class AbstractCargoPublishProtocolMethodHandler
           .body(PUBLISH_SUCCESS);
     } catch (final IllegalArgumentException e) {
       return cargoError(HttpStatus.BAD_REQUEST, e.getMessage());
+    } catch (final CrateNameSpellingMismatchException e) {
+      return cargoError(
+          HttpStatus.BAD_REQUEST,
+          "crate was first published as `%s`; publish it under that exact name, not `%s`"
+              .formatted(e.getOriginalName(), e.getRequestedName()));
     } catch (final ItemAlreadyExistException _) {
       // The exception carries a fixed msgId (RPS-1127), which is not a sentence for cargo to show.
       return cargoError(HttpStatus.BAD_REQUEST, VERSION_EXISTS_DETAIL);

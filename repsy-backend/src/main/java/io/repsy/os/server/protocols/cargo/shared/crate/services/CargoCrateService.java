@@ -44,6 +44,7 @@ import io.repsy.protocols.cargo.shared.crate.dtos.CrateListItem;
 import io.repsy.protocols.cargo.shared.crate.dtos.CratePublishDep;
 import io.repsy.protocols.cargo.shared.crate.dtos.CratePublishRequest;
 import io.repsy.protocols.cargo.shared.crate.dtos.CrateVersionListItem;
+import io.repsy.protocols.cargo.shared.crate.exceptions.CrateNameSpellingMismatchException;
 import io.repsy.protocols.cargo.shared.crate.services.AbstractCargoCrateService;
 import io.repsy.protocols.cargo.shared.crate.services.SemverComparator;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
@@ -347,7 +348,7 @@ public class CargoCrateService extends AbstractCargoCrateService<UUID, UUID> {
         request.name(),
         crate.getOriginalName());
 
-    throw new ItemAlreadyExistException(ProtocolErrorCodes.CRATE_NAME_SPELLING_MISMATCH);
+    throw new CrateNameSpellingMismatchException(crate.getOriginalName(), request.name());
   }
 
   /**
