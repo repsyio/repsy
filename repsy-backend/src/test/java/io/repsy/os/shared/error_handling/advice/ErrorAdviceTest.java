@@ -514,7 +514,9 @@ class ErrorAdviceTest {
     final var response = new MockHttpServletResponse();
     response.setContentLengthLong(20);
 
-    assertThat(protocol.handleUpstreamUnavailable(failure, response).getStatusCode().value())
+    assertThat(protocol.handleUpstreamUnavailable(failure, response))
+        .isNotNull()
+        .extracting(answer -> answer.getStatusCode().value())
         .isEqualTo(502);
     assertThat(response.getContentLengthLong()).isZero();
 

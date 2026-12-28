@@ -254,11 +254,15 @@ public class ProtocolErrorAdvice {
    * server closes the connection, or the client would wait for the rest.
    */
   @ExceptionHandler(UpstreamUnavailableException.class)
-  ResponseEntity<Object> handleUpstreamUnavailable(
-      final UpstreamUnavailableException ex, final HttpServletResponse response)
+  @Nullable ResponseEntity<Object> handleUpstreamUnavailable(
+      final UpstreamUnavailableException ex, final @Nullable HttpServletResponse response)
       throws UpstreamUnavailableException {
 
     log.warn("An upstream could not answer: {}", ex.getMessage());
+
+    if (response == null) {
+      return null;
+    }
 
     if (response.isCommitted()) {
       throw ex;
