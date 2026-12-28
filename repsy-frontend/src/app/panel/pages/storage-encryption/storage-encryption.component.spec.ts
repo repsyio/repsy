@@ -260,6 +260,10 @@ describe('StorageEncryptionComponent', () => {
     await settle();
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
     expect(fixture.componentInstance.hasDownloaded).toBeTrue();
+    // Asked for as text: the client's default Accept is the JSON error type, and it would parse the file as JSON.
+    expect(api.downloadStorageRecoveryFile.calls.mostRecent().args[2]).toEqual(
+      jasmine.objectContaining({ httpHeaderAccept: 'text/plain' }),
+    );
 
     const input = query<HTMLInputElement>('storage-encryption-checksum')!;
     input.value = ' ab12-cd34-ef56 ';
