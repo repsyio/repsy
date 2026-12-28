@@ -74,6 +74,7 @@ public class OutboundUrlValidator {
    * Every address range a user must not make the server call. IPv4-mapped IPv6 addresses need no
    * entry: Java returns them as {@link java.net.Inet4Address}.
    */
+  @SuppressWarnings("java:S1313") // the blocked ranges themselves, not addresses that are called
   private static final List<Cidr> BLOCKED =
       Stream.of(
               // IPv4: this network, private, carrier-grade NAT (also Alibaba metadata), loopback,

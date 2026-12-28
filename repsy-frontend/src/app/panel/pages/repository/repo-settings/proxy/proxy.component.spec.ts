@@ -106,7 +106,7 @@ describe('ProxyComponent', () => {
   it('shows the upstreams and what the cache holds', () => {
     const { element, find } = create();
 
-    expect(element.querySelectorAll('[data-testid="proxy-row"]').length).toBe(2);
+    expect(element.querySelectorAll('[data-testid="proxy-row"]')).toHaveSize(2);
     expect(find('proxy-cache-files').textContent).toContain('3');
     expect(find('proxy-cache-storage').textContent).toContain('2');
   });

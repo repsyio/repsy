@@ -15,6 +15,7 @@
  */
 package io.repsy.protocols.shared.storage;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -25,19 +26,20 @@ import org.springframework.core.io.AbstractResource;
  * A file read whole from a stream before it is answered, so its length is known and a source that
  * breaks off half-way is an error instead of a short file (RPS-2977). It waits in an {@link
  * EncryptedTempFile} that is unlinked at once: nothing is left on disk when it is never read. It
- * can be read once.
+ * can be read once. Whoever reads the stream closes it; whoever does not read it, as for a {@code
+ * HEAD}, closes the resource.
  */
-public final class SpooledResource extends AbstractResource {
+public final class SpooledResource extends AbstractResource implements Closeable {
 
   private final InputStream content;
   private final long length;
   private final String filename;
   private final AtomicBoolean opened = new AtomicBoolean();
 
-  private SpooledResource(final InputStream content, final long length, final String filename) {
-    this.content = content;
-    this.length = length;
+  private SpooledResource(final EncryptedTempFile file, final String filename) throws IOException {
+    this.length = file.size();
     this.filename = filename;
+    this.content = file.openInputStream();
   }
 
   /** Reads {@code source} to its end. The caller closes it. */
@@ -49,7 +51,7 @@ public final class SpooledResource extends AbstractResource {
         source.transferTo(out);
       }
 
-      return new SpooledResource(file.openInputStream(), file.size(), filename);
+      return new SpooledResource(file, filename);
     }
   }
 
@@ -61,6 +63,11 @@ public final class SpooledResource extends AbstractResource {
     }
 
     return this.content;
+  }
+
+  @Override
+  public void close() throws IOException {
+    this.content.close();
   }
 
   @Override

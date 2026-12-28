@@ -30,6 +30,8 @@ import io.repsy.protocols.maven.protocol.MavenProtocolProvider;
 import io.repsy.protocols.maven.protocol.facades.contracts.MavenProtocolFacade;
 import io.repsy.protocols.maven.protocol.resources.SynthesizedFileResource;
 import io.repsy.protocols.shared.repo.dtos.Permission;
+import io.repsy.protocols.shared.storage.SpooledResource;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -122,6 +124,20 @@ class MavenDownloadHeadTest {
                 "permission", Permission.READ,
                 "writeOperation", false,
                 "skipUsagePostProcessor", true));
+  }
+
+  @Test
+  @DisplayName("closes a resource that holds something open, because nobody reads it (RPS-2977)")
+  void closesAnOpenResource() throws Exception {
+    final var spooled =
+        SpooledResource.of(new ByteArrayInputStream(new byte[] {1, 2, 3}), "demo-1.0.jar");
+    when(this.facade.download(this.context)).thenReturn(spooled);
+
+    final var response = this.head("/g/demo/1.0/demo-1.0.jar");
+
+    assertThat(response.getHeaders().getContentLength()).isEqualTo(3);
+    final var in = spooled.getInputStream();
+    assertThatThrownBy(in::read).isInstanceOf(IOException.class);
   }
 
   @Test
