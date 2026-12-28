@@ -15,19 +15,50 @@
  */
 package io.repsy.os.server.protocols.maven.protocol.facades;
 
+import io.repsy.core.error_handling.exceptions.ItemNotFoundException;
+import io.repsy.libs.protocol.router.ProtocolContext;
+import io.repsy.os.server.protocols.maven.shared.proxy.services.MavenProxyService;
+import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.protocols.maven.protocol.facades.AbstractMavenProtocolFacade;
 import io.repsy.protocols.maven.shared.artifact.services.contracts.ArtifactService;
 import io.repsy.protocols.maven.shared.storage.services.MavenStorageService;
+import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import java.util.UUID;
+import lombok.SneakyThrows;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
 @Component
 public class MavenProtocolFacade extends AbstractMavenProtocolFacade<UUID> {
 
+  private final MavenProxyService mavenProxyService;
+
   public MavenProtocolFacade(
       final MavenStorageService<UUID> mavenStorageService,
-      final ArtifactService<UUID> artifactService) {
+      final ArtifactService<UUID> artifactService,
+      final MavenProxyService mavenProxyService) {
 
     super(mavenStorageService, artifactService);
+    this.mavenProxyService = mavenProxyService;
+  }
+
+  /** What the repository holds wins; a proxy repository then asks its cache and its upstreams. */
+  @Override
+  @SneakyThrows
+  public Resource download(final ProtocolContext context) {
+
+    try {
+      return super.download(context);
+    } catch (final ItemNotFoundException e) {
+      final var repoInfo = (RepoInfo) ProtocolContextUtils.<UUID>getRepoInfo(context);
+
+      if (!repoInfo.isProxyEnabled()) {
+        throw e;
+      }
+
+      final var path = ProtocolContextUtils.getRelativePath(context).getPath();
+
+      return this.mavenProxyService.find(repoInfo, path).orElseThrow(() -> e);
+    }
   }
 }

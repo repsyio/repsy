@@ -15,6 +15,7 @@
  */
 package io.repsy.os.shared.constants;
 
+import io.repsy.libs.proxy.http.OutboundUrlValidator;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -31,6 +32,7 @@ public final class ErrorConstants {
   public static final String ACCESS_TOKEN_LIMIT_REACHED = "accessTokenLimitReached";
   public static final String ACCESS_TOKEN_NAME_IN_USE = "accessTokenNameInUse";
   public static final String ACCESS_TOKEN_NOT_FOUND = "accessTokenNotFound";
+  public static final String CACHE_NOT_ENABLED = "cacheNotEnabled";
   public static final String CONNECTOR_REDIRECT_URI_NOT_REGISTERED =
       "connectorRedirectUriNotRegistered";
   public static final String CONNECTOR_TOKEN_LIMIT_REACHED = "connectorTokenLimitReached";
@@ -43,9 +45,16 @@ public final class ErrorConstants {
   public static final String INVALID_AUTH_TYPE = "invalidAuthType";
   public static final String INVALID_CONNECTOR_CODE = "invalidConnectorCode";
   public static final String INVALID_CREDENTIALS = "invalidCredentials";
+  public static final String INVALID_OUTBOUND_URL = OutboundUrlValidator.INVALID_URL;
   public static final String NOT_AN_ACCESS_TOKEN = "notAnAccessToken";
   public static final String NOT_A_CONNECTOR_TOKEN = "notAConnectorToken";
+  public static final String OUTBOUND_URL_NOT_ALLOWED = OutboundUrlValidator.NOT_ALLOWED;
   public static final String PGP_SETTINGS_UNSUPPORTED = "pgpSettingsUnsupported";
+  public static final String PROXY_CREDENTIALS_REQUIRED = "proxyCredentialsRequired";
+  public static final String PROXY_ENCRYPT_KEY_NOT_CONFIGURED = "proxyEncryptKeyNotConfigured";
+  public static final String PROXY_EXISTS = "proxyExists";
+  public static final String PROXY_NOT_FOUND = "proxyNotFound";
+  public static final String PROXY_UNSUPPORTED = "proxyUnsupported";
   public static final String REFRESH_TOKEN_EXPIRED = "refreshTokenExpired";
   public static final String RELEASES_SNAPSHOTS_UNSUPPORTED = "releasesSnapshotsUnsupported";
   public static final String REPO_EXISTS = "repoExists";

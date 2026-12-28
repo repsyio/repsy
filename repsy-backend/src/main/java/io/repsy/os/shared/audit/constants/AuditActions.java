@@ -56,6 +56,14 @@ public final class AuditActions {
   public static final String KEY_STORE_PUBLIC_KEY_ADD = "key-store.public-key-add";
   public static final String KEY_STORE_PUBLIC_KEY_DELETE = "key-store.public-key-delete";
 
+  /** The upstreams of a proxy repository (RPS-2977); the target is the URL of the upstream. */
+  public static final String PROXY_CREATE = "proxy.create";
+
+  public static final String PROXY_UPDATE = "proxy.update";
+  public static final String PROXY_REORDER = "proxy.reorder";
+  public static final String PROXY_DELETE = "proxy.delete";
+  public static final String PROXY_CACHE_CLEAR = "proxy-cache.clear";
+
   public static final String RETENTION_POLICY_UPDATE = "retention-policy.update";
   public static final String RETENTION_POLICY_ENABLE = "retention-policy.enable";
   public static final String RETENTION_POLICY_DISABLE = "retention-policy.disable";

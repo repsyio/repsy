@@ -199,6 +199,16 @@ repsy:
       # and the old one here, and restart: every repository key is rewrapped under the new key and
       # the old one is retired. Remove it after that start.
       storage-previous: ${STORAGE_ENCRYPT_KEY_PREVIOUS:}
+      # RPS-2977: the key of the upstream passwords of proxy repositories, base64 of at least 16
+      # random bytes (openssl rand -base64 32). While unset, a private upstream cannot be saved.
+      # Losing it makes the stored passwords unreadable: back it up, or enter them again.
+      proxy: ${PROXY_ENCRYPT_KEY:}
+  proxy:
+    # RPS-2977: the hosts, comma-separated, an upstream may have on a private or loopback address,
+    # such as a registry on your own network. Any other upstream needs a public address.
+    allowed-hosts: ${PROXY_ALLOWED_HOSTS:}
+    # How long a cached maven-metadata.xml or SNAPSHOT file is served before it is asked for again.
+    metadata-ttl: ${PROXY_METADATA_TTL:PT15M}
   sso:
     # RPS-2933: the recovery switch of a locked-out instance, read at startup. True switches the
     # SSO connection off and stops requiring SSO; the ADMINs with a password sign in as always.

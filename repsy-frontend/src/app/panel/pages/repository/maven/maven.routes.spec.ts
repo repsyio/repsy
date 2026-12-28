@@ -14,6 +14,7 @@
 /// limitations under the License.
 
 import { describeRouteTree } from '../../../../shared/testing/route-spec-helpers';
+import { CacheBrowserComponent } from '../repo-settings/cache-details/cache-browser.component';
 import { RepositorySettingsComponent } from '../repo-settings/repository-settings.component';
 import { MavenArtifactsGroupListComponent } from './artifacts/group/maven-artifacts-group-list.component';
 import { MavenArtifactsListComponent } from './artifacts/list/maven-artifacts-list.component';
@@ -30,6 +31,7 @@ describe('MAVEN_ROUTES', () => {
       { path: '', component: MavenComponent },
       { path: '', component: MavenArtifactsGroupListComponent, title: 'repsy | Maven Groups', full: true },
       { path: 'settings', component: RepositorySettingsComponent, title: 'repsy | Repository Settings', full: true },
+      { path: 'settings/cache', component: CacheBrowserComponent, title: 'repsy | Cache Browser', full: true },
       { path: 'browser', component: MavenBrowserComponent, title: 'repsy | Browser', full: true },
       { path: ':groupName' },
       { path: ':groupName', component: MavenArtifactsListComponent, title: 'repsy | Maven Artifacts', full: true },

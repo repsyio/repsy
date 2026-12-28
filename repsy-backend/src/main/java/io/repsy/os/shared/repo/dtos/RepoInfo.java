@@ -24,4 +24,11 @@ import lombok.experimental.SuperBuilder;
 @Data
 @EqualsAndHashCode(callSuper = true)
 @SuperBuilder
-public class RepoInfo extends BaseRepoInfo<UUID> {}
+public class RepoInfo extends BaseRepoInfo<UUID> {
+
+  /** A file the repo does not hold is read from its upstreams (RPS-2977). */
+  private boolean proxyEnabled;
+
+  /** The files read from the upstreams are kept. */
+  private boolean cacheEnabled;
+}

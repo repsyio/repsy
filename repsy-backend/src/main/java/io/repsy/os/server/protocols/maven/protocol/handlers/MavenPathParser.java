@@ -15,9 +15,13 @@
  */
 package io.repsy.os.server.protocols.maven.protocol.handlers;
 
+import io.repsy.libs.protocol.router.ProtocolContext;
 import io.repsy.os.server.protocols.shared.handlers.AbstractRepoPathParser;
 import io.repsy.os.shared.repo.services.RepoTxService;
+import io.repsy.protocols.shared.constants.ProxyCacheConstants;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 @Component("osMavenPathParser")
@@ -25,5 +29,13 @@ public class MavenPathParser extends AbstractRepoPathParser {
 
   public MavenPathParser(final RepoTxService repoTxService) {
     super(repoTxService, RepoType.MAVEN, null, strictRepoPattern(""));
+  }
+
+  /** The cache of a proxy repository is no path of the repository (RPS-2977). */
+  @Override
+  public Optional<ProtocolContext> parse(final HttpServletRequest request) {
+    return ProxyCacheConstants.isCachePath(request.getServletPath())
+        ? Optional.empty()
+        : super.parse(request);
   }
 }

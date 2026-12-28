@@ -112,6 +112,8 @@ is one container plus, optionally, PostgreSQL (embedded H2 is the default) and t
   recoverable until the trash is cleared; `storage-gateway-fs` is the filesystem implementation),
   `scanner-client` (`io.repsy.libs.scanner`: the `VulnerabilityScanner` and
   `VulnerabilityAdvisoryLookup` SPI, the scan DTOs and the Trivy HTTP client; RPS-2065),
+  `proxy` (`io.repsy.libs.proxy`, RPS-2977: the guarded HTTP client and the upstream order of proxy
+  repositories, shared with Repsy Cloud),
   `sso` (`io.repsy.libs.sso`, RPS-2929: the IdP protocols of single sign-on, shared with Repsy
   Cloud so a security fix lands once. `oidc.OidcService` (discovery, JWKS with refresh on an unknown
   `kid`, the authorization URL with state, nonce and PKCE S256, the code exchange and the ID token
@@ -213,6 +215,34 @@ internals of the parent module.
   `AuditAction` enum lists every code; `AuditActionSpecTest` fails a code of `AuditActions` it
   lacks, so a new action is added to the spec in the same change. A CSV cell that starts with
   `=`, `+`, `-`, `@`, a tab or a carriage return is prefixed with `'`.
+
+### Proxy repositories (RPS-2977)
+
+A Maven repository can answer a file it does not hold from its upstreams (Maven Central, another
+registry). Other formats follow, one story each; until then `RepoTxService.requireProxySupport`
+answers 400 `proxyUnsupported` for them. The routes, schemas and codes are those of Repsy Cloud.
+
+- **Order of a download:** the repository, then its cache, then the active upstreams by `priority`.
+  `MavenProtocolFacade.download` asks `MavenProxyService` only after the repository answered not
+  found, so a published artifact is never shadowed.
+- **HTTP to an upstream goes through `libs/proxy` only** (`UpstreamClient` over `GuardedHttpClient`):
+  it refuses private, loopback, link-local and metadata addresses on every redirect hop, unless
+  `PROXY_ALLOWED_HOSTS` names the host. `ProxyHttpClientArchRuleTest` fails a proxy class of the
+  backend that builds an `HttpClient`. The library knows no format, Spring or database, so Cloud uses
+  it too.
+- **An upstream that cannot answer is 502, never 404** (`UpstreamUnavailableException`): a client
+  remembers a 404 and would not ask again.
+- **The cache lives in the storage of the repository**, under the reserved directory `.proxy-cache`
+  (`ProxyCacheConstants`), so the storage plugins, the encryption at rest, a key rotation and the
+  delete of a repository cover it with no code of their own. It is not part of `repo.disk_usage`. A
+  request whose path names the directory is 404, and no listing shows it: a new way to address the
+  files of a repository has to refuse it too.
+- **Files that change upstream** (`maven-metadata.xml`, `archetype-catalog.xml`, `-SNAPSHOT` names)
+  are asked for again after `PROXY_METADATA_TTL`; the old copy is served while no upstream answers.
+  Their checksums are computed from the copy that is served.
+- **An upstream password is write-only** and encrypted with the key id `proxy` (`PROXY_ENCRYPT_KEY`);
+  without the key it is refused (400 `proxyEncryptKeyNotConfigured`).
+- Clearing the cache answers 202 and runs on the `maintenanceTaskExecutor`.
 
 ### Vulnerability scanning
 
@@ -678,8 +708,8 @@ rule changes, change it in both repositories together. Every API change follows 
   `{repoOwner}` inserted before `{repoName}` (OS `/api/repos/{repoName}/settings`, Cloud
   `/api/repos/{repoOwner}/{repoName}/settings`). Everything after the repo segment is identical: verbs, parameter
   names, request and response schemas, status codes, error codes.
-- Tenant-only features (billing, subscriptions, coupons, custom domains, public profiles, MFA, OAuth, webhooks, proxy
-  repos, support) exist only in Cloud; OS has users instead of tenants. Do not port them to OS.
+- Tenant-only features (billing, subscriptions, coupons, custom domains, public profiles, MFA, OAuth, webhooks,
+  support) exist only in Cloud; OS has users instead of tenants. Do not port them to OS.
 - Breaking changes are allowed if this guideline is followed and every client (the panel frontend, e2e, generated API
   clients) is updated in the same PR.
 - Where the spec lives: `repsy-backend/src/main/resources/openapi/openapi-spec.yaml` (OpenAPI 3.1, `Repsy Panel API`,

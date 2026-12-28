@@ -1,0 +1,111 @@
+<div data-testid="cache-browser" class="mb-7 flex w-full items-center justify-between gap-4">
+  <app-searchbox
+    data-testid="cache-browser-search"
+    class="w-full sm:max-w-[192px]"
+    placeholder="File name"
+    [value]="searchText"
+    (filter)="search($event)"
+  />
+  <a [routerLink]="['/', repoName, 'settings']" fragment="proxies" class="repsy-btn-ghost w-auto">
+    <img ngSrc="/assets/icons/input/settings.svg" alt="settings" height="18" width="18" />
+    Settings
+  </a>
+</div>
+
+<p class="mb-4 text-[14px] font-medium text-[#9FA0A0]">
+  • Browse the cached files: the copies this repository keeps of what it read from its upstreams.
+</p>
+
+<div data-testid="cache-browser-breadcrumb" class="mb-4 text-[14px] text-neutral-200">
+  <button type="button" data-testid="cache-browser-breadcrumb-root" class="hover:text-secondary-500" (click)="goTo(0)">
+    {{ repoName }}:/
+  </button>
+  @for (folder of folders; track $index) {
+    <button
+      type="button"
+      data-testid="cache-browser-breadcrumb-dir"
+      class="hover:text-secondary-500"
+      [ngClass]="{ 'text-secondary-500': $last }"
+      (click)="goTo($index + 1)"
+    >
+      {{ folder }}/
+    </button>
+  }
+</div>
+
+@if (loading) {
+  <app-spinner />
+} @else {
+  @if (filteredItems && filteredItems.length > 0) {
+    <div
+      data-testid="cache-browser-grid"
+      class="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3 xl:grid-cols-4"
+    >
+      @for (file of filteredItems; track file.name) {
+        <div
+          animate.enter="fade-in-up"
+          [attr.data-testid]="'cache-browser-item-' + file.name"
+          class="relative rounded-lg border border-[#404141] bg-[#14161A] hover:border-[#FDFDFD]"
+        >
+          <div class="relative px-[20px] py-[20px] sm:px-[29.65px] sm:py-[26.65px]">
+            <!-- File Icon -->
+            <button
+              type="button"
+              data-testid="row-open"
+              (click)="go(file)"
+              class="mb-4 flex w-full items-center justify-center"
+              [attr.aria-label]="'Open ' + file.name"
+            >
+              <!-- Default File Icon -->
+              @if (file.name.includes('.xml')) {
+                <img ngSrc="/assets/icons/browser/xml.svg" alt="browser" height="101" width="102" />
+              } @else if (file.name.includes('.jar')) {
+                <img ngSrc="/assets/icons/browser/jar.svg" alt="browser" height="101" width="102" />
+              } @else if (file.name.includes('.pom')) {
+                <img ngSrc="/assets/icons/browser/pom.svg" alt="browser" height="101" width="102" />
+              } @else {
+                <img ngSrc="/assets/icons/browser/default-file.svg" alt="browser" height="101" width="102" />
+              }
+            </button>
+
+            <!-- File Name -->
+            <div data-testid="row-name" class="mb-1 text-start text-[15px] font-medium break-all text-neutral-200">
+              {{ file.name }}
+            </div>
+
+            <!-- Separator Line -->
+
+            <img class="my-3 w-full" ngSrc="/assets/icons/maven/line.svg" alt="line" height="4" width="190" />
+
+            <!-- File Details -->
+            @if (file.size) {
+              <div class="text-[13px] text-[#9FA0A0]">File size: {{ formatBytes(file.size) }}</div>
+            }
+
+            @if (file.createdAt) {
+              <div class="text-[13px] text-[#9FA0A0]">Cached: {{ file.createdAt | date: 'medium' }}</div>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  } @else {
+    @if (!filteredItems) {
+      <div data-testid="cache-browser-not-found" animate.enter="fade-in-up" class="p-8 text-center">
+        <img
+          class="mx-auto mb-[70px]"
+          ngSrc="/assets/images/hippo-empty.svg"
+          alt="hippo-empty"
+          height="243"
+          width="510"
+        />
+        <div>
+          <p class="text-[28px] text-[#9FA0A0]">404</p>
+          <p class="mt-2 text-[20px] text-[#9FA0A0]">Cache files not found!</p>
+        </div>
+      </div>
+    } @else {
+      <app-empty-list />
+    }
+  }
+}

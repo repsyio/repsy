@@ -16,6 +16,7 @@
 
 import { Routes } from '@angular/router';
 
+import { CacheBrowserComponent } from '../repo-settings/cache-details/cache-browser.component';
 import { RepositorySettingsComponent } from '../repo-settings/repository-settings.component';
 import { MavenArtifactsGroupListComponent } from './artifacts/group/maven-artifacts-group-list.component';
 import { MavenArtifactsListComponent } from './artifacts/list/maven-artifacts-list.component';
@@ -40,6 +41,12 @@ export const MAVEN_ROUTES: Routes = [
         pathMatch: 'full',
         component: RepositorySettingsComponent,
         title: 'repsy | Repository Settings',
+      },
+      {
+        path: 'settings/cache',
+        pathMatch: 'full',
+        component: CacheBrowserComponent,
+        title: 'repsy | Cache Browser',
       },
       {
         path: 'browser',
