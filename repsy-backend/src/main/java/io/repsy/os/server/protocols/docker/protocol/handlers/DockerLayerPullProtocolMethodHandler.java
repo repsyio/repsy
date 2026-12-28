@@ -15,23 +15,54 @@
  */
 package io.repsy.os.server.protocols.docker.protocol.handlers;
 
+import io.repsy.core.error_handling.exceptions.ItemNotFoundException;
 import io.repsy.libs.protocol.router.PathParser;
+import io.repsy.libs.protocol.router.ProtocolContext;
+import io.repsy.os.server.protocols.docker.shared.proxy.services.DockerProxyService;
 import io.repsy.protocols.docker.protocol.DockerProtocolProvider;
 import io.repsy.protocols.docker.protocol.facades.DockerProtocolFacade;
 import io.repsy.protocols.docker.protocol.handlers.AbstractDockerLayerPullProtocolMethodHandler;
+import io.repsy.protocols.shared.utils.ProtocolContextUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
 @Component
 public class DockerLayerPullProtocolMethodHandler
     extends AbstractDockerLayerPullProtocolMethodHandler<UUID> {
 
+  private final DockerProxyService dockerProxyService;
+
   public DockerLayerPullProtocolMethodHandler(
       @Qualifier("osDockerPathParser") final PathParser basePathParser,
       final DockerProtocolFacade<UUID> dockerFacade,
-      final DockerProtocolProvider provider) {
+      final DockerProtocolProvider provider,
+      final DockerProxyService dockerProxyService) {
 
     super(basePathParser, dockerFacade, provider);
+    this.dockerProxyService = dockerProxyService;
+  }
+
+  /** What the repository holds wins; a proxy repository then asks its cache and its upstreams. */
+  @Override
+  protected Resource getBlob(
+      final ProtocolContext context, final HttpServletRequest request, final String digest)
+      throws IOException {
+
+    try {
+      return super.getBlob(context, request, digest);
+    } catch (final ItemNotFoundException e) {
+      return this.dockerProxyService
+          .findBlob(context, imageNameOf(context), digest)
+          .orElseThrow(() -> e);
+    }
+  }
+
+  /** The route matched {@code /<image>/blobs/<digest>}. */
+  private static String imageNameOf(final ProtocolContext context) {
+    return ProtocolContextUtils.getRelativePath(context).getPath().split("/", -1)[1];
   }
 }

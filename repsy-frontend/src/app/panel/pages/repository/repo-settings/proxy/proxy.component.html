@@ -46,12 +46,14 @@
             </div>
           </div>
           <div class="flex items-center gap-3">
-            <a
-              data-testid="proxy-cache-browse"
-              [routerLink]="['/', repoName, 'settings', 'cache']"
-              class="repsy-btn-secondary w-auto"
-              >Browse Cache</a
-            >
+            @if (repoType === 'maven') {
+              <a
+                data-testid="proxy-cache-browse"
+                [routerLink]="['/', repoName, 'settings', 'cache']"
+                class="repsy-btn-secondary w-auto"
+                >Browse Cache</a
+              >
+            }
             <button
               data-testid="proxy-cache-clear"
               type="button"
@@ -71,6 +73,12 @@
   <div class="w-full rounded-b-[12px] border-r border-b border-l border-[#404141] bg-[#101112] p-[24px]">
     <p class="mb-6 text-[14px] text-[#9FA0A0]">
       A file this repository does not hold is read from these upstreams, the first one first.
+      @if (repoType === 'docker') {
+        <span data-testid="proxy-docker-hint">
+          The path of a URL is the namespace of its images: with https://ghcr.io/astral-sh, the image uv is
+          ghcr.io/astral-sh/uv. Docker Hub without a path has the official images.
+        </span>
+      }
     </p>
     <!-- Add Proxy URL Form -->
     <form [formGroup]="proxyForm" (submit)="createProxy()" class="flex items-center justify-between gap-2">
@@ -81,7 +89,7 @@
             aria-label="Proxy URL"
             formControlName="url"
             type="text"
-            placeholder="https://repo.maven.apache.org/maven2"
+            [placeholder]="urlPlaceholder"
             class="text-body1 min-h-[50px] w-full rounded-lg border border-neutral-400 bg-neutral-600 px-[20px] py-[12px] text-neutral-200 placeholder-neutral-400 focus:border-[#FDFDFD] focus:outline-none disabled:opacity-40"
           />
           <button

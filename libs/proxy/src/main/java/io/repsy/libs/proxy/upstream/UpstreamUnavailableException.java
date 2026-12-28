@@ -23,6 +23,10 @@ import java.io.IOException;
  */
 public class UpstreamUnavailableException extends IOException {
 
+  public UpstreamUnavailableException(final String message) {
+    super(message);
+  }
+
   public UpstreamUnavailableException(final String message, final Throwable cause) {
     super(message, cause);
   }

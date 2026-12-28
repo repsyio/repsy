@@ -17,6 +17,7 @@ package io.repsy.os.shared.error_handling.advice;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -40,6 +41,7 @@ import io.repsy.core.error_handling.exceptions.RetryableException;
 import io.repsy.core.error_handling.exceptions.UnAuthorizedException;
 import io.repsy.core.response.services.RestResponseFactory;
 import io.repsy.libs.multiport.annotations.RestApiPort;
+import io.repsy.libs.proxy.upstream.UpstreamUnavailableException;
 import io.repsy.os.shared.error_handling.services.ErrorResponseService;
 import io.repsy.protocols.shared.exceptions.TooManyRequestsException;
 import jakarta.persistence.LockTimeoutException;
@@ -70,6 +72,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -499,6 +502,25 @@ class ErrorAdviceTest {
             protocol.handleOptimisticLockFailure(
                 new OptimisticLockingFailureException("stale"), new MockHttpServletRequest(), null))
         .isNull();
+  }
+
+  @Test
+  @DisplayName("answers 502 for an upstream that fails, and breaks off what is already on its way")
+  void upstreamFailure() throws Exception {
+    final var errors =
+        new ErrorResponseService(new RestResponseFactory(new ResourceBundleMessageSource()));
+    final var protocol = new ProtocolErrorAdvice(errors);
+    final var failure = new UpstreamUnavailableException("down");
+    final var response = new MockHttpServletResponse();
+    response.setContentLengthLong(20);
+
+    assertThat(protocol.handleUpstreamUnavailable(failure, response).getStatusCode().value())
+        .isEqualTo(502);
+    assertThat(response.getContentLengthLong()).isZero();
+
+    response.setCommitted(true);
+    assertThatThrownBy(() -> protocol.handleUpstreamUnavailable(failure, response))
+        .isSameAs(failure);
   }
 
   @Test

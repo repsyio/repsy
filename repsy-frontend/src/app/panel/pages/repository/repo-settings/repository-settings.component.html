@@ -73,8 +73,8 @@
           />
         </div>
       }
-      @if (repoType === 'maven' && activeRepository) {
-        <div><app-proxy [repoName]="activeRepository.repoName" /></div>
+      @if ((repoType === 'maven' || repoType === 'docker') && activeRepository) {
+        <div><app-proxy [repoName]="activeRepository.repoName" [repoType]="repoType" /></div>
       }
       <div><app-deploy-token [repoType]="repoType" [activeRepository]="activeRepository"></app-deploy-token></div>
       <div><app-repo-storage [repoType]="repoType" [repoName]="activeRepository?.repoName" /></div>

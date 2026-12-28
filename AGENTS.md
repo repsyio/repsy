@@ -218,8 +218,8 @@ internals of the parent module.
 
 ### Proxy repositories (RPS-2977)
 
-A Maven repository can answer a file it does not hold from its upstreams (Maven Central, another
-registry). Other formats follow, one story each; until then `RepoTxService.requireProxySupport`
+A Maven or Docker (RPS-2991) repository can answer a file it does not hold from its upstreams (Maven
+Central, Docker Hub, another registry). Other formats follow, one story each; until then `RepoTxService.requireProxySupport`
 answers 400 `proxyUnsupported` for them. The routes, schemas and codes are those of Repsy Cloud.
 
 - **Order of a download:** the repository, then its cache, then the active upstreams by `priority`.
@@ -230,8 +230,8 @@ answers 400 `proxyUnsupported` for them. The routes, schemas and codes are those
   `PROXY_ALLOWED_HOSTS` names the host. `ProxyHttpClientArchRuleTest` fails a proxy class of the
   backend that builds an `HttpClient`. The library knows no format, Spring or database, so Cloud uses
   it too.
-- **An upstream that cannot answer is 502, never 404** (`UpstreamUnavailableException`): a client
-  remembers a 404 and would not ask again.
+- **An upstream that cannot answer is 502, never 404** (`UpstreamUnavailableException`, answered by
+  `ProtocolErrorAdvice` for every format): a client remembers a 404 and would not ask again.
 - **The cache lives in the storage of the repository**, under the reserved directory `.proxy-cache`
   (`ProxyCacheConstants`), so the storage plugins, the encryption at rest, a key rotation and the
   delete of a repository cover it with no code of their own. It is not part of `repo.disk_usage`. A
@@ -240,6 +240,16 @@ answers 400 `proxyUnsupported` for them. The routes, schemas and codes are those
 - **Files that change upstream** (`maven-metadata.xml`, `archetype-catalog.xml`, `-SNAPSHOT` names)
   are asked for again after `PROXY_METADATA_TTL`; the old copy is served while no upstream answers.
   Their checksums are computed from the copy that is served.
+- **Docker** (`DockerProxyService`; the registry client, its token flow and the digest check are in
+  `repsy-protocols/docker` `shared.proxy`, for Cloud too):
+  - The path of an upstream URL is the namespace of its images: `https://ghcr.io/astral-sh` and the
+    image `uv` is `ghcr.io/astral-sh/uv`. Docker Hub without a path is `library/`.
+  - A manifest or index is served byte for byte, so the client picks the platform.
+  - A blob is streamed to the client while it is checked against its digest and copied to an
+    `EncryptedTempFile`; it is cached only when it is complete and matches.
+  - A tag is asked for again after `PROXY_METADATA_TTL`; content named by a digest never is.
+  - `HEAD` of a blob and the tag list answer for the repository only: a push skips every blob a
+    `HEAD` finds, and its manifest would then name a layer the repository does not hold.
 - **An upstream password is write-only** and encrypted with the key id `proxy` (`PROXY_ENCRYPT_KEY`);
   without the key it is refused (400 `proxyEncryptKeyNotConfigured`).
 - Clearing the cache answers 202 and runs on the `maintenanceTaskExecutor`.

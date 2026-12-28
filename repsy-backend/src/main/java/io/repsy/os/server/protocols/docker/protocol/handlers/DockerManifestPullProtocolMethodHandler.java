@@ -15,10 +15,15 @@
  */
 package io.repsy.os.server.protocols.docker.protocol.handlers;
 
+import io.repsy.core.error_handling.exceptions.ItemNotFoundException;
 import io.repsy.libs.protocol.router.PathParser;
+import io.repsy.libs.protocol.router.ProtocolContext;
+import io.repsy.os.server.protocols.docker.shared.proxy.services.DockerProxyService;
 import io.repsy.protocols.docker.protocol.DockerProtocolProvider;
 import io.repsy.protocols.docker.protocol.facades.DockerProtocolFacade;
 import io.repsy.protocols.docker.protocol.handlers.AbstractDockerManifestPullProtocolMethodHandler;
+import io.repsy.protocols.oci.dtos.OciManifestInfo;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
@@ -27,10 +32,30 @@ import org.springframework.stereotype.Component;
 public class DockerManifestPullProtocolMethodHandler
     extends AbstractDockerManifestPullProtocolMethodHandler<UUID> {
 
+  private final DockerProxyService dockerProxyService;
+
   public DockerManifestPullProtocolMethodHandler(
       @Qualifier("osDockerPathParser") final PathParser basePathParser,
       final DockerProtocolFacade<UUID> dockerFacade,
-      final DockerProtocolProvider provider) {
+      final DockerProtocolProvider provider,
+      final DockerProxyService dockerProxyService) {
     super(basePathParser, dockerFacade, provider);
+    this.dockerProxyService = dockerProxyService;
+  }
+
+  /** What the repository holds wins; a proxy repository then asks its cache and its upstreams. */
+  @Override
+  protected OciManifestInfo getManifest(
+      final ProtocolContext context,
+      final HttpServletRequest request,
+      final String name,
+      final String reference)
+      throws Exception {
+
+    try {
+      return super.getManifest(context, request, name, reference);
+    } catch (final ItemNotFoundException e) {
+      return this.dockerProxyService.findManifest(context, name, reference).orElseThrow(() -> e);
+    }
   }
 }
