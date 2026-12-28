@@ -111,7 +111,10 @@ class ProtocolRepoControllerIT extends AbstractIT {
     "versionPolicy"
   };
 
-  /** What GET returns for a Maven repo: the settings plus the two PGP ones (RPS-1188, RPS-1204). */
+  /**
+   * What GET returns for a Maven repo: the settings plus the PGP (RPS-1188, RPS-1204) and proxy
+   * ones.
+   */
   private static final String[] MAVEN_SETTINGS_KEYS = {
     "privateRepo",
     "releases",
@@ -121,6 +124,8 @@ class ProtocolRepoControllerIT extends AbstractIT {
     "sbomEnabled",
     "pgpVerifyAllSignaturesEnabled",
     "pgpKeyServerLookupEnabled",
+    "proxyEnabled",
+    "cacheEnabled",
     "versionPolicy"
   };
 
@@ -1192,7 +1197,9 @@ class ProtocolRepoControllerIT extends AbstractIT {
           .containsEntry("allowOverride", true)
           .containsEntry("securityScanEnabled", true)
           .containsEntry("pgpVerifyAllSignaturesEnabled", false)
-          .containsEntry("pgpKeyServerLookupEnabled", true);
+          .containsEntry("pgpKeyServerLookupEnabled", true)
+          .containsEntry("proxyEnabled", false)
+          .containsEntry("cacheEnabled", false);
     }
 
     @Test

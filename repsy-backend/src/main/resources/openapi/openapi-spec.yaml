@@ -11044,10 +11044,14 @@ components:
             only, never by tag.
         proxyEnabled:
           type: boolean
-          description: Whether a file the repository does not hold is read from its upstreams.
+          description: >-
+            Maven only; omitted for any other repo type. Whether a file the repository does not hold
+            is read from its upstreams.
         cacheEnabled:
           type: boolean
-          description: Whether the files read from the upstreams are kept.
+          description: >-
+            Maven only; omitted for any other repo type. Whether the files read from the upstreams
+            are kept.
         versionPolicy:
           $ref: "#/components/schemas/VersionPolicy"
         versionPattern:

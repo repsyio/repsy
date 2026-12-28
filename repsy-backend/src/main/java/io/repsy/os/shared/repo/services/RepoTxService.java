@@ -473,8 +473,8 @@ public class RepoTxService {
             supportsPgp ? repoInfo.isPgpVerifyAllSignaturesEnabled() : null)
         .pgpKeyServerLookupEnabled(supportsPgp ? repoInfo.isPgpKeyServerLookupEnabled() : null)
         .digestOnlyPull(digestOnlyPullOf(repoInfo))
-        .proxyEnabled(repoInfo.isProxyEnabled())
-        .cacheEnabled(repoInfo.isCacheEnabled())
+        .proxyEnabled(proxySettingOf(repoInfo, repoInfo.isProxyEnabled()))
+        .cacheEnabled(proxySettingOf(repoInfo, repoInfo.isCacheEnabled()))
         .versionPolicy(
             io.repsy.os.generated.model.VersionPolicy.fromValue(repoInfo.getVersionPolicy().name()))
         .versionPattern(repoInfo.getVersionPattern())
@@ -574,6 +574,11 @@ public class RepoTxService {
   /** The version policy exempt tags of a Docker repo, null for any other type (RPS-2785). */
   private static @Nullable List<String> exemptTagsShownFor(final RepoInfo repoInfo) {
     return repoInfo.getType() == RepoType.DOCKER ? repoInfo.getVersionPolicyExemptTags() : null;
+  }
+
+  /** Null, so omitted from the answer, for a repo type that cannot be a proxy. */
+  private static @Nullable Boolean proxySettingOf(final RepoInfo repoInfo, final boolean value) {
+    return PROXY_SUPPORTED_TYPES.contains(repoInfo.getType()) ? value : null;
   }
 
   /** The digest-only pull setting of a Docker repo, null for any other type (RPS-2784). */
