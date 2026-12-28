@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.SequenceInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -93,7 +94,7 @@ class SpooledResourceTest {
   void identity() throws Exception {
     try (var resource = spooled();
         var other = spooled()) {
-      assertThat(resource).isEqualTo(resource).isNotEqualTo(other).hasSameHashCodeAs(resource);
+      assertThat(Set.of(resource, other)).hasSize(2).contains(resource, other);
     }
   }
 }
