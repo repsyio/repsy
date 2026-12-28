@@ -27,6 +27,7 @@ public final class AuditTargetTypes {
   public static final String REPO = "repo";
   public static final String KEY_STORE = "key-store";
   public static final String PUBLIC_KEY = "public-key";
+  public static final String PROXY = "proxy";
   public static final String RETENTION_POLICY = "retention-policy";
   public static final String CLEANUP_POLICY = "cleanup-policy";
   public static final String TEAM = "team";

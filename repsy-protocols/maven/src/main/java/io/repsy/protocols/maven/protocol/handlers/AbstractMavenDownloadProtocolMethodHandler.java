@@ -25,6 +25,7 @@ import io.repsy.protocols.shared.handlers.AbstractFacadeProtocolMethodHandler;
 import io.repsy.protocols.shared.handlers.HandlerRoute;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.Closeable;
 import java.net.URI;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpMethod;
@@ -69,7 +70,8 @@ public abstract class AbstractMavenDownloadProtocolMethodHandler
 
   /**
    * The status and headers of the {@code GET}, with the real file's length. The resource is lazy
-   * for a file (nothing is opened), so asking is cheap; the body is never streamed.
+   * for a file (nothing is opened), so asking is cheap; the body is never streamed. One that does
+   * hold something open is closed here, because nobody reads it.
    */
   @Override
   public ResponseEntity<Object> handleHead(
@@ -90,6 +92,12 @@ public abstract class AbstractMavenDownloadProtocolMethodHandler
       return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
     }
 
-    return MavenResourceResponses.ok(resource).contentLength(resource.contentLength()).build();
+    try {
+      return MavenResourceResponses.ok(resource).contentLength(resource.contentLength()).build();
+    } finally {
+      if (resource instanceof final Closeable closeable) {
+        closeable.close();
+      }
+    }
   }
 }

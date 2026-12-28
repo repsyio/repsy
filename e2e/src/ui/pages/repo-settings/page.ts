@@ -33,6 +33,7 @@ import {
 } from './danger-zone.js';
 import { DeployTokensSection } from './deploy-tokens.js';
 import { PgpSection } from './pgp.js';
+import { ProxiesSection } from './proxies.js';
 import { RepoInfoSection } from './repo-info.js';
 import {
   DigestOnlyPullSection,
@@ -58,6 +59,8 @@ export class RepoSettingsPage extends UiPage {
   readonly retentionPolicy: RetentionPolicySection;
   /** Docker only (RPS-2784). */
   readonly digestOnlyPull: DigestOnlyPullSection;
+  /** Maven only (RPS-2977). */
+  readonly proxies: ProxiesSection;
   readonly pgp: PgpSection;
   readonly tokens: DeployTokensSection;
   readonly storage: StorageSection;
@@ -82,6 +85,7 @@ export class RepoSettingsPage extends UiPage {
     this.versionPolicy = new VersionPolicySection(page);
     this.retentionPolicy = new RetentionPolicySection(page);
     this.digestOnlyPull = new DigestOnlyPullSection(page);
+    this.proxies = new ProxiesSection(page);
     this.pgp = new PgpSection(page);
     this.tokens = new DeployTokensSection(page);
     this.storage = new StorageSection(page);

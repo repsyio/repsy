@@ -4544,6 +4544,400 @@ paths:
         required: true
         schema:
           type: string
+  "/api/repos/{repoName}/proxy":
+    patch:
+      tags:
+        - proxies
+      operationId: updateProxy
+      description: >-
+        A proxy repository answers a file it does not hold from its upstreams (Maven only, 400
+        `proxyUnsupported` for any other type). Every upstream keeps its own `active` flag. Disabling
+        the proxy disables the cache too.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SettingProxyForm"
+        required: true
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '204':
+          "$ref": "#/components/responses/NoContent"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: Enable or disable the proxy of a repository
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/proxies":
+    get:
+      tags:
+        - proxies
+      operationId: listProxies
+      description: In the order they are asked, unless `sort` says otherwise.
+      parameters:
+        - "$ref": "#/components/parameters/Page"
+        - "$ref": "#/components/parameters/Size"
+        - "$ref": "#/components/parameters/Sort"
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PagedModelProxyItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: List the upstreams of a repository
+    post:
+      tags:
+        - proxies
+      operationId: createProxy
+      description: >-
+        The URL is http or https. It must not point at a private, loopback, link-local or metadata
+        address (400 `outboundUrlNotAllowed`), unless the installation allows the host
+        (`PROXY_ALLOWED_HOSTS`).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ProxyForm"
+        required: true
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location:
+              description: The URL of the created upstream, `/api/repos/{repoName}/proxies/{proxyId}`.
+              schema:
+                type: string
+                format: uri
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ProxyItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '409':
+          "$ref": "#/components/responses/Conflict"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: Add an upstream
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/proxies/priorities":
+    put:
+      tags:
+        - proxies
+      operationId: updatePriorities
+      description: >-
+        The ids of every upstream of the repository; the first is asked first.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: string
+                format: uuid
+        required: true
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '204':
+          "$ref": "#/components/responses/NoContent"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: Replace the order of the upstreams
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/proxies/{proxyId}":
+    get:
+      tags:
+        - proxies
+      operationId: getProxy
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ProxyItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: Get an upstream
+    patch:
+      tags:
+        - proxies
+      operationId: updateProxyEntry
+      description: >-
+        Only the sent fields change.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ProxyUpdateForm"
+        required: true
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ProxyItem"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: Update an upstream
+    delete:
+      tags:
+        - proxies
+      operationId: deleteProxy
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '204':
+          "$ref": "#/components/responses/NoContent"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: Remove an upstream
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: proxyId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  "/api/repos/{repoName}/cache":
+    patch:
+      tags:
+        - cache
+      operationId: updateCache
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SettingsCacheForm"
+        required: true
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '204':
+          "$ref": "#/components/responses/NoContent"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: Enable or disable the cache of a proxy repository
+    delete:
+      tags:
+        - cache
+      operationId: clearRepoCache
+      description: >-
+        The cache is emptied in the background. 404 `cacheNotEnabled` while the cache is off.
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '202':
+          description: Accepted
+          headers:
+            Location:
+              description: The cache stats resource, `/api/repos/{repoName}/cache/stats`.
+              schema:
+                type: string
+                format: uri
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: Clear the cache of a proxy repository
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/cache/stats":
+    get:
+      tags:
+        - cache
+      operationId: listStats
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CacheStatsInfo"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: Get the size and file count of the cache
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
+  "/api/repos/{repoName}/cache/browse":
+    get:
+      tags:
+        - cache
+      operationId: browseContents
+      description: >-
+        Maven only. Unpaged: one folder. A folder that does not exist is empty.
+      parameters:
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+            default: /
+      x-forbidden-by: [role, token-scope]
+      security:
+        - bearerAuth: []
+        - personalAccessToken: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/StorageItemInfo"
+        '400':
+          "$ref": "#/components/responses/BadRequest"
+        '401':
+          "$ref": "#/components/responses/Unauthorized"
+        '403':
+          "$ref": "#/components/responses/ForbiddenByRoleOrTokenScope"
+        '404':
+          "$ref": "#/components/responses/NotFound"
+        '429':
+          "$ref": "#/components/responses/TooManyRequests"
+      summary: List one folder of the cache
+    parameters:
+      - name: repoName
+        in: path
+        required: true
+        schema:
+          type: string
   "/api/repos/{repoName}/docker/orphan-layers":
     delete:
       tags:
@@ -8659,6 +9053,11 @@ components:
         - key-store.delete
         - key-store.public-key-add
         - key-store.public-key-delete
+        - proxy.create
+        - proxy.update
+        - proxy.reorder
+        - proxy.delete
+        - proxy-cache.clear
         - retention-policy.update
         - retention-policy.enable
         - retention-policy.disable
@@ -8890,6 +9289,7 @@ components:
             - badVersionString
             - blobDigestUnsupported
             - blobNotFound
+            - cacheNotEnabled
             - canNotRemoveTagLatest
             - cannotDeleteLastAdminUser
             - cannotDemoteLastAdminUser
@@ -8974,6 +9374,7 @@ components:
             - invalidGemFile
             - invalidModulePath
             - invalidModuleVersion
+            - invalidOutboundUrl
             - invalidPackageVersion
             - invalidRegex
             - invalidRequest
@@ -9027,6 +9428,7 @@ components:
             - npmVersionStillPublished
             - nupkgNotFound
             - nuspecNotFound
+            - outboundUrlNotAllowed
             - packageNameMismatch
             - packageNameTooLong
             - packageNotFound
@@ -9049,6 +9451,11 @@ components:
             - pomFileTooLarge
             - pomGroupIdMismatch
             - pomPackagingTooLong
+            - proxyCredentialsRequired
+            - proxyEncryptKeyNotConfigured
+            - proxyExists
+            - proxyNotFound
+            - proxyUnsupported
             - pypiArchiveEmpty
             - pypiArchiveFileNameTooLong
             - pypiPackageNameTooLong
@@ -10635,6 +11042,16 @@ components:
           description: >-
             Docker only; omitted for any other repo type. Whether a manifest can be pulled by digest
             only, never by tag.
+        proxyEnabled:
+          type: boolean
+          description: >-
+            Maven only; omitted for any other repo type. Whether a file the repository does not hold
+            is read from its upstreams.
+        cacheEnabled:
+          type: boolean
+          description: >-
+            Maven only; omitted for any other repo type. Whether the files read from the upstreams
+            are kept.
         versionPolicy:
           $ref: "#/components/schemas/VersionPolicy"
         versionPattern:
@@ -10667,6 +11084,129 @@ components:
       required:
         - name
         - directory
+    # region: proxies
+    SettingProxyForm:
+      type: object
+      properties:
+        proxyEnabled:
+          type: boolean
+      required:
+        - proxyEnabled
+    SettingsCacheForm:
+      type: object
+      properties:
+        cacheEnabled:
+          type: boolean
+      required:
+        - cacheEnabled
+    CacheStatsInfo:
+      type: object
+      properties:
+        totalSize:
+          type: integer
+          format: int64
+        filesCount:
+          type: integer
+          format: int64
+      required:
+        - totalSize
+        - filesCount
+    ProxyForm:
+      type: object
+      properties:
+        url:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: >-
+            The upstream URL, http or https. A private, loopback, link-local or metadata address is
+            refused.
+        active:
+          type: boolean
+        sslValidationDisabled:
+          type: boolean
+          description: Defaults to false
+        connectionTimeout:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Milliseconds, defaults to 25000
+        privateProxy:
+          type: boolean
+          description: >-
+            Defaults to false. A private proxy needs `username` and `password` (400
+            `proxyCredentialsRequired`).
+        username:
+          type: string
+          maxLength: 255
+        password:
+          type: string
+          maxLength: 1024
+          description: Write-only, stored encrypted
+      required:
+        - url
+    ProxyUpdateForm:
+      type: object
+      description: >-
+        Partial update, only the sent fields change. The password is write-only (`ProxyItem` only
+        reports `hasPassword`); an absent or blank `password` leaves the stored one unchanged.
+      properties:
+        active:
+          type: boolean
+        sslValidationDisabled:
+          type: boolean
+        connectionTimeout:
+          type: integer
+          format: int32
+          minimum: 1
+        privateProxy:
+          type: boolean
+        username:
+          type: string
+          maxLength: 255
+        password:
+          type: string
+          maxLength: 1024
+          description: The new upstream password. Absent or blank means unchanged.
+    ProxyItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+        active:
+          type: boolean
+        sslValidationDisabled:
+          type: boolean
+        connectionTimeout:
+          type: integer
+          format: int32
+        privateProxy:
+          type: boolean
+        username:
+          type: string
+        hasPassword:
+          type: boolean
+          description: Whether an upstream password is stored. It is write-only and never returned.
+      required:
+        - id
+        - url
+        - active
+        - hasPassword
+    PagedModelProxyItem:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ProxyItem"
+        page:
+          "$ref": "#/components/schemas/PageMetadata"
+      required:
+        - content
+        - page
     # region: repo-tokens
     DeployTokenForm:
       type: object

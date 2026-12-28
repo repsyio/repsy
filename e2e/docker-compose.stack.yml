@@ -68,6 +68,9 @@ services:
       # tests/api/retention-policy.spec.ts waits for a requested run, so poll every few seconds.
       RETENTION_INITIAL_DELAY: PT5S
       RETENTION_INTERVAL: PT5S
+      # tests/ui/settings/proxies.spec.ts (RPS-2977) uses a repository of this instance as the
+      # upstream of another one, which is a loopback address.
+      PROXY_ALLOWED_HOSTS: localhost
     healthcheck:
       # No actuator in this image; the SPA's static root is served once the app is fully up.
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://localhost:8080/']

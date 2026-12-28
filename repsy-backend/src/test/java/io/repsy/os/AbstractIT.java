@@ -136,6 +136,10 @@ public abstract class AbstractIT {
   protected static final String TEST_SSO_ENCRYPT_KEY =
       "rvK/9hTFGOLTeYSBALRxl4zjxdlW/NxHacLIN4fGCJM=";
 
+  /** The {@code PROXY_ENCRYPT_KEY} of every context (RPS-2977), a test-only value. */
+  protected static final String TEST_PROXY_ENCRYPT_KEY =
+      "q0Zr1mYw7eD3hT5uJ8kL2nP4sV6xB9cF0gH1iK3oM5Q=";
+
   /** The master key of the storage encryption in the integration tests (RPS-2950). */
   protected static final String TEST_STORAGE_ENCRYPT_KEY =
       "Y46AJg70Nm44GAjdhEXlL/E7XqeJjEG/GqQ7gBX4oVc=";
@@ -216,6 +220,9 @@ public abstract class AbstractIT {
     // RPS-2931: the test IdP of SsoOidcLoginIT is plain http on 127.0.0.1; set here, not on the IT,
     // so it shares the context of the other ITs (ContextBudgetIT).
     registry.add("repsy.sso.http.allowed-hosts", () -> "127.0.0.1");
+    // RPS-2977: the upstream of the proxy ITs is an HTTP server on 127.0.0.1.
+    registry.add("repsy.crypto.keys.proxy", () -> TEST_PROXY_ENCRYPT_KEY);
+    registry.add("repsy.proxy.allowed-hosts", () -> "127.0.0.1");
     // RPS-2932: a test-only SAML SP key pair, so SsoSamlLoginIT runs in the shared context.
     registry.add("repsy.sso.saml.sp-key", () -> SamlTestKeys.NEXT_KEY);
     registry.add("repsy.sso.saml.sp-cert", () -> SamlTestKeys.NEXT_CERTIFICATE);

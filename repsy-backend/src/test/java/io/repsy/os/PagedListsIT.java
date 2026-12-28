@@ -116,6 +116,16 @@ class PagedListsIT extends AbstractIT {
               "expirationDate",
               "createdAt"),
           list(
+              "listProxies",
+              RepoType.MAVEN,
+              "/api/repos/{repo}/proxies",
+              false,
+              "id",
+              "url",
+              "active",
+              "priority",
+              "createdAt"),
+          list(
               "listAccessTokens",
               null,
               "/api/profile/access-tokens",

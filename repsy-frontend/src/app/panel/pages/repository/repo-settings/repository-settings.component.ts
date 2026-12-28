@@ -34,6 +34,7 @@ import { DeployTokenComponent } from './deploy-token/deploy-token.component';
 import { DigestOnlyPullComponent } from './digest-only-pull/digest-only-pull.component';
 import { MavenVersionAllowanceComponent } from './maven-version-allowance/maven-version-allowance.component';
 import { PackageOverrideComponent } from './package-override/package-override.component';
+import { ProxyComponent } from './proxy/proxy.component';
 import { RepoAuditLogComponent } from './repo-audit-log/repo-audit-log.component';
 import { RepoInfoComponent } from './repo-info/repo-info.component';
 import { RepoStorageComponent } from './repo-storage/repo-storage.component';
@@ -72,6 +73,7 @@ import { VulnerabilityScanningComponent } from './vulnerability-scanning/vulnera
     SbomSettingComponent,
     SignatureComponent,
     DeployTokenComponent,
+    ProxyComponent,
   ],
 })
 export class RepositorySettingsComponent implements OnInit, OnDestroy {

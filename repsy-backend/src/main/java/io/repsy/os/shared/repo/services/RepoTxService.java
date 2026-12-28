@@ -101,6 +101,9 @@ public class RepoTxService {
    */
   private static final Set<RepoType> DIGEST_ONLY_PULL_SUPPORTED_TYPES = EnumSet.of(RepoType.DOCKER);
 
+  /** Repo types whose download falls back to the upstreams of a proxy repository (RPS-2977). */
+  private static final Set<RepoType> PROXY_SUPPORTED_TYPES = EnumSet.of(RepoType.MAVEN);
+
   /** The most tags a Docker repo may exempt from its version policy (RPS-2785). */
   private static final int MAX_EXEMPT_TAGS = 20;
 
@@ -256,14 +259,7 @@ public class RepoTxService {
 
     this.repoRepository.save(repo);
 
-    final var changes = changesBetween(before, settingsOf(repo));
-
-    if (!changes.isEmpty()) {
-      this.auditEventService.record(
-          AuditActions.REPO_SETTINGS_UPDATE,
-          AuditTarget.repo(repo.getId(), repo.getName()),
-          Map.of(AuditDetailKeys.CHANGES, changes));
-    }
+    this.auditSettingsChange(repo, before);
 
     // Handled once this transaction has committed: the versions of the repo are recomputed by the
     // new setting in the background, and a rolled back change starts nothing (RPS-1316).
@@ -276,6 +272,54 @@ public class RepoTxService {
     if (repo.isPgpKeyServerLookupEnabled() != keyServerLookupBefore) {
       this.eventPublisher.publishEvent(new PgpKeySourcesChangedEvent(repo.getId()));
     }
+  }
+
+  private void auditSettingsChange(final Repo repo, final Map<String, @Nullable Object> before) {
+
+    final var changes = changesBetween(before, settingsOf(repo));
+
+    if (!changes.isEmpty()) {
+      this.auditEventService.record(
+          AuditActions.REPO_SETTINGS_UPDATE,
+          AuditTarget.repo(repo.getId(), repo.getName()),
+          Map.of(AuditDetailKeys.CHANGES, changes));
+    }
+  }
+
+  /**
+   * @throws BadRequestException {@code proxyUnsupported} when repos of this type have no proxy
+   */
+  public void requireProxySupport(final RepoType type) {
+    if (!PROXY_SUPPORTED_TYPES.contains(type)) {
+      throw new BadRequestException(ErrorConstants.PROXY_UNSUPPORTED);
+    }
+  }
+
+  /** Switches the proxy of a repo; without a proxy there is nothing to cache (RPS-2977). */
+  @Transactional
+  public void updateProxyEnabled(final UUID repoId, final boolean proxyEnabled) {
+    this.changeProxySettings(
+        repoId,
+        repo -> {
+          repo.setProxyEnabled(proxyEnabled);
+          repo.setCacheEnabled(proxyEnabled && repo.isCacheEnabled());
+        });
+  }
+
+  @Transactional
+  public void updateCacheEnabled(final UUID repoId, final boolean cacheEnabled) {
+    this.changeProxySettings(repoId, repo -> repo.setCacheEnabled(cacheEnabled));
+  }
+
+  private void changeProxySettings(final UUID repoId, final Consumer<Repo> change) {
+
+    final var repo = this.findRepoById(repoId);
+    this.requireProxySupport(Objects.requireNonNull(repo.getType()));
+
+    final var before = settingsOf(repo);
+    change.accept(repo);
+    this.repoRepository.save(repo);
+    this.auditSettingsChange(repo, before);
   }
 
   /** Hands {@code value} to {@code setter} unless it is absent from the request. */
@@ -302,6 +346,8 @@ public class RepoTxService {
     settings.put("pgpVerifyAllSignaturesEnabled", repo.isPgpVerifyAllSignaturesEnabled());
     settings.put("pgpKeyServerLookupEnabled", repo.isPgpKeyServerLookupEnabled());
     settings.put("digestOnlyPull", repo.isDigestOnlyPull());
+    settings.put("proxyEnabled", repo.isProxyEnabled());
+    settings.put("cacheEnabled", repo.isCacheEnabled());
     settings.put("versionPolicy", repo.getVersionPolicy().name());
     settings.put("versionPattern", repo.getVersionPattern());
     settings.put("versionPolicyExemptTags", repo.getVersionPolicyExemptTags());
@@ -427,6 +473,8 @@ public class RepoTxService {
             supportsPgp ? repoInfo.isPgpVerifyAllSignaturesEnabled() : null)
         .pgpKeyServerLookupEnabled(supportsPgp ? repoInfo.isPgpKeyServerLookupEnabled() : null)
         .digestOnlyPull(digestOnlyPullOf(repoInfo))
+        .proxyEnabled(proxySettingOf(repoInfo, repoInfo.isProxyEnabled()))
+        .cacheEnabled(proxySettingOf(repoInfo, repoInfo.isCacheEnabled()))
         .versionPolicy(
             io.repsy.os.generated.model.VersionPolicy.fromValue(repoInfo.getVersionPolicy().name()))
         .versionPattern(repoInfo.getVersionPattern())
@@ -526,6 +574,11 @@ public class RepoTxService {
   /** The version policy exempt tags of a Docker repo, null for any other type (RPS-2785). */
   private static @Nullable List<String> exemptTagsShownFor(final RepoInfo repoInfo) {
     return repoInfo.getType() == RepoType.DOCKER ? repoInfo.getVersionPolicyExemptTags() : null;
+  }
+
+  /** Null, so omitted from the answer, for a repo type that cannot be a proxy. */
+  private static @Nullable Boolean proxySettingOf(final RepoInfo repoInfo, final boolean value) {
+    return PROXY_SUPPORTED_TYPES.contains(repoInfo.getType()) ? value : null;
   }
 
   /** The digest-only pull setting of a Docker repo, null for any other type (RPS-2784). */

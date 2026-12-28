@@ -33,17 +33,20 @@ import io.repsy.protocols.maven.shared.storage.MavenMetadataStore;
 import io.repsy.protocols.maven.shared.utils.MavenStoragePathUtils;
 import io.repsy.protocols.maven.shared.utils.SnapshotNameUtils;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
+import io.repsy.protocols.shared.constants.ProxyCacheConstants;
 import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.storage.AbstractArtifactStorageService;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import lombok.SneakyThrows;
 import lombok.Value;
 import org.codehaus.plexus.util.xml.pull.XmlPullParserException;
@@ -81,13 +84,20 @@ public abstract class AbstractMavenStorageService<I> extends AbstractArtifactSto
   @Override
   public List<StorageItemInfo> getItems(final StoragePath storagePath) {
 
-    final var itemInfoList = this.storageStrategy.listDirectoryContents(storagePath);
+    final var itemInfoList = this.listVisibleContents(storagePath);
 
     if (!itemInfoList.isEmpty()) {
       this.addDirectoryUpLink(storagePath.getRelativePath().getPath(), itemInfoList);
     }
 
     return itemInfoList;
+  }
+
+  /** A directory without the cache of a proxy repository (RPS-2977), which is not its content. */
+  private List<StorageItemInfo> listVisibleContents(final StoragePath storagePath) {
+    return this.storageStrategy.listDirectoryContents(storagePath).stream()
+        .filter(item -> !ProxyCacheConstants.isCachePath(item.getName()))
+        .collect(Collectors.toCollection(ArrayList::new));
   }
 
   @SneakyThrows
@@ -124,7 +134,7 @@ public abstract class AbstractMavenStorageService<I> extends AbstractArtifactSto
 
     final String directoryContentHtml;
 
-    final var items = this.storageStrategy.listDirectoryContents(storagePath);
+    final var items = this.listVisibleContents(storagePath);
 
     if (!items.isEmpty()) {
       this.addDirectoryUpLink(storagePath.getRelativePath().getPath(), items);

@@ -303,6 +303,7 @@ class OpenApiSpecConsistencyIT extends AbstractIT {
           "tokenId",
           "publicKeyId",
           "keyStoreId",
+          "proxyId",
           "runId",
           "scanId",
           // The SBOM format of a version (RPS-2815), such as cyclonedx.

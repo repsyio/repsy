@@ -29,6 +29,7 @@ import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.os.shared.repo.services.RepoTxService;
 import io.repsy.os.shared.repo.utils.RepoUtils;
 import io.repsy.protocols.shared.constants.ProtocolErrorCodes;
+import io.repsy.protocols.shared.constants.ProxyCacheConstants;
 import io.repsy.protocols.shared.repo.dtos.RepoType;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -96,7 +97,7 @@ public class MavenApiFacade implements ProtocolApiFacadeMavenAdapter {
     final var segments = path.split("/", -1);
 
     for (final var segment : segments) {
-      if (segment.equals("..")) {
+      if (segment.equals("..") || segment.equals(ProxyCacheConstants.DIRECTORY)) {
         throw new AccessNotAllowedException(ProtocolErrorCodes.INVALID_REQUEST);
       }
     }

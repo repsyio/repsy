@@ -105,6 +105,14 @@ public class Repo {
   @Column(name = "version_policy_exempt_tags", length = 2048)
   private @Nullable String versionPolicyExemptTags;
 
+  /** Whether a file the repo does not hold is read from its upstreams (RPS-2977). */
+  @Column(name = "proxy_enabled", nullable = false)
+  private boolean proxyEnabled;
+
+  /** Whether the files read from the upstreams are kept. */
+  @Column(name = "cache_enabled", nullable = false)
+  private boolean cacheEnabled;
+
   @Column(name = "disk_usage", nullable = false)
   private long diskUsage;
 

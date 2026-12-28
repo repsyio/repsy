@@ -50,6 +50,9 @@ public class SecretCipherService {
    */
   public static final String STORAGE_KEY_ID = "storage";
 
+  /** The key id of the passwords of private upstreams ({@code PROXY_ENCRYPT_KEY}, RPS-2977). */
+  public static final String PROXY_KEY_ID = "proxy";
+
   private static final String PREFIX = "v1:";
   private static final String ALGORITHM = "AES/GCM/NoPadding";
   private static final String HMAC_ALGORITHM = "HmacSHA256";
