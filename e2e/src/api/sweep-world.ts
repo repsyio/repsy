@@ -218,6 +218,13 @@ export interface Reading {
 }
 
 /**
+ * The repo-scoped reads that list rows of the whole instance, not of the repo: `listRepoUsers` names every user
+ * with their permission on the repo (RPS-2877), so the users that other specs create and delete while the sweep
+ * runs come and go in it (RPS-2986). The snapshot narrows them to this run's names, as it does the user list.
+ */
+const INSTANCE_WIDE_READS: ReadonlySet<string> = new Set(['listRepoUsers']);
+
+/**
  * Everything a repo-scoped read operation of the spec answers as admin, keyed by `operationId`, plus the
  * user list and repo list narrowed to this run's names. The volatile ones (usage, the cross-repo security
  * lists, counts) are left out: they change with what other specs do at the same time.
@@ -233,9 +240,16 @@ export async function snapshotWorld(
     (op) =>
       op.method === 'GET' && op.pathParams.includes('repoName') && !op.path.endsWith('/usage'),
   );
+  const stale = [...INSTANCE_WIDE_READS].filter((id) => !reads.some((op) => op.operationId === id));
+  if (stale.length > 0) {
+    throw new Error(`INSTANCE_WIDE_READS names reads the spec no longer has: ${stale.join(', ')}`);
+  }
   for (const op of reads) {
     const request = requestFor(op, { values: valuesFor(op, world) });
-    const res = await edgeRequest(apiUrl(request.target), {
+    const target = INSTANCE_WIDE_READS.has(op.operationId)
+      ? `${request.target}${request.target.includes('?') ? '&' : '?'}q=${encodeURIComponent(runPrefix)}&size=100`
+      : request.target;
+    const res = await edgeRequest(apiUrl(target), {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
     readings[op.operationId] = { status: res.status, body: withoutErrorCode(res.json ?? res.text) };
