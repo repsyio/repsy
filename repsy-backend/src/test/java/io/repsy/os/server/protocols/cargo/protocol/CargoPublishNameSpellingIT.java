@@ -126,7 +126,11 @@ class CargoPublishNameSpellingIT extends AbstractIT {
 
     this.publish(repo.getName(), token, publishBody("foo_bar", "1.1.0"))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.errors[0].detail").exists());
+        .andExpect(
+            jsonPath("$.errors[0].detail")
+                .value(
+                    "crate was first published as `Foo-Bar`; publish it under that exact name, not"
+                        + " `foo_bar`"));
 
     this.entityManager.flush();
     this.entityManager.clear();

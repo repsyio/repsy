@@ -30,6 +30,7 @@ import io.repsy.core.error_handling.exceptions.ItemAlreadyExistException;
 import io.repsy.libs.protocol.router.PathParser;
 import io.repsy.protocols.cargo.protocol.CargoProtocolProvider;
 import io.repsy.protocols.cargo.protocol.facades.contracts.CargoProtocolFacade;
+import io.repsy.protocols.cargo.shared.crate.exceptions.CrateNameSpellingMismatchException;
 import io.repsy.protocols.shared.repo.dtos.Permission;
 import java.io.IOException;
 import java.io.InputStream;
@@ -177,6 +178,25 @@ class AbstractCargoPublishProtocolMethodHandlerTest {
       assertThat(result.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
       assertThat(errorDetail(result))
           .isEqualTo("this crate version already exists in this registry");
+    }
+
+    @Test
+    @DisplayName("names the registered spelling when the crate name is spelled differently")
+    void namesTheRegisteredSpellingOnANameMismatch() throws IOException {
+      final var ctx = context(PUBLISH_PATH);
+      doThrow(new CrateNameSpellingMismatchException("foo_bar", "foo-bar"))
+          .when(facade)
+          .publish(eq(ctx), any(InputStream.class));
+
+      final var result =
+          handler.handle(
+              ctx, new MockHttpServletRequest("PUT", PUBLISH_PATH), new MockHttpServletResponse());
+
+      assertThat(result.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+      assertThat(errorDetail(result))
+          .isEqualTo(
+              "crate was first published as `foo_bar`; publish it under that exact name, not"
+                  + " `foo-bar`");
     }
 
     @Test
