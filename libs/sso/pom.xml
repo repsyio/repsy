@@ -20,7 +20,7 @@
   <artifactId>sso</artifactId>
 
   <properties>
-    <oauth2-oidc-sdk.version>11.26.1</oauth2-oidc-sdk.version>
+    <oauth2-oidc-sdk.version>11.39.1</oauth2-oidc-sdk.version>
     <!-- OpenSAML is published in the Shibboleth repository only, not in Maven Central. -->
     <opensaml.version>5.3.0</opensaml.version>
   </properties>
