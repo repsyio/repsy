@@ -105,7 +105,12 @@ class KeyStub {
 test.describe('KEY-01 storage encryption key page', { tag: ['@cloud-skip'] }, () => {
   test('an ADMIN generates the master key and confirms its recovery file before it is active', async ({
     adminPage,
+    pageErrors,
   }) => {
+    pageErrors.allowToast(
+      'The checksum does not match the recovery file of this key. Copy it from the file you saved.',
+      'by design: the spec types a wrong checksum first',
+    );
     const stub = new KeyStub();
     await adminPage.route(STORAGE_ENCRYPTION_URL, (route) => stub.handle(route));
 
