@@ -45,6 +45,7 @@ const URL_PLACEHOLDERS: Record<string, string> = {
   docker: 'https://registry-1.docker.io',
   npm: 'https://registry.npmjs.org',
   cargo: 'https://index.crates.io',
+  pypi: 'https://pypi.org',
   golang: 'https://proxy.golang.org',
 };
 

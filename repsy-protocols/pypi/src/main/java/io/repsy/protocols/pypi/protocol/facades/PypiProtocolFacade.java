@@ -35,6 +35,15 @@ public interface PypiProtocolFacade<I> {
   Resource downloadArchiveFile(ProtocolContext context, String packageName, String fileName)
       throws IOException;
 
+  /**
+   * The length of what {@link #downloadArchiveFile} answers, which is not opened for it: used to
+   * answer {@code HEAD}.
+   *
+   * @return a negative number when the length is not known
+   */
+  long getArchiveFileLength(ProtocolContext context, String packageName, String fileName)
+      throws IOException;
+
   ByteArrayResource fetchFromLocalStorage(BaseRepoInfo<I> repoInfo, String packageNormalizedName)
       throws TemplateException, IOException;
 

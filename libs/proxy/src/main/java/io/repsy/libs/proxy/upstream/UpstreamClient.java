@@ -28,6 +28,7 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -140,10 +141,10 @@ public class UpstreamClient {
             upstream.sslValidationDisabled(), upstream.connectTimeout(), Redirect.ALWAYS);
 
     try {
-      final var response =
-          client.send(request(upstream, uri, headers), BodyHandlers.ofInputStream());
+      final var request = request(upstream, uri, headers);
+      final var response = client.send(request, BodyHandlers.ofInputStream());
 
-      return isFound(response)
+      return isFound(response, request.uri())
           ? Optional.of(fileOf(response, GZIP.equals(headers.get(ACCEPT_ENCODING))))
           : Optional.empty();
     } catch (final InterruptedException e) {
@@ -195,12 +196,13 @@ public class UpstreamClient {
     return "Basic " + Base64.getEncoder().encodeToString(pair.getBytes(StandardCharsets.UTF_8));
   }
 
-  private static boolean isFound(final HttpResponse<InputStream> response) throws IOException {
+  private static boolean isFound(final HttpResponse<InputStream> response, final URI asked)
+      throws IOException {
 
     final var status = response.statusCode();
 
     if (status == OK) {
-      return !isDirectory(response);
+      return !isDirectory(response, asked);
     }
 
     if (status < CLIENT_ERROR_FIRST || status > CLIENT_ERROR_LAST || TEMPORARY.contains(status)) {
@@ -210,16 +212,24 @@ public class UpstreamClient {
     return false;
   }
 
-  /** A directory is answered with a redirect to its listing, which is not the file asked for. */
-  private static boolean isDirectory(final HttpResponse<InputStream> response) throws IOException {
+  /**
+   * A directory is answered with a redirect to its listing, which is not the file asked for. An
+   * address that ends with a slash asks for the listing itself.
+   */
+  private static boolean isDirectory(final HttpResponse<InputStream> response, final URI asked)
+      throws IOException {
 
-    if (!response.uri().getPath().endsWith("/")) {
+    if (endsWithSlash(asked) || !endsWithSlash(response.uri())) {
       return false;
     }
 
     response.body().close();
 
     return true;
+  }
+
+  private static boolean endsWithSlash(final URI uri) {
+    return Objects.requireNonNullElse(uri.getPath(), "").endsWith("/");
   }
 
   /** An encoding that was not asked for belongs to the file, such as a {@code .tar.gz}. */
@@ -229,11 +239,13 @@ public class UpstreamClient {
     final var encoding = response.headers().firstValue("Content-Encoding").orElse("");
 
     if (acceptsGzip && GZIP.equalsIgnoreCase(encoding)) {
-      return new UpstreamFile(new GZIPInputStream(response.body()), -1);
+      return new UpstreamFile(new GZIPInputStream(response.body()), -1, response.uri());
     }
 
     return new UpstreamFile(
-        response.body(), response.headers().firstValueAsLong("Content-Length").orElse(-1));
+        response.body(),
+        response.headers().firstValueAsLong("Content-Length").orElse(-1),
+        response.uri());
   }
 
   /** The guarded client names the refused address only in the cause. */

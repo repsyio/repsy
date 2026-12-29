@@ -45,7 +45,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -229,8 +228,8 @@ class PypiHeadFallbackTest {
           + " and Accept-Ranges of the GET (RPS-1562)")
   void archiveFileExisting() throws Exception {
     final var bytes = new byte[] {1, 2, 3, 4, 5};
-    when(this.facade.downloadArchiveFile(any(), eq("demo"), eq("demo-1.0.0-py3-none-any.whl")))
-        .thenReturn(new ByteArrayResource(bytes));
+    when(this.facade.getArchiveFileLength(any(), eq("demo"), eq("demo-1.0.0-py3-none-any.whl")))
+        .thenReturn((long) bytes.length);
 
     final var response =
         this.handler()
@@ -253,7 +252,7 @@ class PypiHeadFallbackTest {
   @Test
   @DisplayName("/<project>/-/<file> answers 404 when the archive file does not exist")
   void archiveFileMissing() throws Exception {
-    when(this.facade.downloadArchiveFile(any(), eq("demo"), eq("no-such-file.tar.gz")))
+    when(this.facade.getArchiveFileLength(any(), eq("demo"), eq("no-such-file.tar.gz")))
         .thenThrow(new ItemNotFoundException("itemNotFound"));
 
     final var response =
