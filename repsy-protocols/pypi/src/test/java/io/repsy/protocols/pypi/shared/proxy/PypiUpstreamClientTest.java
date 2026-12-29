@@ -123,12 +123,12 @@ class PypiUpstreamClientTest {
         """
         {"meta":{"api-version":"1.4"},"files":[
           {"filename":"%s","url":"../../files/%s","hashes":{"md5":"%s","sha256":"%s"},
-           "requires-python":">=3.9","size":5,"yanked":"broken",
-           "core-metadata":{"sha256":"%s"}},
+            "requires-python":">=3.9","size":5,"yanked":"broken",
+            "core-metadata":{"sha256":"%s"}},
           {"filename":"demo-1.0.tar.gz","url":"https://files.example/demo-1.0.tar.gz",
-           "hashes":{},"yanked":true,"core-metadata":false,"data-dist-info-metadata":true},
+            "hashes":{},"yanked":true,"core-metadata":false,"data-dist-info-metadata":true},
           {"filename":"demo-0.9.zip","url":"https://files.example/demo-0.9.zip","yanked":false,
-           "dist-info-metadata":true},
+            "dist-info-metadata":true},
           {"filename":"../demo-0.8.zip","url":"https://files.example/demo-0.8.zip"},
           {"filename":"demo-0.7.zip","url":"file:///etc/demo-0.7.zip"},
           {"filename":"demo-0.6.zip","url":"https://files example/"},
@@ -167,9 +167,9 @@ class PypiUpstreamClientTest {
         """
         <!DOCTYPE html><html><body><a href="/">Home</a><a>none</a>
         <a href="../../files/%s#sha256=%s" data-requires-python="&gt;=3.9" data-yanked
-           data-core-metadata="sha256=%s">%s</a>
+            data-core-metadata="sha256=%s">%s</a>
         <a href="demo-1.0%%2Bcpu.tar.gz" data-requires-python='>=3.8'
-           data-dist-info-metadata="true">x</a>
+            data-dist-info-metadata="true">x</a>
         <a href="demo-0.9.zip#md5=short" data-core-metadata="false">x</a>
         <a href="mailto:demo.zip">x</a></body></html>
         """

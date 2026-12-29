@@ -168,7 +168,7 @@ class PypiProxyIT extends AbstractIT {
             version ->
                 """
                 {"filename":"%s","url":"%s","hashes":{"sha256":"%s"},"size":%d,
-                 "requires-python":">=3.9","core-metadata":{"sha256":"%s"}}
+                  "requires-python":">=3.9","core-metadata":{"sha256":"%s"}}
                 """
                     .formatted(
                         wheel(version).substring("/acme-demo/-/".length()),
