@@ -16,6 +16,7 @@
 package io.repsy.protocols.nuget.shared.proxy;
 
 import io.repsy.libs.proxy.upstream.DigestCheckingInputStream;
+import io.repsy.libs.proxy.upstream.LimitedInputStream;
 import io.repsy.libs.proxy.upstream.Upstream;
 import io.repsy.libs.proxy.upstream.UpstreamClient;
 import io.repsy.libs.proxy.upstream.UpstreamClient.UpstreamCall;
@@ -54,6 +55,13 @@ public class NuGetUpstreamClient {
   private static final Map<String, String> JSON_HEADERS =
       Map.of("Accept", "application/json", "Accept-Encoding", "gzip");
   private static final Set<String> HASH_ALGORITHMS = Set.of("sha256", "sha384", "sha512");
+
+  /**
+   * Far above every real document: a registration index with every version of {@code AWSSDK.Core}
+   * in it would have 7 MB (December 2026).
+   */
+  private static final long MAX_JSON_SIZE = 32L * 1024 * 1024;
+
   private static final int MAX_NUSPEC_SIZE = 4 * 1024 * 1024;
   private static final int PAGE_START = 512;
   private static final String NO_SERVICE_INDEX = "The upstream has no service index";
@@ -314,7 +322,7 @@ public class NuGetUpstreamClient {
 
   private ObjectNode readJson(final UpstreamFile file) throws IOException {
 
-    try (var content = file.content()) {
+    try (var content = new LimitedInputStream(file.content(), MAX_JSON_SIZE)) {
       if (this.objectMapper.readTree(content) instanceof final ObjectNode document) {
         return document;
       }

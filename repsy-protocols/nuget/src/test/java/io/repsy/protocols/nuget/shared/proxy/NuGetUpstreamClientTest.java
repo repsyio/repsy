@@ -343,4 +343,25 @@ class NuGetUpstreamClientTest {
         .asString(StandardCharsets.UTF_8)
         .endsWith("<package/>");
   }
+
+  @Test
+  @DisplayName("a document that inflates above the limit is an upstream that cannot answer")
+  void oversizedDocument() throws Exception {
+    final var compressed = new ByteArrayOutputStream();
+    final var spaces = " ".repeat(1024 * 1024).getBytes(StandardCharsets.UTF_8);
+    try (var gzip = new GZIPOutputStream(compressed)) {
+      gzip.write("{\"count\":1".getBytes(StandardCharsets.UTF_8));
+      for (var i = 0; i < 33; i++) {
+        gzip.write(spaces);
+      }
+      gzip.write('}');
+    }
+    this.answer("/reg/demo/index.json", 200, compressed.toByteArray(), "gzip");
+    final var upstream = this.upstream();
+
+    assertThatThrownBy(() -> this.client.fetchRegistrationIndex(upstream, this::resources, "demo"))
+        .isInstanceOf(UpstreamUnavailableException.class)
+        .rootCause()
+        .hasMessageContaining("more than");
+  }
 }
