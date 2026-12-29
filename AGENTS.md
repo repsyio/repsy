@@ -218,11 +218,11 @@ internals of the parent module.
 
 ### Proxy repositories (RPS-2977)
 
-A Maven, Docker (RPS-2991), npm (RPS-2992), Cargo (RPS-2995), PyPI (RPS-2993), Go (RPS-2994)
-or NuGet (RPS-2997) repository can answer a file it does not hold from its upstreams (Maven Central,
-Docker Hub, npmjs.org, crates.io, pypi.org, proxy.golang.org, nuget.org, another registry). Other formats follow, one story each; until
-then `RepoTxService.requireProxySupport` answers 400 `proxyUnsupported` for them. The routes, schemas
-and codes are those of Repsy Cloud.
+A Maven, Docker (RPS-2991), npm (RPS-2992), Cargo (RPS-2995), PyPI (RPS-2993), Go (RPS-2994),
+Helm (RPS-2996) or NuGet (RPS-2997) repository can answer a file it does not hold from its upstreams
+(Maven Central, Docker Hub, npmjs.org, crates.io, pypi.org, proxy.golang.org, nuget.org, another
+registry). Other formats follow, one story each; until then `RepoTxService.requireProxySupport`
+answers 400 `proxyUnsupported` for them. The routes, schemas and codes are those of Repsy Cloud.
 
 - **Order of a download:** the repository, then its cache, then the active upstreams by `priority`.
   `MavenProtocolFacade.download` asks `MavenProxyService` only after the repository answered not
@@ -305,6 +305,25 @@ and codes are those of Repsy Cloud.
     a zip, such as a login page, is an upstream that cannot answer.
   - `HEAD` of a zip that is not cached answers from its `.info`, without a length, and never opens the
     zip (`getContentLength`).
+- **Helm** (`HelmProxyService`; the repository client is in `repsy-protocols/helm` `shared.proxy`, for
+  Cloud too). Classic repositories only (`index.yaml` and `.tgz`); the OCI routes never ask an upstream:
+  - The `index.yaml` is that of the repository, then the charts of every upstream by `priority`. A chart
+    name belongs to the repository, else to the first upstream that has it, with every version.
+  - The index of an upstream is read as a stream of YAML events (`HelmIndexReader`), one chart version in
+    memory at a time, and refused when it is over 100 MB, has an alias or breaks off. It is cached as
+    gzipped lines (`HelmUpstreamChart`) whose entry is ready to be served: only `urls` is changed, to this
+    repository. So a request copies lines and parses no YAML (`HelmMergedIndexInputStream`).
+  - It is asked for again after `PROXY_METADATA_TTL`. When the index of one upstream is neither cached nor
+    answered, `index.yaml` is 502 as a whole: one without the charts of an upstream would look complete,
+    and Helm keeps the copy it has when an update fails. An upstream without an `index.yaml` (404, 401)
+    is one that cannot answer, too.
+  - A chart is found through the same merged index, never by taking its file name apart. It is checked
+    against `digest` while it is streamed and cached under its digest, only when it matches; one without a
+    digest is served but not cached. The credentials of an upstream go to its own origin only.
+  - A version whose link is `oci://` (the newest ones of Bitnami) stays in the index, or Helm would install
+    an older one without a word, but its download is 404.
+  - `HEAD` of a chart answers from the index and never opens the archive (`getChartLength`). A classic
+    `.prov` file has no route, for a chart of the repository and of an upstream alike.
 - **NuGet** (`NuGetProxyService`; the feed client is in `repsy-protocols/nuget` `shared.proxy`, for
   Cloud too). An upstream has to be a v3 feed; v2 (`/api/v2`) is not supported:
   - The URL of an upstream is that of its service index (`https://api.nuget.org/v3/index.json`). One

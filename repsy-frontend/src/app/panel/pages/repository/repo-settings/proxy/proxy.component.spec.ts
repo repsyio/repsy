@@ -117,6 +117,7 @@ describe('ProxyComponent', () => {
     ['cargo', 'https://index.crates.io'],
     ['pypi', 'https://pypi.org'],
     ['golang', 'https://proxy.golang.org'],
+    ['helm', 'https://prometheus-community.github.io/helm-charts'],
     ['nuget', 'https://api.nuget.org/v3/index.json'],
   ]) {
     it(`names the ${repoType} registry and says that a published package is not mixed`, () => {
@@ -128,6 +129,11 @@ describe('ProxyComponent', () => {
       expect(find('proxy-cache-browse')).toBeNull();
     });
   }
+
+  it('says that an OCI chart of a Helm upstream is only listed', () => {
+    expect(create('helm').find('proxy-helm-hint')).not.toBeNull();
+    expect(create('npm').find('proxy-helm-hint')).toBeNull();
+  });
 
   it('explains the namespace of a Docker upstream, whose cache has no names to browse', () => {
     const docker = create('docker');

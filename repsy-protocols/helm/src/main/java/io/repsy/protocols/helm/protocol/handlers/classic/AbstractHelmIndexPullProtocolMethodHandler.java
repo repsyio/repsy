@@ -15,30 +15,26 @@
  */
 package io.repsy.protocols.helm.protocol.handlers.classic;
 
+import static org.springframework.http.HttpHeaders.CONTENT_TYPE;
+
 import io.repsy.libs.protocol.router.PathParser;
 import io.repsy.libs.protocol.router.ProtocolContext;
 import io.repsy.protocols.helm.protocol.HelmProtocolProvider;
 import io.repsy.protocols.helm.protocol.facades.HelmProtocolFacade;
 import io.repsy.protocols.helm.shared.constants.HelmConstants;
-import io.repsy.protocols.helm.shared.index.dtos.HelmIndexEntryInfo;
+import io.repsy.protocols.helm.shared.index.HelmIndexYaml;
 import io.repsy.protocols.helm.shared.index.dtos.HelmIndexInfo;
 import io.repsy.protocols.shared.handlers.AbstractFacadeProtocolMethodHandler;
 import io.repsy.protocols.shared.handlers.HandlerRoute;
 import io.repsy.protocols.shared.repo.dtos.Permission;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.io.IOException;
 import java.util.regex.Pattern;
-import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
-import org.yaml.snakeyaml.DumperOptions;
-import org.yaml.snakeyaml.Yaml;
 
-/** Handles GET /{repo}/index.yaml — generates and returns the Helm chart index. */
+/** Handles GET and HEAD /{repo}/index.yaml — generates and returns the Helm chart index. */
 public abstract class AbstractHelmIndexPullProtocolMethodHandler<I>
     extends AbstractFacadeProtocolMethodHandler<HelmProtocolFacade<I>> {
 
@@ -51,7 +47,8 @@ public abstract class AbstractHelmIndexPullProtocolMethodHandler<I>
     super(
         HandlerRoute.of(Permission.READ, HttpMethod.GET)
             .writeOperation(false)
-            .path(INDEX_PATTERN.asMatchPredicate()),
+            .path(INDEX_PATTERN.asMatchPredicate())
+            .head(),
         basePathParser,
         helmFacade,
         provider);
@@ -61,61 +58,34 @@ public abstract class AbstractHelmIndexPullProtocolMethodHandler<I>
   public ResponseEntity<Object> handle(
       final ProtocolContext context,
       final HttpServletRequest request,
-      final HttpServletResponse response) {
+      final HttpServletResponse response)
+      throws IOException {
 
-    final var indexDto = this.facade.generateIndex(context);
-    final var yamlBody = serializeToYaml(indexDto);
+    final var own = this.facade.generateIndex(context);
+    final var merged = this.facade.findMergedIndex(context, own);
+    final var ok = ResponseEntity.ok().header(CONTENT_TYPE, HelmConstants.CONTENT_TYPE_YAML);
 
-    return ResponseEntity.ok()
-        .header("Content-Type", HelmConstants.CONTENT_TYPE_YAML)
-        .body(yamlBody);
+    return merged.isPresent() ? ok.body(merged.get()) : ok.body(serializeToYaml(own));
   }
 
-  protected static String serializeToYaml(final HelmIndexInfo dto) {
-    final var options = new DumperOptions();
-    options.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
-    options.setPrettyFlow(false);
-    final var yaml = new Yaml(options);
+  /** The status and headers of the {@code GET}. */
+  @Override
+  public ResponseEntity<Object> handleHead(
+      final ProtocolContext context,
+      final HttpServletRequest request,
+      final HttpServletResponse response)
+      throws IOException {
 
-    final Map<String, Object> root = new LinkedHashMap<>();
-    root.put("apiVersion", dto.getApiVersion());
+    final var merged = this.facade.findMergedIndex(context, this.facade.generateIndex(context));
 
-    final Map<String, List<Map<String, Object>>> entries = new LinkedHashMap<>();
-    dto.getEntries()
-        .forEach(
-            (name, chartList) -> {
-              final var serializedEntries = new ArrayList<Map<String, Object>>();
-              for (final var entry : chartList) {
-                serializedEntries.add(entryToMap(entry));
-              }
-              entries.put(name, serializedEntries);
-            });
-
-    root.put("entries", entries);
-    root.put("generated", dto.getGenerated());
-
-    return yaml.dump(root);
-  }
-
-  private static void putIfPresent(
-      final Map<String, Object> map, final String key, final @Nullable Object value) {
-    if (value != null) {
-      map.put(key, value);
+    if (merged.isPresent()) {
+      merged.get().getInputStream().close();
     }
+
+    return ResponseEntity.ok().header(CONTENT_TYPE, HelmConstants.CONTENT_TYPE_YAML).build();
   }
 
-  private static Map<String, Object> entryToMap(final HelmIndexEntryInfo entry) {
-    final Map<String, Object> map = new LinkedHashMap<>();
-    map.put("name", entry.getName());
-    map.put("version", entry.getVersion());
-    putIfPresent(map, "description", entry.getDescription());
-    putIfPresent(map, "appVersion", entry.getAppVersion());
-    putIfPresent(map, "type", entry.getType());
-    putIfPresent(map, "apiVersion", entry.getApiVersion());
-    putIfPresent(map, "dependencies", entry.getDependencies());
-    map.put("digest", entry.getDigest());
-    map.put("urls", entry.getUrls());
-    map.put("created", entry.getCreated());
-    return map;
+  protected static String serializeToYaml(final HelmIndexInfo index) {
+    return HelmIndexYaml.write(index);
   }
 }

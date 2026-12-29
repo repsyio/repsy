@@ -35,7 +35,30 @@ public interface HelmProtocolFacade<I> {
 
   HelmIndexInfo generateIndex(ProtocolContext context);
 
+  /**
+   * The whole {@code index.yaml} of a proxy repository: its own charts and those of its upstreams.
+   *
+   * @param own The index of the repository
+   * @return empty when no upstream is asked and {@code own} is the whole index; else a stream that
+   *     whoever does not read it has to close
+   */
+  default Optional<Resource> findMergedIndex(final ProtocolContext context, final HelmIndexInfo own)
+      throws IOException {
+    return Optional.empty();
+  }
+
   Resource getChart(ProtocolContext context, String filename) throws IOException;
+
+  /**
+   * The length of what {@link #getChart} answers, which is not opened for it: used to answer {@code
+   * HEAD}.
+   *
+   * @return a negative number when the length is not known
+   */
+  default long getChartLength(final ProtocolContext context, final String filename)
+      throws IOException {
+    return this.getChart(context, filename).contentLength();
+  }
 
   HelmChartInfo pushChart(
       ProtocolContext context,
