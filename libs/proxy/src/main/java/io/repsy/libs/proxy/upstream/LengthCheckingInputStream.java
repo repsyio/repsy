@@ -72,9 +72,9 @@ public final class LengthCheckingInputStream extends FilterInputStream {
   }
 
   @Override
-  public long skip(final long count) throws IOException {
+  public long skip(final long size) throws IOException {
 
-    final var skipped = super.skip(count);
+    final var skipped = super.skip(size);
     this.count += skipped;
 
     return skipped;
