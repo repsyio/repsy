@@ -110,7 +110,8 @@ public class RepoTxService {
           RepoType.CARGO,
           RepoType.PYPI,
           RepoType.GOLANG,
-          RepoType.HELM);
+          RepoType.HELM,
+          RepoType.NUGET);
 
   /** The most tags a Docker repo may exempt from its version policy (RPS-2785). */
   private static final int MAX_EXEMPT_TAGS = 20;

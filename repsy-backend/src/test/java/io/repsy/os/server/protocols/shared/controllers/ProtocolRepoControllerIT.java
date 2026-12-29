@@ -101,6 +101,7 @@ class ProtocolRepoControllerIT extends AbstractIT {
   private static final String ITEM_NOT_FOUND_TEXT = "The requested item is not found.";
   private static final String REPO_SCOPE_NOT_MATCHED_TEXT = "Repository scope does not match.";
 
+  /** What GET returns for a NuGet repo: the settings plus the proxy ones. */
   private static final String[] SETTINGS_KEYS = {
     "privateRepo",
     "releases",
@@ -108,6 +109,8 @@ class ProtocolRepoControllerIT extends AbstractIT {
     "allowOverride",
     "securityScanEnabled",
     "sbomEnabled",
+    "proxyEnabled",
+    "cacheEnabled",
     "versionPolicy"
   };
 
