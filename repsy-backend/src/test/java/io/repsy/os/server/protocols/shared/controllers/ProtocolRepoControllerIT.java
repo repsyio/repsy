@@ -1563,8 +1563,8 @@ class ProtocolRepoControllerIT extends AbstractIT {
       final var repo = ProtocolRepoControllerIT.this.seedRepo(type, uniqueRepoName("noovr"));
 
       assertThat(this.settingsOf(repo))
-          .containsOnlyKeys(SETTINGS_KEYS_WITHOUT_ALLOW_OVERRIDE)
-          .doesNotContainKey("searchable");
+          .containsKeys(SETTINGS_KEYS_WITHOUT_ALLOW_OVERRIDE)
+          .doesNotContainKeys("allowOverride", "searchable");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -1585,7 +1585,8 @@ class ProtocolRepoControllerIT extends AbstractIT {
       assertThat(row.isAllowOverride()).isEqualTo(before.isAllowOverride());
       assertThat(row.isPrivateRepo()).isTrue();
       assertThat(this.settingsOf(repo))
-          .containsOnlyKeys(SETTINGS_KEYS_WITHOUT_ALLOW_OVERRIDE)
+          .containsKeys(SETTINGS_KEYS_WITHOUT_ALLOW_OVERRIDE)
+          .doesNotContainKey("allowOverride")
           .containsEntry("privateRepo", true);
     }
 

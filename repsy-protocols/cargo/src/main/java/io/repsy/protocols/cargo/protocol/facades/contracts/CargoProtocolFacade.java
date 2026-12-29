@@ -21,6 +21,7 @@ import io.repsy.protocols.cargo.shared.crate.dtos.CrateListItem;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -29,6 +30,14 @@ public interface CargoProtocolFacade {
 
   List<CrateIndexEntry> getIndexEntries(ProtocolContext context);
 
+  /**
+   * The index file of a crate the repository does not hold, as an upstream of a proxy repository
+   * wrote it; empty when there is none.
+   */
+  default Optional<Resource> findUpstreamIndex(final ProtocolContext context) throws IOException {
+    return Optional.empty();
+  }
+
   Resource download(ProtocolContext context);
 
   /**
@@ -36,6 +45,14 @@ public interface CargoProtocolFacade {
    * (RPS-1465).
    */
   Resource getCrate(ProtocolContext context);
+
+  /**
+   * The length of what {@link #download} answers, which is not opened for it: used to answer {@code
+   * HEAD}.
+   *
+   * @return a negative number when the length is not known
+   */
+  long getCrateLength(ProtocolContext context) throws IOException;
 
   void publish(ProtocolContext context, InputStream inputStream) throws IOException;
 

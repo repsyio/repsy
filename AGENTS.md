@@ -218,8 +218,9 @@ internals of the parent module.
 
 ### Proxy repositories (RPS-2977)
 
-A Maven, Docker (RPS-2991), npm (RPS-2992) or PyPI (RPS-2993) repository can answer a file it does not
-hold from its upstreams (Maven Central, Docker Hub, npmjs.org, pypi.org, another registry). Other formats follow, one story each; until then `RepoTxService.requireProxySupport`
+A Maven, Docker (RPS-2991), npm (RPS-2992), Cargo (RPS-2995) or PyPI (RPS-2993) repository can answer
+a file it does not hold from its upstreams (Maven Central, Docker Hub, npmjs.org, crates.io, pypi.org,
+another registry). Other formats follow, one story each; until then `RepoTxService.requireProxySupport`
 answers 400 `proxyUnsupported` for them. The routes, schemas and codes are those of Repsy Cloud.
 
 - **Order of a download:** the repository, then its cache, then the active upstreams by `priority`.
@@ -262,6 +263,21 @@ answers 400 `proxyUnsupported` for them. The routes, schemas and codes are those
     (or `shasum`) while it is streamed, and cached only when it matches; one without a checksum is
     served but not cached. The credentials of an upstream go to its own origin only.
   - Publish, search and `npm audit` never ask an upstream.
+- **Cargo** (`CargoProxyService`; the registry client is in `repsy-protocols/cargo` `shared.proxy`, for
+  Cloud too):
+  - A crate the repository holds is its own with every version, as for npm. Its name is compared as
+    everywhere (`CrateUtils.normalizeCrateName`: case, `-` and `_`), but an upstream is asked for the
+    spelling of the client: crates.io answers `cfg-if` and not `cfg_if`.
+  - The URL of an upstream is that of its sparse index (`https://index.crates.io`), the address below
+    which `config.json` is.
+  - The index of a crate is served as the upstream wrote it and asked for again after
+    `PROXY_METADATA_TTL`. It is cached with the `dl` template of the upstream's `config.json` on a line
+    of its own before it. A client gets the `config.json` of this repository, so every download comes
+    through it.
+  - A `.crate` is checked against `cksum` while it is streamed, and cached only when it matches; one
+    without a checksum is served but not cached. It is not counted as a download.
+  - `HEAD` of a crate answers from the index (`getCrateLength`) and never opens the file. Publish,
+    search, yank and owners never ask an upstream.
 - **PyPI** (`PypiProxyService`; the index client is in `repsy-protocols/pypi` `shared.proxy`, for
   Cloud too):
   - A project the repository holds is its own with every release, as for npm.

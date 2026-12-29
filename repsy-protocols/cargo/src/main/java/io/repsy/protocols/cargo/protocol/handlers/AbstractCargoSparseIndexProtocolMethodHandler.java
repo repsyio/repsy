@@ -26,6 +26,7 @@ import io.repsy.protocols.shared.handlers.AbstractFacadeProtocolMethodHandler;
 import io.repsy.protocols.shared.handlers.HandlerRoute;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.List;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
@@ -73,7 +74,8 @@ public abstract class AbstractCargoSparseIndexProtocolMethodHandler
   public ResponseEntity<Object> handle(
       final ProtocolContext context,
       final HttpServletRequest request,
-      final HttpServletResponse response) {
+      final HttpServletResponse response)
+      throws IOException {
 
     // Only a crate that is not there is a 404. Any other failure is left to ProtocolErrorAdvice
     // and,
@@ -84,15 +86,15 @@ public abstract class AbstractCargoSparseIndexProtocolMethodHandler
       final var entries = this.facade.getIndexEntries(context);
 
       if (entries.isEmpty()) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        return this.facade
+            .findUpstreamIndex(context)
+            .map(AbstractCargoSparseIndexProtocolMethodHandler::indexOf)
+            .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).build());
       }
 
       final var body = this.buildIndexBody(entries);
 
-      return ResponseEntity.ok()
-          .header(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_PLAIN_VALUE)
-          .body(body);
-
+      return indexOf(body);
     } catch (final ItemNotFoundException e) {
       log.debug(
           "Cargo sparse index lookup found nothing for {}: {}",
@@ -100,6 +102,12 @@ public abstract class AbstractCargoSparseIndexProtocolMethodHandler
           e.getMessage());
       return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
     }
+  }
+
+  private static ResponseEntity<Object> indexOf(final Object body) {
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_PLAIN_VALUE)
+        .body(body);
   }
 
   private String buildIndexBody(final List<CrateIndexEntry> entries) {
@@ -120,10 +128,12 @@ public abstract class AbstractCargoSparseIndexProtocolMethodHandler
   public ResponseEntity<Object> handleHead(
       final ProtocolContext context,
       final HttpServletRequest request,
-      final HttpServletResponse response) {
+      final HttpServletResponse response)
+      throws IOException {
 
     try {
-      if (this.facade.getIndexEntries(context).isEmpty()) {
+      if (this.facade.getIndexEntries(context).isEmpty()
+          && this.facade.findUpstreamIndex(context).isEmpty()) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
       }
 
