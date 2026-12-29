@@ -108,13 +108,4 @@ test.describe('Repository settings: proxies', { tag: '@settings' }, () => {
     await settings.shell.dangerModal.confirm();
     await expect(section.rows).toHaveCount(0);
   });
-
-  test('SET-18 a Helm repo has no Proxies section', async ({ adminPage, seeder }) => {
-    const repo = await seeder.createRepo(RepoType.HELM);
-    const settings = new RepoSettingsPage(adminPage, repo.name);
-    await settings.goto();
-
-    await expect(settings.versionPolicy.root).toBeVisible();
-    await expect(settings.proxies.root).toHaveCount(0);
-  });
 });

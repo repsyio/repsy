@@ -54,7 +54,6 @@ public final class ErrorConstants {
   public static final String PROXY_ENCRYPT_KEY_NOT_CONFIGURED = "proxyEncryptKeyNotConfigured";
   public static final String PROXY_EXISTS = "proxyExists";
   public static final String PROXY_NOT_FOUND = "proxyNotFound";
-  public static final String PROXY_UNSUPPORTED = "proxyUnsupported";
   public static final String REFRESH_TOKEN_EXPIRED = "refreshTokenExpired";
   public static final String RELEASES_SNAPSHOTS_UNSUPPORTED = "releasesSnapshotsUnsupported";
   public static final String REPO_EXISTS = "repoExists";

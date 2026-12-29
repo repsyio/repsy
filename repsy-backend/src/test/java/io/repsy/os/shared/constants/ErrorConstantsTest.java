@@ -48,7 +48,6 @@ class ErrorConstantsTest {
           "proxyEncryptKeyNotConfigured",
           "proxyExists",
           "proxyNotFound",
-          "proxyUnsupported",
           "databaseBackupDisabled",
           "databaseBackupRunning",
           "digestOnlyPullUnsupported",
