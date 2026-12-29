@@ -123,7 +123,7 @@ class NuGetProxyMetadataService {
 
     return this.find(
         repoInfo,
-        registrationPath(packageId),
+        registrationPath(upstream, packageId),
         ObjectNode.class,
         () -> this.fetchRegistrationIndex(repoInfo, upstream, packageId));
   }
@@ -134,7 +134,7 @@ class NuGetProxyMetadataService {
 
     final var index = this.fetchRegistrationIndex(repoInfo, upstream, packageId);
 
-    this.store(repoInfo, registrationPath(packageId), index);
+    this.store(repoInfo, registrationPath(upstream, packageId), index);
 
     return index;
   }
@@ -219,8 +219,9 @@ class NuGetProxyMetadataService {
     return "versions/" + packageId + "/index.json";
   }
 
-  private static String registrationPath(final String packageId) {
-    return "registration/" + packageId + "/index.json";
+  /** Names the upstream too: a package may come from another one than it did. */
+  private static String registrationPath(final Upstream upstream, final String packageId) {
+    return "registration/" + packageId + "/" + keyOf(upstream.url()) + ".json";
   }
 
   /** A file name for an address. */

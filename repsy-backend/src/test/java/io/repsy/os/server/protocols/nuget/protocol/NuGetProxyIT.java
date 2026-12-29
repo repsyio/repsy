@@ -17,6 +17,7 @@ package io.repsy.os.server.protocols.nuget.protocol;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -24,6 +25,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.repsy.os.AbstractIT;
@@ -91,7 +93,6 @@ class NuGetProxyIT extends AbstractIT {
   private static final String LEAF = "/v3/registration/demo.pkg/1.0.0.json";
 
   private static final String VERSIONS_CACHE = "versions/demo.pkg/index.json";
-  private static final String REGISTRATION_CACHE = "registration/demo.pkg/index.json";
   private static final String NUPKG_CACHE = "packages/demo.pkg/1.0.0/demo.pkg.1.0.0.nupkg";
 
   @Autowired private RepoTxService repoTxService;
@@ -101,6 +102,7 @@ class NuGetProxyIT extends AbstractIT {
   private final List<String> requests = new CopyOnWriteArrayList<>();
   private HttpServer upstream;
   private Repo repo;
+  private String upstreamId;
   private UUID adminId;
   private String adminToken;
   private String protocolToken;
@@ -127,11 +129,7 @@ class NuGetProxyIT extends AbstractIT {
     this.adminToken = this.bearerTokenFor(admin);
     this.protocolToken = this.protocolBearerTokenFor(admin);
 
-    this.panel(
-        post(this.api("/proxies"))
-            .content(
-                "{\"url\":\"http://127.0.0.1:%d/v3/index.json\",\"active\":true}"
-                    .formatted(this.upstream.getAddress().getPort())));
+    this.upstreamId = this.addUpstream(SERVICE_INDEX);
     this.panel(patch(this.api("/proxy")).content("{\"proxyEnabled\":true}"));
     this.panel(patch(this.api("/cache")).content("{\"cacheEnabled\":true}"));
   }
@@ -143,13 +141,28 @@ class NuGetProxyIT extends AbstractIT {
     this.deleteCommittedUsers(List.of(this.adminId));
   }
 
+  private String host() {
+    return "http://127.0.0.1:" + this.upstream.getAddress().getPort();
+  }
+
+  /** Adds the feed with this service index to the repository, after the others. */
+  private String addUpstream(final String serviceIndex) throws Exception {
+    final var added =
+        this.panel(
+            post(this.api("/proxies"))
+                .content(
+                    "{\"url\":\"%s%s\",\"active\":true}".formatted(this.host(), serviceIndex)));
+
+    return JsonPath.read(added, "$.id");
+  }
+
   private void publishUpstream(final String path, final String content) {
     this.files.put(path, content.getBytes(StandardCharsets.UTF_8));
   }
 
   /** The version 1.0.0 is on a page of its own, 2.0.0-beta.1 is in the index. */
   private void publishFeed() throws Exception {
-    final var host = "http://127.0.0.1:" + this.upstream.getAddress().getPort();
+    final var host = this.host();
     final var nupkg = nupkg("1.0.0");
     final var hash = MessageDigest.getInstance("SHA-512").digest(nupkg);
 
@@ -240,12 +253,15 @@ class NuGetProxyIT extends AbstractIT {
     return "/api/repos/" + this.repo.getName() + suffix;
   }
 
-  private void panel(final MockHttpServletRequestBuilder request) throws Exception {
-    this.perform(
+  private String panel(final MockHttpServletRequestBuilder request) throws Exception {
+    return this.perform(
             request
                 .header(HttpHeaders.AUTHORIZATION, this.adminToken)
                 .contentType(MediaType.APPLICATION_JSON))
-        .andExpect(status().is2xxSuccessful());
+        .andExpect(status().is2xxSuccessful())
+        .andReturn()
+        .getResponse()
+        .getContentAsString();
   }
 
   private MockHttpServletResponse call(final AbstractMockHttpServletRequestBuilder<?> request)
@@ -381,8 +397,36 @@ class NuGetProxyIT extends AbstractIT {
     assertThat(this.text(REGISTRATION)).contains("3.0.0").isNotEqualTo(old);
 
     this.publishUpstream(UP_REGISTRATION, "{\"items\":[]}");
-    this.expire(REGISTRATION_CACHE);
+    final var url = (this.host() + SERVICE_INDEX).getBytes(StandardCharsets.UTF_8);
+    this.expire("registration/demo.pkg/%s.json".formatted(UUID.nameUUIDFromBytes(url)));
     assertThat(this.text(REGISTRATION)).doesNotContain("3.0.0");
+  }
+
+  @Test
+  @DisplayName("the registration is the one of the other upstream once the first is removed")
+  void removedUpstream() throws Exception {
+    final var other = this.host() + "/other";
+    this.publishUpstream(
+        "/other" + SERVICE_INDEX,
+        """
+        {"version":"3.0.0","resources":[
+          {"@id":"%1$s/flat/","@type":"PackageBaseAddress/3.0.0"},
+          {"@id":"%1$s/reg/","@type":"RegistrationsBaseUrl/3.6.0"}]}
+        """
+            .formatted(other));
+    this.publishUpstream("/other" + UP_VERSIONS, "{\"versions\":[\"7.0.0\"]}");
+    this.publishUpstream(
+        "/other" + UP_REGISTRATION,
+        "{\"items\":[{\"items\":[%s]}]}".formatted(item(other, "7.0.0")));
+    this.addUpstream("/other" + SERVICE_INDEX);
+    assertThat(this.text(REGISTRATION)).contains("2.0.0-beta.1").doesNotContain("7.0.0");
+
+    this.panel(delete(this.api("/proxies/" + this.upstreamId)));
+
+    assertThat(this.text(REGISTRATION)).contains("7.0.0").doesNotContain("2.0.0-beta.1");
+    assertThat(this.text(VERSIONS)).isEqualTo("{\"versions\":[\"7.0.0\"]}");
+    assertThat(this.text("/v3/registration/demo.pkg/7.0.0.json")).contains("7.0.0");
+    assertThat(this.statusOf(LEAF)).isEqualTo(404);
   }
 
   @Test
