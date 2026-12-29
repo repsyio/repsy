@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
+import java.util.Objects;
 import lombok.experimental.UtilityClass;
 
 /** The addresses of an upstream registry. */
@@ -79,16 +80,24 @@ class NpmUpstreamUrl {
       return OTHER_ORIGIN;
     }
 
-    final var path = NpmTarballUrlUtils.stripTrailingSlashes(upstream.getRawPath()) + "/";
+    final var path = NpmTarballUrlUtils.stripTrailingSlashes(pathOf(upstream)) + "/";
 
-    return tarball.getRawPath().startsWith(path) ? path.length() : 0;
+    return pathOf(tarball).startsWith(path) ? path.length() : 0;
+  }
+
+  private static String pathOf(final URI uri) {
+    return Objects.requireNonNullElse(uri.getRawPath(), "");
   }
 
   private static boolean isSameOrigin(final URI one, final URI other) {
 
-    return one.getHost() != null
-        && one.getHost().equalsIgnoreCase(other.getHost())
-        && one.getScheme().equalsIgnoreCase(other.getScheme())
+    final var host = one.getHost();
+    final var scheme = one.getScheme();
+
+    return host != null
+        && scheme != null
+        && host.equalsIgnoreCase(other.getHost())
+        && scheme.equalsIgnoreCase(other.getScheme())
         && portOf(one) == portOf(other);
   }
 
