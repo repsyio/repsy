@@ -608,9 +608,9 @@ public abstract class AbstractNpmStorageService extends AbstractArtifactStorageS
    * What is read from storage or rebuilt is served as it is, but for what a packument must not
    * carry however it got stored: the fields of a publish that were kept by an earlier version of
    * the registry (RPS-1357), an empty {@code deprecated} (RPS-1360), and the tarball addresses of
-   * another host (RPS-1333).
+   * another host (RPS-1333). A packument of an upstream is served the same way (RPS-2992).
    */
-  private void prepareForServing(final Map<String, Object> metadata, final String repoName) {
+  public void prepareForServing(final Map<String, Object> metadata, final String repoName) {
 
     NpmMetadataUtils.removePublishOnlyFields(metadata);
     NpmMetadataUtils.removeEmptyDeprecations(metadata);

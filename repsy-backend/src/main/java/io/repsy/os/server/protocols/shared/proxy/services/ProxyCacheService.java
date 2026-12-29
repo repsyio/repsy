@@ -29,7 +29,10 @@ import io.repsy.os.shared.audit.services.AuditEventService;
 import io.repsy.os.shared.constants.ErrorConstants;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.protocols.shared.constants.ProxyCacheConstants;
+import io.repsy.protocols.shared.storage.EncryptedTempFile;
+import io.repsy.protocols.shared.storage.SpoolingInputStream;
 import io.repsy.protocols.shared.storage.StorageStrategyRegistry;
+import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
@@ -85,6 +88,34 @@ public class ProxyCacheService {
   public void store(final RepoInfo repoInfo, final String path, final InputStream content) {
     this.storage(repoInfo)
         .write(repoInfo.getName(), cachePath(repoInfo.getStorageKey(), path), content);
+  }
+
+  /**
+   * The same content, copied to the cache in the background once it was read to its end without a
+   * failure. Content that cannot be copied is still served, only not cached.
+   */
+  public InputStream storeWhileRead(
+      final RepoInfo repoInfo, final String path, final InputStream content) {
+
+    try {
+      return new SpoolingInputStream(
+          content,
+          file ->
+              this.maintenanceTaskExecutor.execute(() -> this.storeSpooled(repoInfo, path, file)));
+    } catch (final IOException e) {
+      log.warn("{} is not cached, its temporary file failed: {}", path, e.getMessage());
+      return content;
+    }
+  }
+
+  private void storeSpooled(
+      final RepoInfo repoInfo, final String path, final EncryptedTempFile file) {
+
+    try (file) {
+      this.store(repoInfo, path, file.openInputStream());
+    } catch (final IOException | RuntimeException e) {
+      log.warn("Could not cache {} of {}", path, repoInfo.getName(), e);
+    }
   }
 
   /**

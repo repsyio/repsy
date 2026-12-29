@@ -22,6 +22,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.repsy.libs.proxy.http.GuardedHttpClientProvider;
 import io.repsy.libs.proxy.http.OutboundUrlValidator;
+import io.repsy.libs.proxy.upstream.DigestMismatchException;
 import io.repsy.libs.proxy.upstream.Upstream;
 import io.repsy.libs.proxy.upstream.UpstreamUnavailableException;
 import io.repsy.protocols.shared.utils.BlobDigests;

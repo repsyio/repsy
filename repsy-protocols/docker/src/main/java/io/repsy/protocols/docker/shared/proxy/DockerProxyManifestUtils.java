@@ -18,6 +18,7 @@ package io.repsy.protocols.docker.shared.proxy;
 import static io.repsy.protocols.oci.utils.OciMediaTypeUtils.OCI_IMAGE_INDEX;
 import static io.repsy.protocols.oci.utils.OciMediaTypeUtils.OCI_MANIFEST_SCHEMA1;
 
+import io.repsy.libs.proxy.upstream.DigestMismatchException;
 import io.repsy.protocols.docker.shared.tag.dtos.ManifestDetails;
 import io.repsy.protocols.oci.utils.OciDigestUtils;
 import io.repsy.protocols.shared.utils.BlobDigests;

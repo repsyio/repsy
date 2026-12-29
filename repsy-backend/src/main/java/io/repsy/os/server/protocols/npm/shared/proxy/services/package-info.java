@@ -13,14 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.protocols.docker.shared.proxy;
+@NullMarked
+package io.repsy.os.server.protocols.npm.shared.proxy.services;
 
-import io.repsy.libs.proxy.upstream.UpstreamUnavailableException;
-
-/** An upstream answered something else than the digest it was asked for (RPS-2991). */
-public class DigestMismatchException extends UpstreamUnavailableException {
-
-  public DigestMismatchException(final String digest) {
-    super("The content of the upstream does not match " + digest);
-  }
-}
+import org.jspecify.annotations.NullMarked;

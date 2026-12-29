@@ -109,8 +109,8 @@ test.describe('Repository settings: proxies', { tag: '@settings' }, () => {
     await expect(section.rows).toHaveCount(0);
   });
 
-  test('SET-18 an npm repo has no Proxies section', async ({ adminPage, seeder }) => {
-    const repo = await seeder.createRepo(RepoType.NPM);
+  test('SET-18 a PyPI repo has no Proxies section', async ({ adminPage, seeder }) => {
+    const repo = await seeder.createRepo(RepoType.PYPI);
     const settings = new RepoSettingsPage(adminPage, repo.name);
     await settings.goto();
 

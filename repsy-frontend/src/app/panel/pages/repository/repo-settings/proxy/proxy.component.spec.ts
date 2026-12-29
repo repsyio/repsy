@@ -112,6 +112,15 @@ describe('ProxyComponent', () => {
     expect(find('proxy-cache-storage').textContent).toContain('2');
   });
 
+  it('names the npm registry and says that a published package is not mixed', () => {
+    const npm = create('npm');
+
+    expect(npm.component.urlPlaceholder).toBe('https://registry.npmjs.org');
+    expect(npm.find('proxy-npm-hint')).not.toBeNull();
+    expect(npm.find('proxy-docker-hint')).toBeNull();
+    expect(npm.find('proxy-cache-browse')).toBeNull();
+  });
+
   it('explains the namespace of a Docker upstream, whose cache has no names to browse', () => {
     const docker = create('docker');
     const maven = create();

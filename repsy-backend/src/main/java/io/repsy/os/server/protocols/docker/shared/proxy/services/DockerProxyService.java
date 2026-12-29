@@ -17,35 +17,28 @@ package io.repsy.os.server.protocols.docker.shared.proxy.services;
 
 import io.repsy.libs.protocol.router.ProtocolContext;
 import io.repsy.libs.proxy.upstream.UpstreamUnavailableException;
-import io.repsy.os.config.async.MaintenanceTaskExecutorConfig;
 import io.repsy.os.server.protocols.shared.proxy.configs.ProxyProperties;
 import io.repsy.os.server.protocols.shared.proxy.services.ProxyCacheService;
 import io.repsy.os.server.protocols.shared.proxy.services.ProxyService;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.protocols.docker.shared.proxy.DockerProxyManifestUtils;
 import io.repsy.protocols.docker.shared.proxy.DockerUpstreamClient;
-import io.repsy.protocols.docker.shared.proxy.UpstreamBlob;
 import io.repsy.protocols.docker.shared.tag.dtos.ManifestDetails;
 import io.repsy.protocols.oci.dtos.OciManifestInfo;
 import io.repsy.protocols.oci.utils.OciDigestUtils;
-import io.repsy.protocols.shared.storage.EncryptedTempFile;
-import io.repsy.protocols.shared.storage.SpoolingInputStream;
 import io.repsy.protocols.shared.storage.StreamedResource;
 import io.repsy.protocols.shared.utils.BlobDigests;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.concurrent.Executor;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
@@ -70,9 +63,6 @@ public class DockerProxyService {
   private final DockerUpstreamClient upstreamClient;
   private final ProxyProperties properties;
   private final ObjectMapper objectMapper;
-
-  @Qualifier(MaintenanceTaskExecutorConfig.BEAN_NAME)
-  private final Executor maintenanceTaskExecutor;
 
   /**
    * The manifest or index from the cache or an upstream.
@@ -187,34 +177,13 @@ public class DockerProxyService {
 
     return this.upstreamClient
         .fetchBlob(this.proxyService.findActiveUpstreams(repoInfo.getId()), imageName, digest)
-        .map(blob -> StreamedResource.of(this.contentOf(repoInfo, path, blob), blob.length()));
-  }
-
-  /** A blob that cannot be copied is still served, only not cached. */
-  private InputStream contentOf(
-      final RepoInfo repoInfo, final String path, final UpstreamBlob blob) {
-
-    if (!repoInfo.isCacheEnabled()) {
-      return blob.content();
-    }
-
-    try {
-      return new SpoolingInputStream(
-          blob.content(),
-          file -> this.maintenanceTaskExecutor.execute(() -> this.storeBlob(repoInfo, path, file)));
-    } catch (final IOException e) {
-      log.warn("{} is not cached, its temporary file failed: {}", path, e.getMessage());
-      return blob.content();
-    }
-  }
-
-  private void storeBlob(final RepoInfo repoInfo, final String path, final EncryptedTempFile file) {
-
-    try (file) {
-      this.proxyCacheService.store(repoInfo, path, file.openInputStream());
-    } catch (final IOException | RuntimeException e) {
-      log.warn("Could not cache {} of {}", path, repoInfo.getName(), e);
-    }
+        .map(
+            blob ->
+                StreamedResource.of(
+                    repoInfo.isCacheEnabled()
+                        ? this.proxyCacheService.storeWhileRead(repoInfo, path, blob.content())
+                        : blob.content(),
+                    blob.length()));
   }
 
   private static String manifestPath(final String imageName, final String reference) {

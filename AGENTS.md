@@ -218,8 +218,8 @@ internals of the parent module.
 
 ### Proxy repositories (RPS-2977)
 
-A Maven or Docker (RPS-2991) repository can answer a file it does not hold from its upstreams (Maven
-Central, Docker Hub, another registry). Other formats follow, one story each; until then `RepoTxService.requireProxySupport`
+A Maven, Docker (RPS-2991) or npm (RPS-2992) repository can answer a file it does not hold from its
+upstreams (Maven Central, Docker Hub, npmjs.org, another registry). Other formats follow, one story each; until then `RepoTxService.requireProxySupport`
 answers 400 `proxyUnsupported` for them. The routes, schemas and codes are those of Repsy Cloud.
 
 - **Order of a download:** the repository, then its cache, then the active upstreams by `priority`.
@@ -250,6 +250,20 @@ answers 400 `proxyUnsupported` for them. The routes, schemas and codes are those
   - A tag is asked for again after `PROXY_METADATA_TTL`; content named by a digest never is.
   - `HEAD` of a blob and the tag list answer for the repository only: a push skips every blob a
     `HEAD` finds, and its manifest would then name a layer the repository does not hold.
+- **npm** (`NpmProxyService`; the registry client is in `repsy-protocols/npm` `shared.proxy`, for
+  Cloud too):
+  - A package the repository holds is its own with every version: an upstream package of the same
+    name is neither mixed with it nor asked for (dependency confusion).
+  - The packument is cached as the upstream wrote it and changed when it is served
+    (`AbstractNpmStorageService.prepareForServing`): every `dist.tarball` names this registry. The
+    abbreviated and the full document are cached apart, and asked for again after
+    `PROXY_METADATA_TTL`.
+  - A tarball is fetched from the `dist.tarball` of the upstream, checked against `dist.integrity`
+    (or `shasum`) while it is streamed, and cached only when it matches; one without a checksum is
+    served but not cached. The credentials of an upstream go to its own origin only.
+  - Publish, search and `npm audit` never ask an upstream.
+- `UpstreamClient.firstAnswer`, `DigestCheckingInputStream` (both `libs/proxy`) and
+  `ProxyCacheService.storeWhileRead` are the building blocks for the next format.
 - **An upstream password is write-only** and encrypted with the key id `proxy` (`PROXY_ENCRYPT_KEY`);
   without the key it is refused (400 `proxyEncryptKeyNotConfigured`).
 - Clearing the cache answers 202 and runs on the `maintenanceTaskExecutor`.
