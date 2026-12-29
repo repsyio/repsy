@@ -38,21 +38,16 @@ record DockerUpstreamUrl(String origin, String name) {
 
   static DockerUpstreamUrl of(final String upstreamUrl, final String imageName) throws IOException {
 
-    final URI uri;
+    final var uri = parse(upstreamUrl);
+    final var path = uri.getPath();
 
-    try {
-      uri = URI.create(upstreamUrl);
-    } catch (final IllegalArgumentException e) {
-      throw new IOException("The upstream URL is not usable", e);
-    }
-
-    if (uri.getHost() == null) {
+    if (uri.getHost() == null || path == null) {
       throw new IOException("The upstream URL has no host");
     }
 
     final var isDockerHub = DOCKER_HUB_HOSTS.contains(uri.getHost().toLowerCase(Locale.ROOT));
-    final var path = StringUtils.trimTrailingCharacter(uri.getPath(), '/');
-    final var namespace = StringUtils.trimLeadingCharacter(path, '/');
+    final var namespace =
+        StringUtils.trimLeadingCharacter(StringUtils.trimTrailingCharacter(path, '/'), '/');
     final var origin = isDockerHub ? DOCKER_HUB : uri.getScheme() + "://" + uri.getAuthority();
 
     if (namespace.isEmpty()) {
@@ -61,6 +56,15 @@ record DockerUpstreamUrl(String origin, String name) {
     }
 
     return new DockerUpstreamUrl(origin, namespace + "/" + imageName);
+  }
+
+  private static URI parse(final String upstreamUrl) throws IOException {
+
+    try {
+      return URI.create(upstreamUrl);
+    } catch (final IllegalArgumentException e) {
+      throw new IOException("The upstream URL is not usable", e);
+    }
   }
 
   URI manifest(final String reference) {

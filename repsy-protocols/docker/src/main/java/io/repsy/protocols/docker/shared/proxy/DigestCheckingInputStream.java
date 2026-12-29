@@ -19,6 +19,7 @@ import io.repsy.libs.proxy.upstream.UpstreamUnavailableException;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
@@ -36,7 +37,7 @@ final class DigestCheckingInputStream extends FilterInputStream {
       Map.of("sha256", "SHA-256", "sha512", "SHA-512");
   private static final int SKIP_BUFFER_SIZE = 8192;
 
-  private final MessageDigest messageDigest;
+  private final DigestInputStream hashing;
   private final String digest;
   private final long length;
   private long hashed;
@@ -49,8 +50,10 @@ final class DigestCheckingInputStream extends FilterInputStream {
    */
   DigestCheckingInputStream(final InputStream content, final String digest, final long length) {
 
-    super(content);
-    this.messageDigest = messageDigestOf(digest);
+    final var source = new DigestInputStream(content, messageDigestOf(digest));
+
+    super(source);
+    this.hashing = source;
     this.digest = digest;
     this.length = length;
   }
@@ -80,7 +83,6 @@ final class DigestCheckingInputStream extends FilterInputStream {
     final var read = this.readUpstream(buffer, offset, count);
 
     if (read > 0) {
-      this.messageDigest.update(buffer, offset, read);
       this.hashed += read;
     }
 
@@ -131,10 +133,10 @@ final class DigestCheckingInputStream extends FilterInputStream {
 
     if (!this.checked) {
       final var expected = this.digest.substring(this.digest.indexOf(':') + 1);
+      final var actual = HexFormat.of().formatHex(this.hashing.getMessageDigest().digest());
 
       this.checked = true;
-      this.matched =
-          HexFormat.of().formatHex(this.messageDigest.digest()).equalsIgnoreCase(expected);
+      this.matched = actual.equalsIgnoreCase(expected);
     }
 
     if (!this.matched || (this.length >= 0 && this.hashed > this.length)) {

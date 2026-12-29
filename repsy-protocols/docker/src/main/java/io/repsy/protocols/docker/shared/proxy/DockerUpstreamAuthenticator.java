@@ -57,7 +57,9 @@ final class DockerUpstreamAuthenticator {
   private static final long MAX_TOKEN_SECONDS = 3600;
   private static final long EXPIRY_MARGIN_SECONDS = 10;
   private static final int OK = 200;
-  private static final Pattern PARAMETER = Pattern.compile("([a-zA-Z_]+)=\"([^\"]*)\"");
+
+  /** An upstream writes the challenge, so neither part may backtrack. */
+  private static final Pattern PARAMETER = Pattern.compile("\\b([a-zA-Z_]{1,32}+)=\"([^\"]*+)\"");
 
   private final ObjectMapper objectMapper;
 
