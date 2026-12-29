@@ -29,13 +29,14 @@ import io.repsy.protocols.shared.repo.dtos.Permission;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
-/** Handles GET /{repo}/charts/{filename} — streams a .tgz chart archive. */
+/** Handles GET and HEAD /{repo}/charts/{filename} — streams a .tgz chart archive. */
 public abstract class AbstractHelmChartPullProtocolMethodHandler<I>
     extends AbstractFacadeProtocolMethodHandler<HelmProtocolFacade<I>> {
 
@@ -48,7 +49,8 @@ public abstract class AbstractHelmChartPullProtocolMethodHandler<I>
     super(
         HandlerRoute.of(Permission.READ, HttpMethod.GET)
             .writeOperation(false)
-            .path(CHART_PULL_PATTERN.asMatchPredicate()),
+            .path(CHART_PULL_PATTERN.asMatchPredicate())
+            .head(),
         basePathParser,
         helmFacade,
         provider);
@@ -75,5 +77,28 @@ public abstract class AbstractHelmChartPullProtocolMethodHandler<I>
         .header(CONTENT_TYPE, MediaType.APPLICATION_OCTET_STREAM_VALUE)
         .header(CONTENT_DISPOSITION, ResourceResponses.attachment(filename))
         .body(resource);
+  }
+
+  /** The status and headers of the {@code GET}; the archive is only measured, never streamed. */
+  @Override
+  public ResponseEntity<Object> handleHead(
+      final ProtocolContext context,
+      final HttpServletRequest request,
+      final HttpServletResponse response)
+      throws IOException {
+
+    final var relativePath = ProtocolContextUtils.getRelativePath(context).getPath();
+    final var filename = relativePath.substring(relativePath.lastIndexOf('/') + 1);
+    final var length = this.facade.getChartLength(context, filename);
+    final var ok =
+        ResponseEntity.ok()
+            .header(CONTENT_TYPE, MediaType.APPLICATION_OCTET_STREAM_VALUE)
+            .header(CONTENT_DISPOSITION, ResourceResponses.attachment(filename));
+
+    if (length >= 0) {
+      ok.contentLength(length);
+    }
+
+    return ok.build();
   }
 }

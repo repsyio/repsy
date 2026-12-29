@@ -74,7 +74,8 @@
         </div>
       }
       @if (
-        ['maven', 'docker', 'npm', 'cargo', 'pypi', 'golang', 'nuget', 'ruby'].includes(repoType) && activeRepository
+        ['maven', 'docker', 'npm', 'cargo', 'pypi', 'golang', 'helm', 'nuget', 'ruby'].includes(repoType) &&
+        activeRepository
       ) {
         <div><app-proxy [repoName]="activeRepository.repoName" [repoType]="repoType" /></div>
       }

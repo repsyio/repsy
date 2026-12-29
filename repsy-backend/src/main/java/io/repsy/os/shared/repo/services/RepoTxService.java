@@ -110,6 +110,7 @@ public class RepoTxService {
           RepoType.CARGO,
           RepoType.PYPI,
           RepoType.GOLANG,
+          RepoType.HELM,
           RepoType.NUGET,
           RepoType.RUBY);
 

@@ -16,7 +16,10 @@
 package io.repsy.os.server.protocols.helm.protocol.facades;
 
 import com.github.f4b6a3.uuid.UuidCreator;
+import io.repsy.core.error_handling.exceptions.ItemNotFoundException;
 import io.repsy.libs.protocol.router.ProtocolContext;
+import io.repsy.os.server.protocols.helm.shared.proxy.services.HelmProxyService;
+import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.protocols.helm.protocol.facades.AbstractHelmProtocolTxFacade;
 import io.repsy.protocols.helm.shared.chart.dtos.HelmChartInfo;
 import io.repsy.protocols.helm.shared.chart.dtos.HelmChartMetadata;
@@ -30,9 +33,13 @@ import io.repsy.protocols.helm.shared.oci.dtos.HelmOciManifestPushResult;
 import io.repsy.protocols.helm.shared.oci.services.OciBlobService;
 import io.repsy.protocols.helm.shared.oci.services.OciManifestService;
 import io.repsy.protocols.helm.shared.storage.services.HelmStorageService;
+import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -42,18 +49,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class HelmProtocolTxFacade extends AbstractHelmProtocolTxFacade<UUID> {
 
+  private final HelmProxyService helmProxyService;
+
   public HelmProtocolTxFacade(
       final HelmStorageService helmStorageServiceImpl,
       final ChartService<UUID> helmChartService,
       final OciBlobService<UUID> helmOciBlobService,
       final OciManifestService<UUID> helmOciManifestService,
-      final AbstractHelmChartFilesService<UUID> helmChartFilesService) {
+      final AbstractHelmChartFilesService<UUID> helmChartFilesService,
+      final HelmProxyService helmProxyService) {
     super(
         helmStorageServiceImpl,
         helmChartService,
         helmOciBlobService,
         helmOciManifestService,
         helmChartFilesService);
+    this.helmProxyService = helmProxyService;
   }
 
   @Override
@@ -61,10 +72,73 @@ public class HelmProtocolTxFacade extends AbstractHelmProtocolTxFacade<UUID> {
     return super.generateIndex(context);
   }
 
+  /** No transaction is opened, as an upstream may be asked. */
   @Override
+  @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
+  public Optional<Resource> findMergedIndex(final ProtocolContext context, final HelmIndexInfo own)
+      throws IOException {
+
+    final var repoInfo = repoOf(context);
+
+    return repoInfo.isProxyEnabled()
+        ? this.helmProxyService.findIndex(repoInfo, own)
+        : Optional.empty();
+  }
+
+  /** No transaction is opened, as an upstream may be asked. */
+  @Override
+  @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
   public Resource getChart(final ProtocolContext context, final String filename)
       throws IOException {
-    return super.getChart(context, filename);
+
+    try {
+      return super.getChart(context, filename);
+    } catch (final ItemNotFoundException e) {
+      final var repoInfo = requireProxy(context, e);
+
+      return this.helmProxyService
+          .findChart(repoInfo, this.chartNamesOf(repoInfo), filename)
+          .orElseThrow(() -> e);
+    }
+  }
+
+  /** No transaction is opened, as an upstream may be asked. */
+  @Override
+  @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
+  public long getChartLength(final ProtocolContext context, final String filename)
+      throws IOException {
+
+    try {
+      return super.getChart(context, filename).contentLength();
+    } catch (final ItemNotFoundException e) {
+      final var repoInfo = requireProxy(context, e);
+
+      return this.helmProxyService
+          .findChartLength(repoInfo, this.chartNamesOf(repoInfo), filename)
+          .orElseThrow(() -> e);
+    }
+  }
+
+  private static RepoInfo requireProxy(
+      final ProtocolContext context, final ItemNotFoundException notFound) {
+
+    final var repoInfo = repoOf(context);
+
+    if (!repoInfo.isProxyEnabled()) {
+      throw notFound;
+    }
+
+    return repoInfo;
+  }
+
+  private Set<String> chartNamesOf(final RepoInfo repoInfo) {
+    return this.chartService.findAllByRepoId(repoInfo.getId()).stream()
+        .map(HelmChartInfo::name)
+        .collect(Collectors.toSet());
+  }
+
+  private static RepoInfo repoOf(final ProtocolContext context) {
+    return (RepoInfo) ProtocolContextUtils.<UUID>getRepoInfo(context);
   }
 
   @Override

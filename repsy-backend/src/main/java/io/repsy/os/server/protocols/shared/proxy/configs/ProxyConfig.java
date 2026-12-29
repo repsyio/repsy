@@ -21,6 +21,7 @@ import io.repsy.libs.proxy.upstream.UpstreamClient;
 import io.repsy.protocols.cargo.shared.proxy.CargoUpstreamClient;
 import io.repsy.protocols.docker.shared.proxy.DockerUpstreamClient;
 import io.repsy.protocols.golang.shared.proxy.GoUpstreamClient;
+import io.repsy.protocols.helm.shared.proxy.HelmUpstreamClient;
 import io.repsy.protocols.npm.shared.proxy.NpmUpstreamClient;
 import io.repsy.protocols.nuget.shared.proxy.NuGetUpstreamClient;
 import io.repsy.protocols.pypi.shared.proxy.PypiUpstreamClient;
@@ -60,6 +61,11 @@ public class ProxyConfig {
   @Bean
   GoUpstreamClient goUpstreamClient(final UpstreamClient upstreamClient) {
     return new GoUpstreamClient(upstreamClient);
+  }
+
+  @Bean
+  HelmUpstreamClient helmUpstreamClient(final UpstreamClient upstreamClient) {
+    return new HelmUpstreamClient(upstreamClient);
   }
 
   @Bean
