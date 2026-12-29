@@ -17,6 +17,7 @@ package io.repsy.protocols.ruby.shared.proxy;
 
 import io.repsy.libs.proxy.upstream.DigestCheckingInputStream;
 import io.repsy.libs.proxy.upstream.LengthCheckingInputStream;
+import io.repsy.libs.proxy.upstream.LimitedInputStream;
 import io.repsy.libs.proxy.upstream.Upstream;
 import io.repsy.libs.proxy.upstream.UpstreamClient;
 import io.repsy.libs.proxy.upstream.UpstreamFile;
@@ -57,6 +58,9 @@ public class RubyUpstreamClient {
   /** Far above every real gemspec: a small answer must not inflate to fill the memory. */
   private static final int MAX_GEMSPEC_SIZE = 10 * 1024 * 1024;
 
+  /** The largest one seen on rubygems.org, that of {@code aws-sdk-resources}, has 2.6 MB. */
+  private static final long MAX_INFO_SIZE = 16L * 1024 * 1024;
+
   private final UpstreamClient upstreamClient;
 
   /**
@@ -83,7 +87,7 @@ public class RubyUpstreamClient {
       return Optional.empty();
     }
 
-    try (var content = openIndex(file.get())) {
+    try (var content = new LimitedInputStream(openIndex(file.get()), MAX_INFO_SIZE)) {
       return Optional.of(
           new RubyUpstreamInfo(
               gemName, upstream.url(), new String(content.readAllBytes(), StandardCharsets.UTF_8)));

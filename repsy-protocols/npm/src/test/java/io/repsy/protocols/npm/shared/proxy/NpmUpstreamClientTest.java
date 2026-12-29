@@ -248,4 +248,31 @@ class NpmUpstreamClientTest {
     assertThatThrownBy(() -> this.client.fetchTarball(upstreams, dist))
         .isInstanceOf(UpstreamUnavailableException.class);
   }
+
+  /** The document with so many spaces in it, small on the wire. */
+  private static byte[] padded(final String start, final int megabytes, final String end)
+      throws IOException {
+    final var compressed = new ByteArrayOutputStream();
+    final var spaces = " ".repeat(1024 * 1024).getBytes(StandardCharsets.UTF_8);
+    try (var gzip = new GZIPOutputStream(compressed)) {
+      gzip.write(start.getBytes(StandardCharsets.UTF_8));
+      for (var i = 0; i < megabytes; i++) {
+        gzip.write(spaces);
+      }
+      gzip.write(end.getBytes(StandardCharsets.UTF_8));
+    }
+    return compressed.toByteArray();
+  }
+
+  @Test
+  @DisplayName("a packument that inflates above the limit is an upstream that cannot answer")
+  void oversizedPackument() throws Exception {
+    this.answer("/a/", 200, padded("{\"versions\":", 129, "{\"1.0.0\":{}}}"), true);
+    final var upstreams = List.of(this.upstream("/a", null));
+
+    assertThatThrownBy(() -> this.client.fetchPackument(upstreams, "demo", false))
+        .isInstanceOf(UpstreamUnavailableException.class)
+        .rootCause()
+        .hasMessageContaining("more than");
+  }
 }

@@ -334,6 +334,10 @@ and codes are those of Repsy Cloud.
     search -r` and `gem outdated` do not see the upstream. Push and yank never ask an upstream.
 - `UpstreamClient.firstAnswer`, `DigestCheckingInputStream`, `LengthCheckingInputStream` (all
   `libs/proxy`) and `ProxyCacheService.storeWhileRead` are the building blocks for the next format.
+- **A document of an upstream that is read into memory has a limit** (RPS-2999): wrap its content in
+  `LimitedInputStream` (`libs/proxy`), which counts after gzip is unpacked, with a size of the format
+  well above its largest real document. Above it the upstream cannot answer (502, or the old copy). A
+  file that is streamed to the client needs none.
 - **An upstream password is write-only** and encrypted with the key id `proxy` (`PROXY_ENCRYPT_KEY`);
   without the key it is refused (400 `proxyEncryptKeyNotConfigured`).
 - Clearing the cache answers 202 and runs on the `maintenanceTaskExecutor`.

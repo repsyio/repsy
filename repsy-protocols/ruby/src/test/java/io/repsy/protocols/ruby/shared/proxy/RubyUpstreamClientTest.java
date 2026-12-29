@@ -183,6 +183,18 @@ class RubyUpstreamClientTest {
   }
 
   @Test
+  @DisplayName("an index above the limit is an upstream that cannot answer")
+  void oversizedInfo() {
+    this.answer("/info/rack", 200, INFO + " ".repeat(16 * 1024 * 1024));
+    final var upstreams = List.of(this.upstream("", null));
+
+    assertThatThrownBy(() -> this.client.fetchInfo(upstreams, "rack"))
+        .isInstanceOf(UpstreamUnavailableException.class)
+        .rootCause()
+        .hasMessageContaining("more than");
+  }
+
+  @Test
   @DisplayName("an upstream URL that is none is a failure")
   void unusableUrl() {
     final var upstreams = List.of(new Upstream("http://a b", false, Duration.ofSeconds(5), null));
