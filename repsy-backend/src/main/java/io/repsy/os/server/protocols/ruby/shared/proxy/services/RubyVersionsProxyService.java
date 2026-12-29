@@ -103,18 +103,26 @@ public class RubyVersionsProxyService {
     }
 
     try {
-      return cached.isPresent() && this.update(repoInfo, upstream, cached.get().content())
-          ? this.proxyCacheService.find(repoInfo, path).map(VersionsFile::cached)
-          : this.fetch(repoInfo, upstream);
+      return this.refresh(repoInfo, upstream, cached.orElse(null));
     } catch (final IOException e) {
       log.warn("The versions of {} could not be read: {}", upstream.url(), e.getMessage());
 
-      if (cached.isPresent()) {
-        return cached;
-      }
-
-      throw new UpstreamUnavailableException("The versions of an upstream could not be read", e);
+      return Optional.of(
+          cached.orElseThrow(
+              () ->
+                  new UpstreamUnavailableException(
+                      "The versions of an upstream could not be read", e)));
     }
+  }
+
+  /** Asks for the end of the file only when there is a copy it fits to. */
+  private Optional<VersionsFile> refresh(
+      final RepoInfo repoInfo, final Upstream upstream, final @Nullable VersionsFile cached)
+      throws IOException {
+
+    return cached != null && this.update(repoInfo, upstream, cached.content())
+        ? this.proxyCacheService.find(repoInfo, pathOf(upstream)).map(VersionsFile::cached)
+        : this.fetch(repoInfo, upstream);
   }
 
   private boolean update(final RepoInfo repoInfo, final Upstream upstream, final Resource copy)
