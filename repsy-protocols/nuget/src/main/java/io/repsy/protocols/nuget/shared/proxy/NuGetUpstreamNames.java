@@ -27,7 +27,10 @@ public class NuGetUpstreamNames {
 
   private static final int MAX_ID_LENGTH = 100;
   private static final int MAX_VERSION_LENGTH = 128;
-  private static final Pattern ID = Pattern.compile("\\w+(?:[.-]\\w+)*");
+
+  /** Words with one dot or hyphen between them. */
+  private static final Pattern ID = Pattern.compile("(?![.-])(?!.*[.-]{2})[\\w.-]+(?<![.-])");
+
   private static final Pattern NUMBERS = Pattern.compile("\\d+(?:\\.\\d+){0,3}");
   private static final Pattern LABEL = Pattern.compile("[0-9A-Za-z.-]+");
 

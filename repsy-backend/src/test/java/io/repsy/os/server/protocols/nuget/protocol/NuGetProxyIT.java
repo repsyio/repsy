@@ -214,7 +214,7 @@ class NuGetProxyIT extends AbstractIT {
     final var content = this.files.get(path);
 
     if (this.failure != 0 || content == null) {
-      exchange.sendResponseHeaders(this.failure != 0 ? this.failure : 404, -1);
+      exchange.sendResponseHeaders(this.failure == 0 ? 404 : this.failure, -1);
     } else {
       final var length = content.length + this.missingBytes;
       exchange.sendResponseHeaders(200, length == 0 ? -1 : length);

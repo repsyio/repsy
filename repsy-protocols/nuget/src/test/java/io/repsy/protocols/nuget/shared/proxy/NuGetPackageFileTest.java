@@ -17,6 +17,7 @@ package io.repsy.protocols.nuget.shared.proxy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -67,6 +68,20 @@ class NuGetPackageFileTest {
 
     assertThat(file.nupkgPath()).isEqualTo("demo/1.0.0/demo.1.0.0.nupkg");
     assertThat(file.nuspecPath()).isEqualTo("demo/1.0.0/demo.nuspec");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"a", "_", "A.b-C_1", "a-1.2"})
+  @DisplayName("an id is words with one dot or hyphen between them")
+  void validId(final String id) {
+    assertThat(NuGetUpstreamNames.normalizeId(id)).contains(id.toLowerCase(Locale.ROOT));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", ".", ".a", "-a", "a.", "a-", "a..b", "a.-b", "a b", "a/b", "a\n"})
+  @DisplayName("an id with another character or a separator too many is not one")
+  void invalidId(final String id) {
+    assertThat(NuGetUpstreamNames.normalizeId(id)).isEmpty();
   }
 
   @Test
