@@ -30,8 +30,12 @@ import io.repsy.libs.protocol.router.ProtocolContext;
 import io.repsy.libs.protocol.router.ProtocolMethodHandler;
 import io.repsy.protocols.nuget.protocol.NuGetProtocolProvider;
 import io.repsy.protocols.nuget.protocol.facades.contracts.NuGetProtocolFacade;
+import io.repsy.protocols.nuget.shared.dtos.NuGetCatalogEntry;
+import io.repsy.protocols.nuget.shared.dtos.NuGetRegistrationIndexResponse;
+import io.repsy.protocols.nuget.shared.dtos.NuGetRegistrationLeafResponse;
 import io.repsy.protocols.nuget.shared.utils.NuGetBaseUrlResolver;
 import io.repsy.protocols.shared.repo.dtos.Permission;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -64,6 +68,18 @@ class NuGetHeadFallbackTest {
       BASE + "registration/some.package/index.json";
   private static final String REGISTRATION_LEAF_PATH =
       BASE + "registration/some.package/1.0.0.json";
+
+  private static final NuGetRegistrationLeafResponse LEAF =
+      new NuGetRegistrationLeafResponse(
+          Map.of(),
+          "",
+          "",
+          new NuGetCatalogEntry(
+              "", "", "", "", null, null, null, null, null, null, null, true, Instant.EPOCH, null),
+          true,
+          "",
+          Instant.EPOCH,
+          "");
 
   @Mock private PathParser basePathParser;
   @Mock private NuGetProtocolFacade facade;
@@ -194,7 +210,7 @@ class NuGetHeadFallbackTest {
   @DisplayName(
       "a .nupkg answers 200 with the headers of its GET and its length, without a download")
   void nupkgExists() throws Exception {
-    when(this.facade.getNuPackage(any())).thenReturn(new ByteArrayResource(new byte[] {1, 2, 3}));
+    when(this.facade.getNuPackageLength(any())).thenReturn(3L);
 
     final var response = this.head(NUPKG_PATH);
 
@@ -206,6 +222,17 @@ class NuGetHeadFallbackTest {
     assertThat(response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION))
         .isEqualTo("attachment; filename=\"some.package.1.0.0.nupkg\"");
     verify(this.facade, never()).downloadNuPackage(any());
+  }
+
+  @Test
+  @DisplayName("a .nupkg whose length is not known answers 200 without one")
+  void nupkgWithoutLength() throws Exception {
+    when(this.facade.getNuPackageLength(any())).thenReturn(-1L);
+
+    final var response = this.head(NUPKG_PATH);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getHeaders().getContentLength()).isEqualTo(-1);
   }
 
   @Test
@@ -225,7 +252,8 @@ class NuGetHeadFallbackTest {
   @Test
   @DisplayName("a missing .nupkg or .nuspec answers 404 without a Content-Disposition")
   void filesMissing() throws Exception {
-    when(this.facade.getNuPackage(any())).thenThrow(new ItemNotFoundException("itemNotFound"));
+    when(this.facade.getNuPackageLength(any()))
+        .thenThrow(new ItemNotFoundException("itemNotFound"));
     when(this.facade.downloadNuspec(any())).thenThrow(new ItemNotFoundException("itemNotFound"));
 
     for (final var path : List.of(NUPKG_PATH, NUSPEC_PATH)) {
@@ -255,6 +283,10 @@ class NuGetHeadFallbackTest {
   @Test
   @DisplayName("the registration index and leaf answer 200 application/json, or 404 when missing")
   void registration() throws Exception {
+    when(this.facade.getRegistrationIndex(any(), any()))
+        .thenReturn(new NuGetRegistrationIndexResponse(Map.of(), "", List.of(), 0, List.of()));
+    when(this.facade.getRegistrationLeaf(any(), any())).thenReturn(LEAF);
+
     assertThat(this.head(REGISTRATION_INDEX_PATH).getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(this.head(REGISTRATION_LEAF_PATH).getHeaders().getContentType())
         .isEqualTo(MediaType.APPLICATION_JSON);

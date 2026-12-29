@@ -13,12 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.protocols.golang.shared.proxy;
+package io.repsy.libs.proxy.upstream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.repsy.libs.proxy.upstream.UpstreamUnavailableException;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -29,8 +28,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-@DisplayName("The module zip of an upstream while it arrives")
-class GoZipInputStreamTest {
+@DisplayName("A zip of an upstream while it arrives")
+class UpstreamZipInputStreamTest {
 
   private static final byte[] ZIP = "PK-zip-bytes".getBytes(StandardCharsets.US_ASCII);
 
@@ -38,7 +37,7 @@ class GoZipInputStreamTest {
   @ValueSource(longs = {12, -1})
   @DisplayName("a complete zip is handed out whole, with or without an announced length")
   void complete(final long length) throws IOException {
-    try (var zip = GoZipInputStream.open(new ByteArrayInputStream(ZIP), length)) {
+    try (var zip = UpstreamZipInputStream.open(new ByteArrayInputStream(ZIP), length)) {
       assertThat(zip.length()).isEqualTo(length);
       assertThat(zip.read()).isEqualTo('P');
       assertThat(zip.skip(2)).isEqualTo(2);
@@ -50,7 +49,7 @@ class GoZipInputStreamTest {
   @Test
   @DisplayName("a zip shorter than announced fails at its end")
   void tooShort() throws IOException {
-    try (var zip = GoZipInputStream.open(new ByteArrayInputStream(ZIP), 20)) {
+    try (var zip = UpstreamZipInputStream.open(new ByteArrayInputStream(ZIP), 20)) {
       assertThatThrownBy(zip::readAllBytes)
           .isInstanceOf(UpstreamUnavailableException.class)
           .hasMessageContaining("12 of 20");
@@ -72,7 +71,7 @@ class GoZipInputStreamTest {
           }
         };
 
-    try (var zip = GoZipInputStream.open(failing, ZIP.length)) {
+    try (var zip = UpstreamZipInputStream.open(failing, ZIP.length)) {
       assertThatThrownBy(zip::readAllBytes).isInstanceOf(UpstreamUnavailableException.class);
     }
   }
@@ -90,7 +89,7 @@ class GoZipInputStreamTest {
           }
         };
 
-    assertThatThrownBy(() -> GoZipInputStream.open(page, content.length()))
+    assertThatThrownBy(() -> UpstreamZipInputStream.open(page, content.length()))
         .isInstanceOf(IOException.class);
     assertThat(closed).isTrue();
   }

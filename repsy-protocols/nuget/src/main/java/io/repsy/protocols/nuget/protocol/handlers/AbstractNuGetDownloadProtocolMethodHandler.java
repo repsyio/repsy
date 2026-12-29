@@ -115,13 +115,13 @@ public abstract class AbstractNuGetDownloadProtocolMethodHandler
 
     try {
       if (this.nupkg) {
-        final var resource = this.facade.getNuPackage(context);
+        final var length = this.facade.getNuPackageLength(context);
+        final var ok =
+            ResponseEntity.ok()
+                .header(CONTENT_TYPE, APPLICATION_OCTET_STREAM.toString())
+                .header(CONTENT_DISPOSITION, contentDisposition(context, true));
 
-        return ResponseEntity.ok()
-            .header(CONTENT_TYPE, APPLICATION_OCTET_STREAM.toString())
-            .header(CONTENT_DISPOSITION, contentDisposition(context, true))
-            .contentLength(resource.contentLength())
-            .build();
+        return (length < 0 ? ok : ok.contentLength(length)).build();
       }
 
       final var resource = this.facade.downloadNuspec(context);

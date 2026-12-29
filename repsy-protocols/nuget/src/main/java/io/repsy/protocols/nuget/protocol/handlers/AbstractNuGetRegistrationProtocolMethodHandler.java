@@ -26,6 +26,8 @@ import io.repsy.protocols.shared.handlers.HandlerRoute;
 import io.repsy.protocols.shared.utils.ProtocolContextUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpMethod;
@@ -39,6 +41,10 @@ public abstract class AbstractNuGetRegistrationProtocolMethodHandler
 
   static final Pattern INDEX_PATTERN =
       Pattern.compile(".*/v3/registration/[^/]+/index\\.json$", Pattern.CASE_INSENSITIVE);
+
+  /** A page of a proxied package; the number is short enough for an int. */
+  static final Pattern PAGE_PATTERN =
+      Pattern.compile(".*/v3/registration/[^/]+/page/(\\d{1,4})\\.json$", Pattern.CASE_INSENSITIVE);
 
   /** Matches leaf URLs like /v3/registration/{id}/{version}.json — excludes index.json. */
   static final Pattern LEAF_PATTERN =
@@ -61,32 +67,26 @@ public abstract class AbstractNuGetRegistrationProtocolMethodHandler
 
   @Override
   protected boolean accepts(final HttpMethod method, final HttpServletRequest request) {
-    return super.accepts(method, request)
-        && (this.index ? INDEX_PATTERN : LEAF_PATTERN).matcher(request.getServletPath()).matches();
+
+    final var path = request.getServletPath();
+    final var matches =
+        this.index
+            ? INDEX_PATTERN.matcher(path).matches() || PAGE_PATTERN.matcher(path).matches()
+            : LEAF_PATTERN.matcher(path).matches();
+
+    return matches && super.accepts(method, request);
   }
 
   @Override
   public ResponseEntity<Object> handle(
       final ProtocolContext context,
       final HttpServletRequest request,
-      final HttpServletResponse response) {
+      final HttpServletResponse response)
+      throws IOException {
 
-    try {
-      final var repoName = ProtocolContextUtils.<Object>getRepoInfo(context).getName();
-      final var baseUrl = this.baseUrlResolver.baseUrl(request, repoName);
-
-      if (this.index) {
-        final var result = this.facade.getRegistrationIndex(context, baseUrl);
-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(result);
-      }
-
-      final var result = this.facade.getRegistrationLeaf(context, baseUrl);
-      return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(result);
-
-    } catch (final ItemNotFoundException | IllegalArgumentException e) {
-      log.debug("NuGet registration not found: {}", e.getMessage());
-      return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
-    }
+    return this.find(context, request)
+        .map(found -> ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(found))
+        .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).build());
   }
 
   /** Resolves what the {@code GET} would answer, so that a missing package is a 404. */
@@ -94,21 +94,42 @@ public abstract class AbstractNuGetRegistrationProtocolMethodHandler
   public ResponseEntity<Object> handleHead(
       final ProtocolContext context,
       final HttpServletRequest request,
-      final HttpServletResponse response) {
-    try {
-      final var repoName = ProtocolContextUtils.<Object>getRepoInfo(context).getName();
-      final var baseUrl = this.baseUrlResolver.baseUrl(request, repoName);
+      final HttpServletResponse response)
+      throws IOException {
 
-      if (this.index) {
-        this.facade.getRegistrationIndex(context, baseUrl);
-      } else {
-        this.facade.getRegistrationLeaf(context, baseUrl);
-      }
+    return this.find(context, request).isPresent()
+        ? ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).build()
+        : ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+  }
 
-      return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).build();
-    } catch (final ItemNotFoundException | IllegalArgumentException e) {
-      log.debug("NuGet HEAD not found: {}", e.getMessage());
-      return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+  private Optional<Object> find(final ProtocolContext context, final HttpServletRequest request)
+      throws IOException {
+
+    final var repoName = ProtocolContextUtils.<Object>getRepoInfo(context).getName();
+    final var baseUrl = this.baseUrlResolver.baseUrl(request, repoName);
+    final var page = PAGE_PATTERN.matcher(request.getServletPath());
+
+    if (page.matches()) {
+      // The index of the repository itself has all its pages in it.
+      return this.facade
+          .findUpstreamRegistrationPage(context, Integer.parseInt(page.group(1)), baseUrl)
+          .map(Object.class::cast);
     }
+
+    try {
+      return Optional.of(
+          this.index
+              ? this.facade.getRegistrationIndex(context, baseUrl)
+              : this.facade.getRegistrationLeaf(context, baseUrl));
+    } catch (final ItemNotFoundException | IllegalArgumentException e) {
+      log.debug("NuGet registration not found: {}", e.getMessage());
+    }
+
+    final var upstream =
+        this.index
+            ? this.facade.findUpstreamRegistrationIndex(context, baseUrl)
+            : this.facade.findUpstreamRegistrationLeaf(context, baseUrl);
+
+    return upstream.map(Object.class::cast);
   }
 }
