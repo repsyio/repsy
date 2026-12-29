@@ -56,7 +56,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockPart;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Propagation;
@@ -231,13 +231,9 @@ class HelmProxyIT extends AbstractIT {
   private void publish(final String name, final String version) throws Exception {
     final var response =
         this.call(
-            multipart("/api/{repo}/charts", this.repo.getName())
-                .file(
-                    new MockMultipartFile(
-                        "chart",
-                        name + ".tgz",
-                        MediaType.APPLICATION_OCTET_STREAM_VALUE,
-                        HelmChartFixtures.chart(name, version))));
+            multipart(HelmChartFixtures.UPLOAD_PATH, this.repo.getName())
+                .part(
+                    new MockPart("chart", name + ".tgz", HelmChartFixtures.chart(name, version))));
 
     assertThat(response.getStatus()).isEqualTo(201);
   }

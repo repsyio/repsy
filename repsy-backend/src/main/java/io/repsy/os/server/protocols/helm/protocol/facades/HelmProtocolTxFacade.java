@@ -72,9 +72,9 @@ public class HelmProtocolTxFacade extends AbstractHelmProtocolTxFacade<UUID> {
     return super.generateIndex(context);
   }
 
-  /** No transaction is open while an upstream is asked. */
+  /** No transaction is opened, as an upstream may be asked. */
   @Override
-  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
   public Optional<Resource> findMergedIndex(final ProtocolContext context, final HelmIndexInfo own)
       throws IOException {
 
@@ -85,9 +85,9 @@ public class HelmProtocolTxFacade extends AbstractHelmProtocolTxFacade<UUID> {
         : Optional.empty();
   }
 
-  /** No transaction is open while an upstream is asked. */
+  /** No transaction is opened, as an upstream may be asked. */
   @Override
-  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
   public Resource getChart(final ProtocolContext context, final String filename)
       throws IOException {
 
@@ -102,9 +102,9 @@ public class HelmProtocolTxFacade extends AbstractHelmProtocolTxFacade<UUID> {
     }
   }
 
-  /** No transaction is open while an upstream is asked. */
+  /** No transaction is opened, as an upstream may be asked. */
   @Override
-  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
   public long getChartLength(final ProtocolContext context, final String filename)
       throws IOException {
 
