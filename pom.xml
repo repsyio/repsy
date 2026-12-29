@@ -111,7 +111,7 @@
       <dependency>
         <groupId>org.json</groupId>
         <artifactId>json</artifactId>
-        <version>20260814</version>
+        <version>20261213</version>
       </dependency>
       <!-- RPS-2993: reads the HTML index (PEP 503) of a PyPI upstream that has no JSON one. -->
       <dependency>
