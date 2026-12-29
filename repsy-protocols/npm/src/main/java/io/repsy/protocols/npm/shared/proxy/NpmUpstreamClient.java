@@ -20,6 +20,7 @@ import io.repsy.libs.proxy.upstream.Upstream;
 import io.repsy.libs.proxy.upstream.UpstreamClient;
 import io.repsy.libs.proxy.upstream.UpstreamFile;
 import io.repsy.libs.proxy.upstream.UpstreamUnavailableException;
+import io.repsy.libs.proxy.upstream.UpstreamUrlUtils;
 import io.repsy.protocols.npm.shared.constants.NpmConstants;
 import java.io.IOException;
 import java.util.List;
@@ -98,10 +99,10 @@ public class NpmUpstreamClient {
     }
 
     try {
-      final var uri = NpmUpstreamUrl.parse(url);
+      final var uri = UpstreamUrlUtils.parse(url);
 
       return this.upstreamClient
-          .fetch(NpmUpstreamUrl.ownerOf(upstreams, uri), uri, Map.of())
+          .fetch(UpstreamUrlUtils.ownerOf(upstreams, uri), uri, Map.of())
           .map(file -> check(file, dist));
     } catch (final IOException e) {
       throw new UpstreamUnavailableException("The tarball could not be fetched", e);

@@ -25,10 +25,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
@@ -148,6 +150,18 @@ class UpstreamClientTest {
         });
 
     assertThat(this.client.fetch(List.of(this.upstream("/a")), "org/example")).isEmpty();
+  }
+
+  @Test
+  @DisplayName("an address that ends with a slash asks for the listing, and names who answered")
+  void listingIsAnswered() throws IOException {
+    this.answer("/a/org/example/", 200, "<html>listing</html>");
+    final var uri = URI.create(this.url("/a/org/example/"));
+
+    final var listing = this.client.fetch(this.upstream("/a"), uri, Map.of()).orElseThrow();
+
+    assertThat(listing.uri()).isEqualTo(uri);
+    assertThat(text(Optional.of(listing.content()))).isEqualTo("<html>listing</html>");
   }
 
   @Test

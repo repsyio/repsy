@@ -16,6 +16,17 @@
 
   <dependencies>
     <dependency>
+      <groupId>io.repsy.libs</groupId>
+      <artifactId>proxy</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+
+    <dependency>
+      <groupId>org.jsoup</groupId>
+      <artifactId>jsoup</artifactId>
+    </dependency>
+
+    <dependency>
       <groupId>io.repsy.protocols</groupId>
       <artifactId>shared</artifactId>
       <version>${project.version}</version>

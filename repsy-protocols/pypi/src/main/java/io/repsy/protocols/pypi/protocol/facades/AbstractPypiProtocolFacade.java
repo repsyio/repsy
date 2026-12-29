@@ -126,6 +126,14 @@ public abstract class AbstractPypiProtocolFacade<R, P> implements PypiProtocolFa
   }
 
   @Override
+  public long getArchiveFileLength(
+      final ProtocolContext context, final String packageName, final String fileName)
+      throws IOException {
+
+    return this.downloadArchiveFile(context, packageName, fileName).contentLength();
+  }
+
+  @Override
   public ByteArrayResource getPackageList(
       final ProtocolContext context, final String packageNormalizedName)
       throws IOException, TemplateException {

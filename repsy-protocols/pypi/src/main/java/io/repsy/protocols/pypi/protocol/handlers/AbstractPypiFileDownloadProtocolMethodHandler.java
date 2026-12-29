@@ -28,7 +28,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.regex.Pattern;
-import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -92,19 +91,20 @@ public abstract class AbstractPypiFileDownloadProtocolMethodHandler<I>
     }
 
     final var fileName = matcher.group(2);
-    final Resource resource;
+    final long length;
 
     try {
-      resource = this.facade.downloadArchiveFile(context, matcher.group(1), fileName);
+      length = this.facade.getArchiveFileLength(context, matcher.group(1), fileName);
     } catch (final ItemNotFoundException _) {
       return ResponseEntity.notFound().build();
     }
 
-    return ResponseEntity.ok()
-        .contentType(MediaType.APPLICATION_OCTET_STREAM)
-        .header(HttpHeaders.CONTENT_DISPOSITION, ResourceResponses.attachment(fileName))
-        .header(HttpHeaders.ACCEPT_RANGES, "bytes")
-        .contentLength(resource.contentLength())
-        .build();
+    final var answer =
+        ResponseEntity.ok()
+            .contentType(MediaType.APPLICATION_OCTET_STREAM)
+            .header(HttpHeaders.CONTENT_DISPOSITION, ResourceResponses.attachment(fileName))
+            .header(HttpHeaders.ACCEPT_RANGES, "bytes");
+
+    return length < 0 ? answer.build() : answer.contentLength(length).build();
   }
 }

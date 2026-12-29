@@ -112,14 +112,19 @@ describe('ProxyComponent', () => {
     expect(find('proxy-cache-storage').textContent).toContain('2');
   });
 
-  it('names the npm registry and says that a published package is not mixed', () => {
-    const npm = create('npm');
+  for (const [repoType, url] of [
+    ['npm', 'https://registry.npmjs.org'],
+    ['pypi', 'https://pypi.org'],
+  ]) {
+    it(`names the ${repoType} registry and says that a published package is not mixed`, () => {
+      const { component, find } = create(repoType);
 
-    expect(npm.component.urlPlaceholder).toBe('https://registry.npmjs.org');
-    expect(npm.find('proxy-npm-hint')).not.toBeNull();
-    expect(npm.find('proxy-docker-hint')).toBeNull();
-    expect(npm.find('proxy-cache-browse')).toBeNull();
-  });
+      expect(component.urlPlaceholder).toBe(url);
+      expect(find('proxy-own-package-hint')).not.toBeNull();
+      expect(find('proxy-docker-hint')).toBeNull();
+      expect(find('proxy-cache-browse')).toBeNull();
+    });
+  }
 
   it('explains the namespace of a Docker upstream, whose cache has no names to browse', () => {
     const docker = create('docker');

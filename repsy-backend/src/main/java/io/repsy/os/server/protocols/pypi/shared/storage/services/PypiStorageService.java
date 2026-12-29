@@ -38,7 +38,7 @@ public class PypiStorageService extends AbstractPypiStorageService<UUID> {
   }
 
   @Override
-  protected String buildRepoUri(final BaseRepoInfo<UUID> baseRepoInfo) {
+  public String buildRepoUri(final BaseRepoInfo<UUID> baseRepoInfo) {
 
     return this.constructRepoBaseUri(baseRepoInfo.getName(), RequestBaseUrlUtils.resolveBaseUrl());
   }
