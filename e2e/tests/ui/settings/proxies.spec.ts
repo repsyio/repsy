@@ -109,8 +109,8 @@ test.describe('Repository settings: proxies', { tag: '@settings' }, () => {
     await expect(section.rows).toHaveCount(0);
   });
 
-  test('SET-18 a NuGet repo has no Proxies section', async ({ adminPage, seeder }) => {
-    const repo = await seeder.createRepo(RepoType.NUGET);
+  test('SET-18 a Helm repo has no Proxies section', async ({ adminPage, seeder }) => {
+    const repo = await seeder.createRepo(RepoType.HELM);
     const settings = new RepoSettingsPage(adminPage, repo.name);
     await settings.goto();
 

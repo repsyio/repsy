@@ -110,6 +110,7 @@ public class RepoTxService {
           RepoType.CARGO,
           RepoType.PYPI,
           RepoType.GOLANG,
+          RepoType.NUGET,
           RepoType.RUBY);
 
   /** The most tags a Docker repo may exempt from its version policy (RPS-2785). */

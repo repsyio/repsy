@@ -19,6 +19,7 @@ import io.repsy.libs.proxy.upstream.Upstream;
 import io.repsy.libs.proxy.upstream.UpstreamClient;
 import io.repsy.libs.proxy.upstream.UpstreamFile;
 import io.repsy.libs.proxy.upstream.UpstreamUnavailableException;
+import io.repsy.libs.proxy.upstream.UpstreamZipInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
@@ -62,8 +63,8 @@ public class GoUpstreamClient {
    * @return empty when no upstream has it
    * @throws UpstreamUnavailableException when none had it and at least one could not be asked
    */
-  public Optional<GoZipInputStream> fetchZip(final List<Upstream> upstreams, final GoProxyPath path)
-      throws UpstreamUnavailableException {
+  public Optional<UpstreamZipInputStream> fetchZip(
+      final List<Upstream> upstreams, final GoProxyPath path) throws UpstreamUnavailableException {
 
     return UpstreamClient.firstAnswer(
         upstreams,
@@ -73,7 +74,7 @@ public class GoUpstreamClient {
 
           return file.isEmpty()
               ? Optional.empty()
-              : Optional.of(GoZipInputStream.open(file.get().content(), file.get().length()));
+              : Optional.of(UpstreamZipInputStream.open(file.get().content(), file.get().length()));
         });
   }
 

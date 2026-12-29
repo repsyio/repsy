@@ -15,6 +15,7 @@
  */
 package io.repsy.protocols.nuget.shared.packages.services;
 
+import io.repsy.core.error_handling.exceptions.ItemNotFoundException;
 import io.repsy.libs.storage.core.dtos.BaseUsages;
 import io.repsy.protocols.nuget.shared.packages.dtos.NuGetPackageSearchResult;
 import io.repsy.protocols.nuget.shared.packages.dtos.NuGetVersionInfo;
@@ -67,6 +68,17 @@ public interface NuGetPackageService<I> {
       BaseRepoInfo<I> repoInfo, String packageId, String version);
 
   List<String> getVersions(BaseRepoInfo<I> repoInfo, String packageId);
+
+  /** Whether the repository has the package, listed or not; ids are compared without case. */
+  default boolean packageExists(final BaseRepoInfo<I> repoInfo, final String packageId) {
+
+    try {
+      this.getVersions(repoInfo, packageId);
+      return true;
+    } catch (final ItemNotFoundException _) {
+      return false;
+    }
+  }
 
   List<NuGetVersionInfo> getVersionInfos(BaseRepoInfo<I> repoInfo, String packageId);
 

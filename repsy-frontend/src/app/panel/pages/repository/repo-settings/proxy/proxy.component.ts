@@ -47,6 +47,7 @@ const URL_PLACEHOLDERS: Record<string, string> = {
   cargo: 'https://index.crates.io',
   pypi: 'https://pypi.org',
   golang: 'https://proxy.golang.org',
+  nuget: 'https://api.nuget.org/v3/index.json',
   ruby: 'https://rubygems.org',
 };
 
