@@ -107,14 +107,19 @@ public abstract class AbstractCargoDownloadProtocolMethodHandler
   public ResponseEntity<Object> handleHead(
       final ProtocolContext context,
       final HttpServletRequest request,
-      final HttpServletResponse response) {
+      final HttpServletResponse response)
+      throws IOException {
 
     try {
-      final var resource = this.facade.getCrate(context);
+      final var length = this.facade.getCrateLength(context);
       final var ok =
           ResponseEntity.ok()
-              .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_OCTET_STREAM_VALUE)
-              .contentLength(resource.contentLength());
+              .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_OCTET_STREAM_VALUE);
+
+      if (length >= 0) {
+        ok.contentLength(length);
+      }
+
       final var contentDisposition =
           contentDisposition(ProtocolContextUtils.getRelativePath(context).getPath());
 
@@ -123,8 +128,8 @@ public abstract class AbstractCargoDownloadProtocolMethodHandler
       }
 
       return ok.build();
-    } catch (final ItemNotFoundException | IOException e) {
-      log.debug("Cargo HEAD of a crate failed: {}", e.getMessage());
+    } catch (final ItemNotFoundException e) {
+      log.debug("Cargo HEAD of a crate found nothing: {}", e.getMessage());
       return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
     }
   }

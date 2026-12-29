@@ -114,6 +114,11 @@ public abstract class AbstractCargoProtocolFacade<R, P> implements CargoProtocol
         crateNameAndVersionPair.getSecond());
   }
 
+  @Override
+  public long getCrateLength(final ProtocolContext context) throws IOException {
+    return this.getCrate(context).contentLength();
+  }
+
   /**
    * Spools the {@code .crate} to a temporary file instead of holding it whole in memory (RPS-1119):
    * the declared length is checked against {@link #maxCrateBytes} before anything is read, the

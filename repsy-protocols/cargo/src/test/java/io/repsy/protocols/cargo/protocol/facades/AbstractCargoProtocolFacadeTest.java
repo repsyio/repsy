@@ -1125,5 +1125,18 @@ class AbstractCargoProtocolFacadeTest {
       assertThat(result).isSameAs(resource);
       verifyNoInteractions(crateService);
     }
+
+    @Test
+    @DisplayName("measures the stored crate and counts no download")
+    void measuresWithoutCounting() throws Exception {
+      when(resource.contentLength()).thenReturn(7L);
+      when(storageService.getCrate(new RepoRef(REPO_ID, REPO_NAME), "my_crate", "1.0.0"))
+          .thenReturn(resource);
+
+      final var length = facade.getCrateLength(context("/api/v1/crates/my_crate/1.0.0/download"));
+
+      assertThat(length).isEqualTo(7);
+      verifyNoInteractions(crateService);
+    }
   }
 }
