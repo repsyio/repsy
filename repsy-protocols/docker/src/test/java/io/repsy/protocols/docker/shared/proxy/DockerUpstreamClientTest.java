@@ -290,4 +290,18 @@ class DockerUpstreamClientTest {
 
     assertThat(this.client.fetchBlob(upstreams, "none", digest)).isEmpty();
   }
+
+  @Test
+  @DisplayName("an answer of the token service above the limit is an upstream that cannot answer")
+  void oversizedToken() {
+    this.files.put("/v2/team/app/manifests/1.0", INDEX);
+    this.requireToken();
+    this.tokenAnswer = "{" + " ".repeat(1024 * 1024) + "\"token\":\"t1\"}";
+    final var upstreams = List.of(this.upstream(null));
+
+    assertThatThrownBy(() -> this.client.fetchManifest(upstreams, "app", "1.0"))
+        .isInstanceOf(UpstreamUnavailableException.class)
+        .rootCause()
+        .hasMessageContaining("more than");
+  }
 }
