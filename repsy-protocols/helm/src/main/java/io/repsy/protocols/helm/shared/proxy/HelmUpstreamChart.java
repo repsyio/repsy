@@ -16,6 +16,7 @@
 package io.repsy.protocols.helm.shared.proxy;
 
 import io.repsy.protocols.helm.shared.constants.HelmConstants;
+import java.io.IOException;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -52,9 +53,16 @@ public record HelmUpstreamChart(
         SEPARATOR, this.name, this.version, text(this.digest), text(this.url), this.entry);
   }
 
-  static HelmUpstreamChart parse(final String line) {
+  /**
+   * @throws IOException when it is not a line of {@link #toLine()}
+   */
+  static HelmUpstreamChart parse(final String line) throws IOException {
 
     final var fields = line.split(SEPARATOR, FIELDS);
+
+    if (fields.length < FIELDS) {
+      throw new IOException("The stored index of the upstream has a line that is not a chart");
+    }
 
     return new HelmUpstreamChart(
         fields[0],

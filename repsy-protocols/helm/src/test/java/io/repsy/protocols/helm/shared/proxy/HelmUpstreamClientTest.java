@@ -301,7 +301,7 @@ class HelmUpstreamClientTest {
   @DisplayName("an entry that is nested too deeply is refused")
   void tooDeep() {
     this.answerIndex(
-        "apiVersion: v1\nentries: {web: [{version: 1.0.0, x: %s%s}]}"
+        "{apiVersion: v1, entries: {web: [{version: 1.0.0, x: %s%s}]}}"
             .formatted("[".repeat(60), "]".repeat(60)));
     final var upstream = this.upstream();
 

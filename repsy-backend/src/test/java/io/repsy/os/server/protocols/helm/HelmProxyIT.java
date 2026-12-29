@@ -340,9 +340,9 @@ class HelmProxyIT extends AbstractIT {
   void withoutDigestAndOci() throws Exception {
     this.files.put(
         ONE,
-        "apiVersion: v1\nentries: {web-app: [{version: 1.0.0-rc-1, urls: [%s]}, {version: 2.0.0,"
+        "{apiVersion: v1, entries: {web-app: [{version: 1.0.0-rc-1, urls: [%s]}, {version: 2.0.0,"
                 .formatted(this.origin() + WEB_FILE)
-            + " urls: ['oci://127.0.0.1/web-app:2.0.0']}]}");
+            + " urls: ['oci://127.0.0.1/web-app:2.0.0']}]}}");
 
     this.assertChartServed(WEB);
     this.assertChartServed(WEB);

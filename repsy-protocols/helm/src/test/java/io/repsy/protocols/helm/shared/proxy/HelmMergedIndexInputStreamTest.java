@@ -16,6 +16,7 @@
 package io.repsy.protocols.helm.shared.proxy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.repsy.protocols.helm.shared.index.dtos.HelmIndexEntryInfo;
 import io.repsy.protocols.helm.shared.index.dtos.HelmIndexInfo;
@@ -159,5 +160,13 @@ class HelmMergedIndexInputStreamTest {
     try (var second = this.index(taken, "web:1.0.0")) {
       assertThat(second.find("web-1.0.0.tgz")).isEmpty();
     }
+  }
+
+  @Test
+  @DisplayName("a stored line that is not a chart is refused")
+  void damagedLine() {
+    assertThatThrownBy(() -> HelmUpstreamChart.parse("web\t1.0.0"))
+        .isInstanceOf(IOException.class)
+        .hasMessageContaining("not a chart");
   }
 }
