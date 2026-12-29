@@ -44,6 +44,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -203,7 +204,7 @@ class AbstractCargoSparseIndexProtocolMethodHandlerTest {
 
     @Test
     @DisplayName("returns one JSON line per index entry as text/plain")
-    void returnsNewlineDelimitedEntries() {
+    void returnsNewlineDelimitedEntries() throws Exception {
       final var e1 = entry("1.0.0");
       final var e2 = entry("1.1.0");
       when(facade.getIndexEntries(ctx)).thenReturn(List.of(e1, e2));
@@ -220,7 +221,7 @@ class AbstractCargoSparseIndexProtocolMethodHandlerTest {
 
     @Test
     @DisplayName("skips entries that fail to serialize")
-    void skipsUnserializableEntries() {
+    void skipsUnserializableEntries() throws Exception {
       final var e1 = entry("1.0.0");
       final var e2 = entry("1.1.0");
       when(facade.getIndexEntries(ctx)).thenReturn(List.of(e1, e2));
@@ -235,12 +236,25 @@ class AbstractCargoSparseIndexProtocolMethodHandlerTest {
 
     @Test
     @DisplayName("returns 404 when the crate has no index entries")
-    void returnsNotFoundWhenEmpty() {
+    void returnsNotFoundWhenEmpty() throws Exception {
       when(facade.getIndexEntries(ctx)).thenReturn(List.of());
 
       final var result = handler.handle(ctx, request, new MockHttpServletResponse());
 
       assertThat(result.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("answers the index of an upstream as it is when the repository lacks the crate")
+    void returnsUpstreamIndex() throws Exception {
+      final var index = new ByteArrayResource(new byte[] {1});
+      when(facade.getIndexEntries(ctx)).thenReturn(List.of());
+      when(facade.findUpstreamIndex(ctx)).thenReturn(Optional.of(index));
+
+      final var result = handler.handle(ctx, request, new MockHttpServletResponse());
+
+      assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
+      assertThat(result.getBody()).isSameAs(index);
     }
 
     @Test
@@ -257,7 +271,7 @@ class AbstractCargoSparseIndexProtocolMethodHandlerTest {
 
     @Test
     @DisplayName("returns 404 when the crate lookup finds nothing")
-    void returnsNotFoundWhenCrateMissing() {
+    void returnsNotFoundWhenCrateMissing() throws Exception {
       when(facade.getIndexEntries(ctx)).thenThrow(new ItemNotFoundException("crateNotFound"));
       when(request.getServletPath()).thenReturn("/se/rd/serde");
 
