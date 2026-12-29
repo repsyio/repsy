@@ -27,8 +27,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
+import java.util.zip.GZIPInputStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -47,6 +50,8 @@ public class UpstreamClient {
   /** Until the headers of the answer are there; the body may take longer. */
   private static final Duration RESPONSE_TIMEOUT = Duration.ofSeconds(30);
 
+  private static final String ACCEPT_ENCODING = "Accept-Encoding";
+  private static final String GZIP = "gzip";
   private static final int OK = 200;
   private static final int CLIENT_ERROR_FIRST = 400;
   private static final int CLIENT_ERROR_LAST = 499;
@@ -67,17 +72,39 @@ public class UpstreamClient {
   public Optional<InputStream> fetch(final List<Upstream> upstreams, final String path)
       throws UpstreamUnavailableException {
 
+    return firstAnswer(
+        upstreams,
+        path,
+        upstream ->
+            this.fetch(upstream, () -> uriOf(upstream.url(), path), Map.of())
+                .map(UpstreamFile::content));
+  }
+
+  /**
+   * Asks the upstreams in order until one answers.
+   *
+   * @param upstreams The upstreams, first is asked first
+   * @param subject What they are asked for, named in the log
+   * @param call Asks one upstream: empty when it does not have it, an exception when it cannot say
+   * @return The first answer; empty when no upstream has one
+   * @throws UpstreamUnavailableException when none had it and at least one could not be asked
+   */
+  public static <T> Optional<T> firstAnswer(
+      final List<Upstream> upstreams, final String subject, final UpstreamCall<T> call)
+      throws UpstreamUnavailableException {
+
     @Nullable IOException failure = null;
 
     for (final var upstream : upstreams) {
       try {
-        final var body = this.fetch(upstream, path);
+        final var answer = call.ask(upstream);
 
-        if (body.isPresent()) {
-          return body;
+        if (answer.isPresent()) {
+          return answer;
         }
       } catch (final IOException e) {
-        log.warn("The upstream {} could not be asked for {}: {}", upstream.url(), path, reason(e));
+        log.warn(
+            "The upstream {} could not be asked for {}: {}", upstream.url(), subject, reason(e));
         failure = e;
       }
     }
@@ -89,7 +116,23 @@ public class UpstreamClient {
     return Optional.empty();
   }
 
-  private Optional<InputStream> fetch(final Upstream upstream, final String path)
+  /**
+   * Asks one upstream for an address of its own.
+   *
+   * @param uri The address; the credentials of the upstream are sent to it
+   * @param headers The request headers; the answer is decompressed when they accept {@code gzip}
+   * @return empty when the upstream does not have the file
+   * @throws IOException when the upstream could not be asked or did not say
+   */
+  public Optional<UpstreamFile> fetch(
+      final Upstream upstream, final URI uri, final Map<String, String> headers)
+      throws IOException {
+
+    return this.fetch(upstream, () -> uri, headers);
+  }
+
+  private Optional<UpstreamFile> fetch(
+      final Upstream upstream, final Supplier<URI> uri, final Map<String, String> headers)
       throws IOException {
 
     final var client =
@@ -97,22 +140,29 @@ public class UpstreamClient {
             upstream.sslValidationDisabled(), upstream.connectTimeout(), Redirect.ALWAYS);
 
     try {
-      return bodyOf(client.send(request(upstream, path), BodyHandlers.ofInputStream()));
+      final var response =
+          client.send(request(upstream, uri, headers), BodyHandlers.ofInputStream());
+
+      return isFound(response)
+          ? Optional.of(fileOf(response, GZIP.equals(headers.get(ACCEPT_ENCODING))))
+          : Optional.empty();
     } catch (final InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new IOException("Interrupted while waiting for the upstream", e);
     }
   }
 
-  private static HttpRequest request(final Upstream upstream, final String path)
+  private static HttpRequest request(
+      final Upstream upstream, final Supplier<URI> uri, final Map<String, String> headers)
       throws IOException {
 
     try {
       final var builder =
-          HttpRequest.newBuilder(uriOf(upstream.url(), path))
+          HttpRequest.newBuilder(uri.get())
               .header("User-Agent", USER_AGENT)
               .timeout(RESPONSE_TIMEOUT)
               .GET();
+      headers.forEach(builder::header);
       final var credentials = upstream.credentials();
 
       if (credentials != null) {
@@ -140,32 +190,45 @@ public class UpstreamClient {
     return "Basic " + Base64.getEncoder().encodeToString(pair.getBytes(StandardCharsets.UTF_8));
   }
 
-  private static Optional<InputStream> bodyOf(final HttpResponse<InputStream> response)
-      throws IOException {
+  private static boolean isFound(final HttpResponse<InputStream> response) throws IOException {
 
     final var status = response.statusCode();
 
     if (status == OK) {
-      return fileOf(response);
+      return !isDirectory(response);
     }
 
     if (status < CLIENT_ERROR_FIRST || status > CLIENT_ERROR_LAST || TEMPORARY.contains(status)) {
       throw new IOException("The upstream answered " + status);
     }
 
-    return Optional.empty();
+    return false;
   }
 
   /** A directory is answered with a redirect to its listing, which is not the file asked for. */
-  private static Optional<InputStream> fileOf(final HttpResponse<InputStream> response)
-      throws IOException {
+  private static boolean isDirectory(final HttpResponse<InputStream> response) throws IOException {
 
-    if (response.uri().getPath().endsWith("/")) {
-      response.body().close();
-      return Optional.empty();
+    if (!response.uri().getPath().endsWith("/")) {
+      return false;
     }
 
-    return Optional.of(response.body());
+    response.body().close();
+
+    return true;
+  }
+
+  /** An encoding that was not asked for belongs to the file, such as a {@code .tar.gz}. */
+  private static UpstreamFile fileOf(
+      final HttpResponse<InputStream> response, final boolean acceptsGzip) throws IOException {
+
+    final var encoding = response.headers().firstValue("Content-Encoding").orElse("");
+
+    if (acceptsGzip && GZIP.equalsIgnoreCase(encoding)) {
+      return new UpstreamFile(new GZIPInputStream(response.body()), -1);
+    }
+
+    return new UpstreamFile(
+        response.body(), response.headers().firstValueAsLong("Content-Length").orElse(-1));
   }
 
   /** The guarded client names the refused address only in the cause. */
@@ -174,5 +237,12 @@ public class UpstreamClient {
     final var cause = e.getCause();
 
     return cause == null ? String.valueOf(e.getMessage()) : e.getMessage() + " (" + cause + ")";
+  }
+
+  /** Asks one upstream. */
+  @FunctionalInterface
+  public interface UpstreamCall<T> {
+
+    Optional<T> ask(Upstream upstream) throws IOException;
   }
 }

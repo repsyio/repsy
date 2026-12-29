@@ -16,6 +16,7 @@
 package io.repsy.protocols.docker.shared.proxy;
 
 import io.repsy.libs.proxy.http.GuardedHttpClientProvider;
+import io.repsy.libs.proxy.upstream.DigestCheckingInputStream;
 import io.repsy.libs.proxy.upstream.Upstream;
 import io.repsy.libs.proxy.upstream.UpstreamUnavailableException;
 import io.repsy.protocols.docker.shared.tag.dtos.ManifestDetails;

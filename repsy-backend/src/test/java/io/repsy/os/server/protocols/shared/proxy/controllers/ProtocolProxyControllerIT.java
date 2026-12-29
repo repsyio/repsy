@@ -236,7 +236,7 @@ class ProtocolProxyControllerIT extends AbstractIT {
   @Test
   @DisplayName("a format without a proxy refuses the switch and an upstream")
   void otherFormatsAreRefused() throws Exception {
-    this.repoName = this.seedRepo(RepoType.NPM, uniqueRepoName("proxy-npm")).getName();
+    this.repoName = this.seedRepo(RepoType.PYPI, uniqueRepoName("proxy-pypi")).getName();
 
     this.call(patch(this.path("/proxy")).content("{\"proxyEnabled\":true}"))
         .andExpect(status().isBadRequest())

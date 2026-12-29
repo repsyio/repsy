@@ -13,9 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.protocols.docker.shared.proxy;
+package io.repsy.libs.proxy.upstream;
 
-import io.repsy.libs.proxy.upstream.UpstreamUnavailableException;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -31,10 +30,10 @@ import java.util.Map;
  * length the check runs before the last bytes are handed out, so a reader of a wrong blob never
  * gets a complete one. An upstream that breaks off is an {@link UpstreamUnavailableException}.
  */
-final class DigestCheckingInputStream extends FilterInputStream {
+public final class DigestCheckingInputStream extends FilterInputStream {
 
   private static final Map<String, String> JAVA_ALGORITHMS =
-      Map.of("sha256", "SHA-256", "sha512", "SHA-512");
+      Map.of("sha1", "SHA-1", "sha256", "SHA-256", "sha384", "SHA-384", "sha512", "SHA-512");
   private static final int SKIP_BUFFER_SIZE = 8192;
 
   private final DigestInputStream hashing;
@@ -45,10 +44,11 @@ final class DigestCheckingInputStream extends FilterInputStream {
   private boolean matched;
 
   /**
-   * @param digest The expected digest, {@code sha256:} or {@code sha512:}
+   * @param digest The expected digest, the algorithm, a colon and the hash in hex
    * @param length The length of the content, negative when it is not known
    */
-  DigestCheckingInputStream(final InputStream content, final String digest, final long length) {
+  public DigestCheckingInputStream(
+      final InputStream content, final String digest, final long length) {
 
     final var source = new DigestInputStream(content, messageDigestOf(digest));
 

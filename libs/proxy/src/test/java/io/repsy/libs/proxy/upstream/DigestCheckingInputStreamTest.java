@@ -13,17 +13,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.protocols.docker.shared.proxy;
+package io.repsy.libs.proxy.upstream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.repsy.libs.proxy.upstream.UpstreamUnavailableException;
-import io.repsy.protocols.shared.utils.BlobDigests;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
@@ -34,7 +33,7 @@ import org.junit.jupiter.api.Test;
 class DigestCheckingInputStreamTest {
 
   private static final byte[] CONTENT = "content".getBytes(StandardCharsets.UTF_8);
-  private static final String DIGEST = "sha256:" + BlobDigests.sha256Hex(CONTENT);
+  private static final String DIGEST = "sha256:" + sha256Hex(CONTENT);
   private static final String WRONG = "sha256:" + "0".repeat(64);
 
   private static InputStream stream(final String digest, final long length) {
@@ -96,5 +95,13 @@ class DigestCheckingInputStreamTest {
   @DisplayName("does not start for an algorithm nobody supports")
   void needsASupportedAlgorithm() {
     assertThatThrownBy(() -> stream("nope:00", -1)).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  private static String sha256Hex(final byte[] content) {
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+    } catch (final NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
   }
 }

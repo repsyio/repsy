@@ -40,6 +40,11 @@ import { ProxyInfo } from './dtos/proxy-info';
 /** The most upstreams the section shows: the largest page of the API. */
 const PAGE_SIZE = 100;
 const EMPTY_CACHE: CacheStatsInfo = { totalSize: 0, filesCount: 0 };
+const URL_PLACEHOLDERS: Record<string, string> = {
+  maven: 'https://repo.maven.apache.org/maven2',
+  docker: 'https://registry-1.docker.io',
+  npm: 'https://registry.npmjs.org',
+};
 
 /** The upstreams a proxy repository reads missing files from, and the cache of what it read (RPS-2977). */
 @Component({
@@ -90,7 +95,7 @@ export class ProxyComponent implements OnInit {
   }
 
   get urlPlaceholder(): string {
-    return this.repoType === 'docker' ? 'https://registry-1.docker.io' : 'https://repo.maven.apache.org/maven2';
+    return URL_PLACEHOLDERS[this.repoType] ?? '';
   }
 
   get cacheSize(): string {
