@@ -95,7 +95,7 @@ public abstract class AbstractGoProtocolFacade<I> implements GoProtocolFacade {
   }
 
   @Override
-  public Resource download(final ProtocolContext context) {
+  public Resource download(final ProtocolContext context) throws IOException {
     final var repoInfo = ProtocolContextUtils.<I>getRepoInfo(context);
     final var path = decodePath(ProtocolContextUtils.getRelativePath(context).getPath());
 
@@ -108,6 +108,18 @@ public abstract class AbstractGoProtocolFacade<I> implements GoProtocolFacade {
     }
 
     return this.getResourceWithLegacyFallback(repoInfo, path);
+  }
+
+  @Override
+  public long getContentLength(final ProtocolContext context) throws IOException {
+
+    final var resource = this.download(context);
+
+    if (!resource.exists()) {
+      throw new ItemNotFoundException(ProtocolErrorCodes.ITEM_NOT_FOUND);
+    }
+
+    return resource.contentLength();
   }
 
   /**

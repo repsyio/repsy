@@ -175,7 +175,12 @@ public class UpstreamClient {
     }
   }
 
-  static URI uriOf(final String baseUrl, final String path) {
+  /**
+   * The address of a path below the URL of an upstream.
+   *
+   * @param path The path, not encoded
+   */
+  public static URI uriOf(final String baseUrl, final String path) {
 
     final var base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
     final var relative = path.startsWith("/") ? path.substring(1) : path;

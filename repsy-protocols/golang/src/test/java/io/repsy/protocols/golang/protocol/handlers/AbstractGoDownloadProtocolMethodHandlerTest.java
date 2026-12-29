@@ -27,6 +27,7 @@ import io.repsy.protocols.golang.protocol.GolangProtocolProvider;
 import io.repsy.protocols.golang.protocol.facades.contracts.GoProtocolFacade;
 import io.repsy.protocols.shared.repo.dtos.BaseRepoInfo;
 import io.repsy.protocols.shared.utils.BaseUrlParserProperties;
+import java.io.IOException;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -74,7 +75,7 @@ class AbstractGoDownloadProtocolMethodHandlerTest {
 
   @Test
   @DisplayName("an item the facade does not find is a 404 with a text/plain reason (RPS-1428)")
-  void notFoundIsPlainText() {
+  void notFoundIsPlainText() throws IOException {
     final var context = context(LIST_PATH);
     when(this.facade.download(context)).thenThrow(new ItemNotFoundException("itemNotFound"));
 
@@ -93,7 +94,7 @@ class AbstractGoDownloadProtocolMethodHandlerTest {
         "/example.com/mod/@v/v1.0.0.mod"
       })
   @DisplayName("the 404 of a file URL names no file, Spring would call it f.txt (RPS-1442)")
-  void notFoundNamesNoFile(final String path) {
+  void notFoundNamesNoFile(final String path) throws IOException {
     final var context = context(path);
     when(this.facade.download(context)).thenThrow(new ItemNotFoundException("itemNotFound"));
 
@@ -105,7 +106,7 @@ class AbstractGoDownloadProtocolMethodHandlerTest {
 
   @Test
   @DisplayName("a resource that does not exist is the same 404")
-  void missingResourceIsPlainText() {
+  void missingResourceIsPlainText() throws IOException {
     final var context = context("/example.com/mod/@v/v1.0.0.info");
     when(this.facade.download(context))
         .thenReturn(
@@ -124,7 +125,7 @@ class AbstractGoDownloadProtocolMethodHandlerTest {
 
   @Test
   @DisplayName("a found list is a 200 text/plain body")
-  void foundListIsOk() {
+  void foundListIsOk() throws IOException {
     final var context = context(LIST_PATH);
     when(this.facade.download(context)).thenReturn(new ByteArrayResource("v1.0.0".getBytes()));
 
@@ -143,7 +144,7 @@ class AbstractGoDownloadProtocolMethodHandlerTest {
         + " 'attachment; filename=\"v1.2.3+incompatible.zip\"'",
   })
   @DisplayName("the module files are named after themselves instead of f.txt (RPS-1389)")
-  void namesTheFile(final String path, final String expected) {
+  void namesTheFile(final String path, final String expected) throws IOException {
     final var context = context(path);
     when(this.facade.download(context)).thenReturn(new ByteArrayResource(new byte[] {1}));
 
@@ -156,7 +157,7 @@ class AbstractGoDownloadProtocolMethodHandlerTest {
   @ParameterizedTest
   @ValueSource(strings = {"/example.com/mod/@v/list", "/example.com/mod/@latest"})
   @DisplayName("the version list and @latest have no file name and get no header")
-  void listAndLatestHaveNoDisposition(final String path) {
+  void listAndLatestHaveNoDisposition(final String path) throws IOException {
     final var context = context(path);
     when(this.facade.download(context)).thenReturn(new ByteArrayResource(new byte[] {1}));
 

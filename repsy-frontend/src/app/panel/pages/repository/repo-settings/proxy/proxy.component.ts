@@ -44,6 +44,7 @@ const URL_PLACEHOLDERS: Record<string, string> = {
   maven: 'https://repo.maven.apache.org/maven2',
   docker: 'https://registry-1.docker.io',
   npm: 'https://registry.npmjs.org',
+  golang: 'https://proxy.golang.org',
 };
 
 /** The upstreams a proxy repository reads missing files from, and the cache of what it read (RPS-2977). */

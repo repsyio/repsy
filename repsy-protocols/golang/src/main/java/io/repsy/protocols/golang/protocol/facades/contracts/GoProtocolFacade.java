@@ -22,7 +22,15 @@ import org.springframework.core.io.Resource;
 
 public interface GoProtocolFacade {
 
-  Resource download(ProtocolContext context);
+  Resource download(ProtocolContext context) throws IOException;
+
+  /**
+   * The length of what {@link #download} answers, which is not opened for it: used to answer {@code
+   * HEAD}.
+   *
+   * @return a negative number when the length is not known
+   */
+  long getContentLength(ProtocolContext context) throws IOException;
 
   void upload(ProtocolContext context, InputStream inputStream, long contentLength)
       throws IOException;
