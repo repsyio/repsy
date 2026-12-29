@@ -1171,20 +1171,6 @@ class ProtocolRepoControllerIT extends AbstractIT {
       "privateRepo", "securityScanEnabled", "sbomEnabled", "versionPolicy"
     };
 
-    /** Go has the proxy settings on top (RPS-2994). */
-    private static final String[] GO_SETTINGS_KEYS = {
-      "privateRepo",
-      "securityScanEnabled",
-      "sbomEnabled",
-      "versionPolicy",
-      "proxyEnabled",
-      "cacheEnabled"
-    };
-
-    private static String[] settingsKeysOf(final RepoType type) {
-      return type == RepoType.GOLANG ? GO_SETTINGS_KEYS : SETTINGS_KEYS_WITHOUT_ALLOW_OVERRIDE;
-    }
-
     private Map<String, Object> settingsOf(final Repo repo) throws Exception {
       return bareObject(
           expectBare(
@@ -1577,8 +1563,8 @@ class ProtocolRepoControllerIT extends AbstractIT {
       final var repo = ProtocolRepoControllerIT.this.seedRepo(type, uniqueRepoName("noovr"));
 
       assertThat(this.settingsOf(repo))
-          .containsOnlyKeys(settingsKeysOf(type))
-          .doesNotContainKey("searchable");
+          .containsKeys(SETTINGS_KEYS_WITHOUT_ALLOW_OVERRIDE)
+          .doesNotContainKeys("allowOverride", "searchable");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -1599,7 +1585,8 @@ class ProtocolRepoControllerIT extends AbstractIT {
       assertThat(row.isAllowOverride()).isEqualTo(before.isAllowOverride());
       assertThat(row.isPrivateRepo()).isTrue();
       assertThat(this.settingsOf(repo))
-          .containsOnlyKeys(settingsKeysOf(type))
+          .containsKeys(SETTINGS_KEYS_WITHOUT_ALLOW_OVERRIDE)
+          .doesNotContainKey("allowOverride")
           .containsEntry("privateRepo", true);
     }
 

@@ -41,7 +41,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -155,9 +155,9 @@ class CargoHeadFallbackTest {
 
   @Test
   @DisplayName("a crate answers 200 with the headers of its GET and its length, without a download")
-  void crateExists() {
+  void crateExists() throws Exception {
     final var ctx = context(DOWNLOAD_PATH);
-    when(facade.getCrate(ctx)).thenReturn(new ByteArrayResource(new byte[] {1, 2, 3}));
+    when(facade.getCrateLength(ctx)).thenReturn(3L);
 
     final var response =
         download.handleHead(
@@ -174,10 +174,24 @@ class CargoHeadFallbackTest {
   }
 
   @Test
-  @DisplayName("a missing crate answers 404 with no Content-Disposition")
-  void crateMissing() {
+  @DisplayName("a crate whose length is not known answers 200 without a Content-Length")
+  void crateOfUnknownLength() throws Exception {
     final var ctx = context(DOWNLOAD_PATH);
-    when(facade.getCrate(ctx)).thenThrow(new ItemNotFoundException("crateNotFound"));
+    when(facade.getCrateLength(ctx)).thenReturn(-1L);
+
+    final var response =
+        download.handleHead(
+            ctx, new MockHttpServletRequest("HEAD", DOWNLOAD_PATH), new MockHttpServletResponse());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getHeaders().getContentLength()).isEqualTo(-1);
+  }
+
+  @Test
+  @DisplayName("a missing crate answers 404 with no Content-Disposition")
+  void crateMissing() throws Exception {
+    final var ctx = context(DOWNLOAD_PATH);
+    when(facade.getCrateLength(ctx)).thenThrow(new ItemNotFoundException("crateNotFound"));
 
     final var response =
         download.handleHead(
@@ -189,7 +203,7 @@ class CargoHeadFallbackTest {
 
   @Test
   @DisplayName("a sparse index file with entries answers 200 text/plain")
-  void indexExists() {
+  void indexExists() throws Exception {
     final var ctx = context("/se/rd/serde");
     when(facade.getIndexEntries(ctx)).thenReturn(List.of(mock(CrateIndexEntry.class)));
 
@@ -203,8 +217,22 @@ class CargoHeadFallbackTest {
   }
 
   @Test
+  @DisplayName("a sparse index file only an upstream has answers 200")
+  void upstreamIndexExists() throws Exception {
+    final var ctx = context("/se/rd/serde");
+    when(facade.findUpstreamIndex(ctx)).thenReturn(Optional.of(mock(Resource.class)));
+
+    final var response =
+        sparse.handleHead(
+            ctx, new MockHttpServletRequest("HEAD", "/se/rd/serde"), new MockHttpServletResponse());
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getBody()).isNull();
+  }
+
+  @Test
   @DisplayName("a sparse index file without entries answers 404")
-  void indexEmpty() {
+  void indexEmpty() throws Exception {
     final var ctx = context("/se/rd/serde");
     when(facade.getIndexEntries(ctx)).thenReturn(List.of());
 
@@ -230,7 +258,7 @@ class CargoHeadFallbackTest {
 
   @Test
   @DisplayName("a sparse index lookup that finds no crate answers 404 like its GET")
-  void indexLookupNotFound() {
+  void indexLookupNotFound() throws Exception {
     final var ctx = context("/se/rd/serde");
     when(facade.getIndexEntries(ctx)).thenThrow(new ItemNotFoundException("crateNotFound"));
 

@@ -44,6 +44,7 @@ const URL_PLACEHOLDERS: Record<string, string> = {
   maven: 'https://repo.maven.apache.org/maven2',
   docker: 'https://registry-1.docker.io',
   npm: 'https://registry.npmjs.org',
+  cargo: 'https://index.crates.io',
   golang: 'https://proxy.golang.org',
 };
 

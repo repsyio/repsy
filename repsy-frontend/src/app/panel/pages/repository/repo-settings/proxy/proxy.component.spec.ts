@@ -114,6 +114,7 @@ describe('ProxyComponent', () => {
 
   for (const [repoType, url] of [
     ['npm', 'https://registry.npmjs.org'],
+    ['cargo', 'https://index.crates.io'],
     ['golang', 'https://proxy.golang.org'],
   ]) {
     it(`names the ${repoType} registry and says that a published package is not mixed`, () => {

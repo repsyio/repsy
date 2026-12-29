@@ -103,6 +103,14 @@ public class CrateUtils {
     return Pair.of(crateName, versionName);
   }
 
+  /** The crate name of a download path as the client spelled it, not normalized. */
+  public static String extractRequestedCrateName(final ProtocolContext context) {
+
+    final var segments = splitPath(context);
+
+    return segments[segments.length - THREE];
+  }
+
   private static String[] splitPath(final ProtocolContext context) {
 
     return ProtocolContextUtils.getRelativePath(context).getPath().split("/");
