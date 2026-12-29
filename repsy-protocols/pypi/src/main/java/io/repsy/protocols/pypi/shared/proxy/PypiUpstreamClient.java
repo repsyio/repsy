@@ -16,6 +16,7 @@
 package io.repsy.protocols.pypi.shared.proxy;
 
 import io.repsy.libs.proxy.upstream.DigestCheckingInputStream;
+import io.repsy.libs.proxy.upstream.LimitedInputStream;
 import io.repsy.libs.proxy.upstream.Upstream;
 import io.repsy.libs.proxy.upstream.UpstreamClient;
 import io.repsy.libs.proxy.upstream.UpstreamFile;
@@ -43,6 +44,9 @@ public class PypiUpstreamClient {
               + " text/html;q=0.1",
           "Accept-Encoding",
           "gzip");
+
+  /** Far above every real index: that of {@code tf-nightly} has 1.5 MB (December 2026). */
+  private static final long MAX_INDEX_SIZE = 32L * 1024 * 1024;
 
   private final UpstreamClient upstreamClient;
   private final PypiIndexReader indexReader;
@@ -107,7 +111,7 @@ public class PypiUpstreamClient {
 
   private Optional<List<PypiIndexFile>> read(final UpstreamFile page) throws IOException {
 
-    try (var content = page.content()) {
+    try (var content = new LimitedInputStream(page.content(), MAX_INDEX_SIZE)) {
       return Optional.of(this.indexReader.read(content, page.uri()))
           .filter(files -> !files.isEmpty());
     }

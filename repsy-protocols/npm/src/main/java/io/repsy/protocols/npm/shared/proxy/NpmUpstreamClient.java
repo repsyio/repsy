@@ -16,6 +16,7 @@
 package io.repsy.protocols.npm.shared.proxy;
 
 import io.repsy.libs.proxy.upstream.DigestCheckingInputStream;
+import io.repsy.libs.proxy.upstream.LimitedInputStream;
 import io.repsy.libs.proxy.upstream.Upstream;
 import io.repsy.libs.proxy.upstream.UpstreamClient;
 import io.repsy.libs.proxy.upstream.UpstreamFile;
@@ -39,6 +40,9 @@ public class NpmUpstreamClient {
   private static final String FULL = "application/json";
   private static final String ABBREVIATED =
       "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8";
+
+  /** The document of {@code renovate}, one of the largest, has 79 MB (December 2026). */
+  private static final long MAX_PACKUMENT_SIZE = 128L * 1024 * 1024;
 
   private final UpstreamClient upstreamClient;
   private final ObjectMapper objectMapper;
@@ -75,7 +79,7 @@ public class NpmUpstreamClient {
   /** A document without versions is that of a package that was unpublished. */
   private Optional<Map<String, Object>> read(final UpstreamFile file) throws IOException {
 
-    try (var content = file.content()) {
+    try (var content = new LimitedInputStream(file.content(), MAX_PACKUMENT_SIZE)) {
       return Optional.of(this.objectMapper.readValue(content, PACKUMENT))
           .filter(packument -> packument.get(NpmConstants.VERSIONS) instanceof Map);
     } catch (final JacksonException e) {
