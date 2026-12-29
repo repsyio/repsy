@@ -15,6 +15,7 @@
  */
 package io.repsy.libs.proxy.upstream;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PushbackInputStream;
@@ -26,16 +27,15 @@ import java.util.Arrays;
  * (RPS-2997). For one without a checksum all that can be told is that it is a zip and that it came
  * to its end: one that breaks off is an {@link UpstreamUnavailableException}.
  */
-public final class UpstreamZipInputStream extends InputStream {
+@SuppressWarnings("java:S4929") // the wrapped stream reads whole blocks already
+public final class UpstreamZipInputStream extends FilterInputStream {
 
   private static final byte[] SIGNATURE = "PK".getBytes(StandardCharsets.US_ASCII);
 
-  private final InputStream content;
   private final long length;
-  private long count;
 
   private UpstreamZipInputStream(final InputStream content, final long length) {
-    this.content = content;
+    super(new LengthCheckingInputStream(content, length));
     this.length = length;
   }
 
@@ -69,45 +69,5 @@ public final class UpstreamZipInputStream extends InputStream {
   /** The announced length, negative when it is not known. */
   public long length() {
     return this.length;
-  }
-
-  @Override
-  public int read() throws IOException {
-
-    final var single = new byte[1];
-
-    return this.read(single, 0, 1) == -1 ? -1 : Byte.toUnsignedInt(single[0]);
-  }
-
-  @Override
-  public int read(final byte[] buffer, final int offset, final int size) throws IOException {
-
-    final var read = this.readUpstream(buffer, offset, size);
-
-    if (read > 0) {
-      this.count += read;
-    }
-
-    if (read == -1 && this.length >= 0 && this.count != this.length) {
-      throw new UpstreamUnavailableException(
-          "The upstream sent " + this.count + " of " + this.length + " bytes");
-    }
-
-    return read;
-  }
-
-  private int readUpstream(final byte[] buffer, final int offset, final int size)
-      throws UpstreamUnavailableException {
-
-    try {
-      return this.content.read(buffer, offset, size);
-    } catch (final IOException e) {
-      throw new UpstreamUnavailableException("The upstream broke off", e);
-    }
-  }
-
-  @Override
-  public void close() throws IOException {
-    this.content.close();
   }
 }

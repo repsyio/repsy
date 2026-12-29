@@ -101,18 +101,6 @@ public class RepoTxService {
    */
   private static final Set<RepoType> DIGEST_ONLY_PULL_SUPPORTED_TYPES = EnumSet.of(RepoType.DOCKER);
 
-  /** Repo types whose download falls back to the upstreams of a proxy repository (RPS-2977). */
-  private static final Set<RepoType> PROXY_SUPPORTED_TYPES =
-      EnumSet.of(
-          RepoType.MAVEN,
-          RepoType.DOCKER,
-          RepoType.NPM,
-          RepoType.CARGO,
-          RepoType.PYPI,
-          RepoType.GOLANG,
-          RepoType.HELM,
-          RepoType.NUGET);
-
   /** The most tags a Docker repo may exempt from its version policy (RPS-2785). */
   private static final int MAX_EXEMPT_TAGS = 20;
 
@@ -295,15 +283,6 @@ public class RepoTxService {
     }
   }
 
-  /**
-   * @throws BadRequestException {@code proxyUnsupported} when repos of this type have no proxy
-   */
-  public void requireProxySupport(final RepoType type) {
-    if (!PROXY_SUPPORTED_TYPES.contains(type)) {
-      throw new BadRequestException(ErrorConstants.PROXY_UNSUPPORTED);
-    }
-  }
-
   /** Switches the proxy of a repo; without a proxy there is nothing to cache (RPS-2977). */
   @Transactional
   public void updateProxyEnabled(final UUID repoId, final boolean proxyEnabled) {
@@ -323,7 +302,6 @@ public class RepoTxService {
   private void changeProxySettings(final UUID repoId, final Consumer<Repo> change) {
 
     final var repo = this.findRepoById(repoId);
-    this.requireProxySupport(Objects.requireNonNull(repo.getType()));
 
     final var before = settingsOf(repo);
     change.accept(repo);
@@ -482,8 +460,8 @@ public class RepoTxService {
             supportsPgp ? repoInfo.isPgpVerifyAllSignaturesEnabled() : null)
         .pgpKeyServerLookupEnabled(supportsPgp ? repoInfo.isPgpKeyServerLookupEnabled() : null)
         .digestOnlyPull(digestOnlyPullOf(repoInfo))
-        .proxyEnabled(proxySettingOf(repoInfo, repoInfo.isProxyEnabled()))
-        .cacheEnabled(proxySettingOf(repoInfo, repoInfo.isCacheEnabled()))
+        .proxyEnabled(repoInfo.isProxyEnabled())
+        .cacheEnabled(repoInfo.isCacheEnabled())
         .versionPolicy(
             io.repsy.os.generated.model.VersionPolicy.fromValue(repoInfo.getVersionPolicy().name()))
         .versionPattern(repoInfo.getVersionPattern())
@@ -583,11 +561,6 @@ public class RepoTxService {
   /** The version policy exempt tags of a Docker repo, null for any other type (RPS-2785). */
   private static @Nullable List<String> exemptTagsShownFor(final RepoInfo repoInfo) {
     return repoInfo.getType() == RepoType.DOCKER ? repoInfo.getVersionPolicyExemptTags() : null;
-  }
-
-  /** Null, so omitted from the answer, for a repo type that cannot be a proxy. */
-  private static @Nullable Boolean proxySettingOf(final RepoInfo repoInfo, final boolean value) {
-    return PROXY_SUPPORTED_TYPES.contains(repoInfo.getType()) ? value : null;
   }
 
   /** The digest-only pull setting of a Docker repo, null for any other type (RPS-2784). */

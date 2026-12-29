@@ -32,6 +32,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -54,11 +56,16 @@ public class UpstreamClient {
   private static final String ACCEPT_ENCODING = "Accept-Encoding";
   private static final String GZIP = "gzip";
   private static final int OK = 200;
+  private static final int PARTIAL_CONTENT = 206;
   private static final int CLIENT_ERROR_FIRST = 400;
   private static final int CLIENT_ERROR_LAST = 499;
 
   /** Request timeout and too many requests: the upstream did not say whether it has the file. */
   private static final Set<Integer> TEMPORARY = Set.of(408, 429);
+
+  /** RFC 9530 puts the value between colons; rubygems.org sends it in quotes. */
+  private static final Pattern SHA256_DIGEST =
+      Pattern.compile("(?i)sha-256=[:\"]?([a-z0-9+/]{43}=)");
 
   private final GuardedHttpClientProvider httpClients;
 
@@ -132,7 +139,50 @@ public class UpstreamClient {
     return this.fetch(upstream, () -> uri, headers);
   }
 
+  /**
+   * Asks one upstream for the end of a file that only grows, to bring a copy of it up to date.
+   *
+   * @param offset The first byte that is asked for
+   * @return empty when the upstream does not have the file, or not that much of it
+   * @throws IOException when the upstream could not be asked or did not say
+   */
+  public Optional<UpstreamTail> fetchTail(final Upstream upstream, final URI uri, final long offset)
+      throws IOException {
+
+    final var response = this.send(upstream, () -> uri, Map.of("Range", "bytes=" + offset + "-"));
+    final var partial = response.statusCode() == PARTIAL_CONTENT;
+
+    return partial || isFound(response, uri)
+        ? Optional.of(new UpstreamTail(fileOf(response, false), partial, sha256Of(response)))
+        : Optional.empty();
+  }
+
+  /** {@code Repr-Digest} (RFC 9530) or its predecessor {@code Digest}. */
+  private static @Nullable String sha256Of(final HttpResponse<InputStream> response) {
+
+    final var headers = response.headers();
+
+    return headers
+        .firstValue("Repr-Digest")
+        .or(() -> headers.firstValue("Digest"))
+        .map(SHA256_DIGEST::matcher)
+        .filter(Matcher::find)
+        .map(matcher -> matcher.group(1))
+        .orElse(null);
+  }
+
   private Optional<UpstreamFile> fetch(
+      final Upstream upstream, final Supplier<URI> uri, final Map<String, String> headers)
+      throws IOException {
+
+    final var response = this.send(upstream, uri, headers);
+
+    return isFound(response, uri.get())
+        ? Optional.of(fileOf(response, GZIP.equals(headers.get(ACCEPT_ENCODING))))
+        : Optional.empty();
+  }
+
+  private HttpResponse<InputStream> send(
       final Upstream upstream, final Supplier<URI> uri, final Map<String, String> headers)
       throws IOException {
 
@@ -141,12 +191,7 @@ public class UpstreamClient {
             upstream.sslValidationDisabled(), upstream.connectTimeout(), Redirect.ALWAYS);
 
     try {
-      final var request = request(upstream, uri, headers);
-      final var response = client.send(request, BodyHandlers.ofInputStream());
-
-      return isFound(response, request.uri())
-          ? Optional.of(fileOf(response, GZIP.equals(headers.get(ACCEPT_ENCODING))))
-          : Optional.empty();
+      return client.send(request(upstream, uri, headers), BodyHandlers.ofInputStream());
     } catch (final InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new IOException("Interrupted while waiting for the upstream", e);

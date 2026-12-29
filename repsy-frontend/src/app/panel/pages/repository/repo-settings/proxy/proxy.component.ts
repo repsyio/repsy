@@ -49,6 +49,7 @@ const URL_PLACEHOLDERS: Record<string, string> = {
   golang: 'https://proxy.golang.org',
   helm: 'https://prometheus-community.github.io/helm-charts',
   nuget: 'https://api.nuget.org/v3/index.json',
+  ruby: 'https://rubygems.org',
 };
 
 /** The upstreams a proxy repository reads missing files from, and the cache of what it read (RPS-2977). */

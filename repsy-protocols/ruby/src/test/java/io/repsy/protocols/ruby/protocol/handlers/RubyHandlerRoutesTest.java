@@ -165,6 +165,21 @@ class RubyHandlerRoutesTest {
   }
 
   @Test
+  @DisplayName("HEAD of the repository itself, a read that is not counted")
+  void repositoryCheck() {
+    final var handler = handler(AbstractRubyCompactIndexCheckProtocolMethodHandler.class);
+
+    assertRoute(
+        handler,
+        HttpMethod.HEAD,
+        Map.of(
+            "permission", Permission.READ, "writeOperation", false, "skipUsagePostProcessor", true),
+        "/",
+        "/names");
+    assertThat(matches(handler, "HEAD", "")).isTrue();
+  }
+
+  @Test
   @DisplayName("the index, gem and gemspec routes also answer HEAD, a read that is not counted")
   void head() {
     final var expected =

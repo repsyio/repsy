@@ -219,10 +219,9 @@ internals of the parent module.
 ### Proxy repositories (RPS-2977)
 
 A Maven, Docker (RPS-2991), npm (RPS-2992), Cargo (RPS-2995), PyPI (RPS-2993), Go (RPS-2994),
-Helm (RPS-2996) or NuGet (RPS-2997) repository can answer a file it does not hold from its upstreams
-(Maven Central, Docker Hub, npmjs.org, crates.io, pypi.org, proxy.golang.org, nuget.org, another
-registry). Other formats follow, one story each; until then `RepoTxService.requireProxySupport`
-answers 400 `proxyUnsupported` for them. The routes, schemas and codes are those of Repsy Cloud.
+Helm (RPS-2996), NuGet (RPS-2997) or Ruby (RPS-2998) repository can answer a file it does not hold
+from its upstreams (Maven Central, Docker Hub, npmjs.org, crates.io, pypi.org, proxy.golang.org,
+nuget.org, rubygems.org, another registry). The routes, schemas and codes are those of Repsy Cloud.
 
 - **Order of a download:** the repository, then its cache, then the active upstreams by `priority`.
   `MavenProtocolFacade.download` asks `MavenProxyService` only after the repository answered not
@@ -343,8 +342,34 @@ answers 400 `proxyUnsupported` for them. The routes, schemas and codes are those
   - `HEAD` of a package answers from the version list (`getNuPackageLength`) and never opens the
     file. The service index is always that of the repository; publish, search and autocomplete never
     ask an upstream. An id or version that is not valid is not asked for (`NuGetUpstreamNames`).
-- `UpstreamClient.firstAnswer`, `DigestCheckingInputStream` (both `libs/proxy`) and
-  `ProxyCacheService.storeWhileRead` are the building blocks for the next format.
+- **Ruby** (`RubyProxyService`, `RubyVersionsProxyService`; the compact index client is in
+  `repsy-protocols/ruby` `shared.proxy`, for Cloud too). An upstream has to have a compact index:
+  - A gem the repository holds is its own with every version and platform, also when all of them are
+    yanked, as for npm.
+  - `/versions` lists the gems of the upstreams too, because Bundler never asks for the `/info` of a
+    gem that is not in it. The file of each upstream is cached as it is, and joined with the lines of
+    the repository while it is served (`RubyVersionsMerger`): that of rubygems.org has 26 MB and is
+    never held in memory. The lines of the repository come first, so the file grows at its end only.
+    `ETag` is the MD5 of the body (Bundler before 2.5 compares them) and `Repr-Digest` its SHA-256,
+    so `Range` and `If-None-Match` work. The first time the file is passed on while it arrives,
+    without a digest: rubygems.org needs longer for it than Bundler waits for an answer. After
+    `PROXY_METADATA_TTL` only its end is asked for, and checked against the `Repr-Digest` of the
+    upstream (`fetchUpdatedVersions`); the whole file is fetched when that does not fit.
+  - `/info/<gem>` is served as the upstream wrote it, asked for again after `PROXY_METADATA_TTL`, and
+    cached with the URL of its upstream on a line before it, so the files come from there too.
+  - Names, versions and platforms can all hold dashes, so the gem of a file is looked up in the index
+    (`RubyGemNameUtils.candidatesOf`), the longest name first, up to a name the repository holds.
+  - A `.gem` is checked against the `checksum` of the index while it is streamed, and cached only
+    when it matches; one without a checksum is served but not cached. A gemspec
+    (`quick/Marshal.4.8`), which `gem install` reads, is cached when it inflates to its end.
+  - `HEAD` of the repository itself is 200 while the proxy is on, 404 otherwise
+    (`requiresCompactIndex`): RubyGems before 3.5 asks it whether there is a compact index, and reads
+    `specs.4.8.gz` when there is none, which would hide the upstream from `gem install`.
+  - `HEAD` of a file answers from the index. `/names`, `specs.4.8.gz` and its siblings and
+    `/api/v1/dependencies` (gone from rubygems.org) list the gems of the repository only, so `gem
+    search -r` and `gem outdated` do not see the upstream. Push and yank never ask an upstream.
+- `UpstreamClient.firstAnswer`, `DigestCheckingInputStream`, `LengthCheckingInputStream` (all
+  `libs/proxy`) and `ProxyCacheService.storeWhileRead` are the building blocks for the next format.
 - **A document of an upstream that is read into memory has a limit** (RPS-2999): wrap its content in
   `LimitedInputStream` (`libs/proxy`), which counts after gzip is unpacked, with a size of the format
   well above its largest real document. Above it the upstream cannot answer (502, or the old copy). A

@@ -119,6 +119,7 @@ describe('ProxyComponent', () => {
     ['golang', 'https://proxy.golang.org'],
     ['helm', 'https://prometheus-community.github.io/helm-charts'],
     ['nuget', 'https://api.nuget.org/v3/index.json'],
+    ['ruby', 'https://rubygems.org'],
   ]) {
     it(`names the ${repoType} registry and says that a published package is not mixed`, () => {
       const { component, find } = create(repoType);

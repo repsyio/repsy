@@ -69,7 +69,6 @@ public class ProxyService {
   @Transactional
   public ProxyItem create(final RepoInfo repoInfo, final ProxyForm form) {
 
-    this.repoTxService.requireProxySupport(repoInfo.getType());
     this.outboundUrlValidator.validate(form.getUrl());
 
     if (this.proxyRepository.existsByRepoIdAndUrl(repoInfo.getId(), form.getUrl())) {
