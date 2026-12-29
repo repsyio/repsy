@@ -24,8 +24,10 @@ import io.repsy.protocols.nuget.shared.dtos.NuGetServiceIndexResponse;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
+import tools.jackson.databind.node.ObjectNode;
 
 public interface NuGetProtocolFacade {
 
@@ -76,7 +78,43 @@ public interface NuGetProtocolFacade {
    */
   Resource getNuPackage(ProtocolContext context);
 
+  /**
+   * The length of what {@link #downloadNuPackage} would answer, without opening it.
+   *
+   * @return a negative number when the length is not known
+   */
+  default long getNuPackageLength(final ProtocolContext context) throws IOException {
+    return this.getNuPackage(context).contentLength();
+  }
+
   Resource downloadNuspec(ProtocolContext context);
 
   List<String> getPackageVersions(ProtocolContext context);
+
+  /**
+   * The registration index of a package only an upstream has, with the links of this repository.
+   * The pages of a large package are named in it and asked for on their own.
+   *
+   * @return empty when there is no such package, or the repository has it itself
+   */
+  default Optional<ObjectNode> findUpstreamRegistrationIndex(
+      final ProtocolContext context, final String baseUrl) throws IOException {
+    return Optional.empty();
+  }
+
+  /**
+   * A page {@link #findUpstreamRegistrationIndex} names.
+   *
+   * @param number The number of the page in the index, from 0
+   */
+  default Optional<ObjectNode> findUpstreamRegistrationPage(
+      final ProtocolContext context, final int number, final String baseUrl) throws IOException {
+    return Optional.empty();
+  }
+
+  /** The registration leaf of a version only an upstream has. */
+  default Optional<ObjectNode> findUpstreamRegistrationLeaf(
+      final ProtocolContext context, final String baseUrl) throws IOException {
+    return Optional.empty();
+  }
 }

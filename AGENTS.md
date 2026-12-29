@@ -218,9 +218,9 @@ internals of the parent module.
 
 ### Proxy repositories (RPS-2977)
 
-A Maven, Docker (RPS-2991), npm (RPS-2992), Cargo (RPS-2995), PyPI (RPS-2993) or Go (RPS-2994)
-repository can answer a file it does not hold from its upstreams (Maven Central, Docker Hub, npmjs.org,
-crates.io, pypi.org, proxy.golang.org, another registry). Other formats follow, one story each; until
+A Maven, Docker (RPS-2991), npm (RPS-2992), Cargo (RPS-2995), PyPI (RPS-2993), Go (RPS-2994)
+or NuGet (RPS-2997) repository can answer a file it does not hold from its upstreams (Maven Central,
+Docker Hub, npmjs.org, crates.io, pypi.org, proxy.golang.org, nuget.org, another registry). Other formats follow, one story each; until
 then `RepoTxService.requireProxySupport` answers 400 `proxyUnsupported` for them. The routes, schemas
 and codes are those of Repsy Cloud.
 
@@ -301,10 +301,29 @@ and codes are those of Repsy Cloud.
     the checksum database itself.
   - The protocol has no checksum for a zip; the go command checks it against `go.sum` and the
     checksum database. So a zip is cached when it starts like one and all of its announced length
-    arrived (`GoZipInputStream`); one without a length is served but not cached. Something else than
+    arrived (`UpstreamZipInputStream`); one without a length is served but not cached. Something else than
     a zip, such as a login page, is an upstream that cannot answer.
   - `HEAD` of a zip that is not cached answers from its `.info`, without a length, and never opens the
     zip (`getContentLength`).
+- **NuGet** (`NuGetProxyService`; the feed client is in `repsy-protocols/nuget` `shared.proxy`, for
+  Cloud too). An upstream has to be a v3 feed; v2 (`/api/v2`) is not supported:
+  - The URL of an upstream is that of its service index (`https://api.nuget.org/v3/index.json`). One
+    that does not end with `.json` is asked for as it is, then `<url>/v3/index.json` and
+    `<url>/index.json`, so `https://api.nuget.org` and `https://api.nuget.org/v3` work too. Without a
+    service index the upstream cannot answer (502). The service index is cached like metadata, and
+    the credentials go to the origin of the URL only, not to other hosts it names.
+  - A package the repository holds is its own with every version, as for npm. Another one belongs to
+    the first upstream that lists it: `NuGetUpstreamVersions` keeps which one, and the registration
+    and the files are read from that one only.
+  - The version list, the registration index and its pages are asked for again after
+    `PROXY_METADATA_TTL`. The registration is cached as the upstream wrote it, and every link names
+    this repository when it is served (`NuGetUpstreamRegistrationUtils`). Pages the upstream keeps
+    out of the index stay out of it: `/v3/registration/<id>/page/<number>.json`.
+  - A `.nupkg` is checked against the `packageHash` of its catalog entry while it is streamed (two
+    small requests before the first download). A feed without one gets the check of a Go zip.
+  - `HEAD` of a package answers from the version list (`getNuPackageLength`) and never opens the
+    file. The service index is always that of the repository; publish, search and autocomplete never
+    ask an upstream. An id or version that is not valid is not asked for (`NuGetUpstreamNames`).
 - `UpstreamClient.firstAnswer`, `DigestCheckingInputStream` (both `libs/proxy`) and
   `ProxyCacheService.storeWhileRead` are the building blocks for the next format.
 - **An upstream password is write-only** and encrypted with the key id `proxy` (`PROXY_ENCRYPT_KEY`);

@@ -13,9 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.repsy.protocols.golang.shared.proxy;
+package io.repsy.libs.proxy.upstream;
 
-import io.repsy.libs.proxy.upstream.UpstreamUnavailableException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PushbackInputStream;
@@ -23,11 +22,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 /**
- * The module zip of an upstream while it arrives (RPS-2994). The GOPROXY protocol has no checksum
- * for it, so all that can be told is that it is a zip and that it came to its end: one that breaks
- * off is an {@link UpstreamUnavailableException}.
+ * A zip of an upstream while it arrives, such as a Go module (RPS-2994) or a NuGet package
+ * (RPS-2997). For one without a checksum all that can be told is that it is a zip and that it came
+ * to its end: one that breaks off is an {@link UpstreamUnavailableException}.
  */
-public final class GoZipInputStream extends InputStream {
+public final class UpstreamZipInputStream extends InputStream {
 
   private static final byte[] SIGNATURE = "PK".getBytes(StandardCharsets.US_ASCII);
 
@@ -35,7 +34,7 @@ public final class GoZipInputStream extends InputStream {
   private final long length;
   private long count;
 
-  private GoZipInputStream(final InputStream content, final long length) {
+  private UpstreamZipInputStream(final InputStream content, final long length) {
     this.content = content;
     this.length = length;
   }
@@ -46,7 +45,8 @@ public final class GoZipInputStream extends InputStream {
    * @param length The announced length, negative when it is not known
    * @throws IOException when it is not a zip; the stream is closed then
    */
-  static GoZipInputStream open(final InputStream zip, final long length) throws IOException {
+  public static UpstreamZipInputStream open(final InputStream zip, final long length)
+      throws IOException {
 
     final var content = new PushbackInputStream(zip, SIGNATURE.length);
 
@@ -63,7 +63,7 @@ public final class GoZipInputStream extends InputStream {
       throw e;
     }
 
-    return new GoZipInputStream(content, length);
+    return new UpstreamZipInputStream(content, length);
   }
 
   /** The announced length, negative when it is not known. */

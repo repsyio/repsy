@@ -17,13 +17,13 @@ package io.repsy.os.server.protocols.golang.shared.proxy.services;
 
 import io.repsy.libs.proxy.upstream.Upstream;
 import io.repsy.libs.proxy.upstream.UpstreamUnavailableException;
+import io.repsy.libs.proxy.upstream.UpstreamZipInputStream;
 import io.repsy.os.server.protocols.shared.proxy.configs.ProxyProperties;
 import io.repsy.os.server.protocols.shared.proxy.services.ProxyCacheService;
 import io.repsy.os.server.protocols.shared.proxy.services.ProxyService;
 import io.repsy.os.shared.repo.dtos.RepoInfo;
 import io.repsy.protocols.golang.shared.proxy.GoProxyPath;
 import io.repsy.protocols.golang.shared.proxy.GoUpstreamClient;
-import io.repsy.protocols.golang.shared.proxy.GoZipInputStream;
 import io.repsy.protocols.shared.storage.StreamedResource;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -94,7 +94,7 @@ public class GoProxyService {
 
   /** Without a length nothing tells whether a zip is complete, so it is not cached. */
   private Resource serve(
-      final RepoInfo repoInfo, final GoProxyPath path, final GoZipInputStream zip) {
+      final RepoInfo repoInfo, final GoProxyPath path, final UpstreamZipInputStream zip) {
 
     final var content =
         repoInfo.isCacheEnabled() && zip.length() >= 0
