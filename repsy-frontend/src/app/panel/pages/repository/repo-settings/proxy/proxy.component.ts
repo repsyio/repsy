@@ -50,6 +50,7 @@ const EMPTY_CACHE: CacheStatsInfo = { totalSize: 0, filesCount: 0 };
 })
 export class ProxyComponent implements OnInit {
   @Input() repoName: string;
+  @Input() repoType: string;
 
   proxyEnabled = false;
   cacheEnabled = false;
@@ -86,6 +87,10 @@ export class ProxyComponent implements OnInit {
       error: () => {},
     });
     this.loadProxies();
+  }
+
+  get urlPlaceholder(): string {
+    return this.repoType === 'docker' ? 'https://registry-1.docker.io' : 'https://repo.maven.apache.org/maven2';
   }
 
   get cacheSize(): string {

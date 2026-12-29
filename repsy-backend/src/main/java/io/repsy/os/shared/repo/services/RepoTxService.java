@@ -102,7 +102,8 @@ public class RepoTxService {
   private static final Set<RepoType> DIGEST_ONLY_PULL_SUPPORTED_TYPES = EnumSet.of(RepoType.DOCKER);
 
   /** Repo types whose download falls back to the upstreams of a proxy repository (RPS-2977). */
-  private static final Set<RepoType> PROXY_SUPPORTED_TYPES = EnumSet.of(RepoType.MAVEN);
+  private static final Set<RepoType> PROXY_SUPPORTED_TYPES =
+      EnumSet.of(RepoType.MAVEN, RepoType.DOCKER);
 
   /** The most tags a Docker repo may exempt from its version policy (RPS-2785). */
   private static final int MAX_EXEMPT_TAGS = 20;

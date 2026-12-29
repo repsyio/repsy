@@ -92,9 +92,10 @@ describe('ProxyComponent', () => {
     reposApi.getRepoSettings.and.returnValue(of({ proxyEnabled, cacheEnabled }) as never);
   }
 
-  function create() {
+  function create(repoType = 'maven') {
     const fixture = TestBed.createComponent(ProxyComponent);
     fixture.componentInstance.repoName = REPO;
+    fixture.componentInstance.repoType = repoType;
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     const find = (id: string) => element.querySelector<HTMLElement>(`[data-testid="${id}"]`);
@@ -109,6 +110,18 @@ describe('ProxyComponent', () => {
     expect(element.querySelectorAll('[data-testid="proxy-row"]')).toHaveSize(2);
     expect(find('proxy-cache-files').textContent).toContain('3');
     expect(find('proxy-cache-storage').textContent).toContain('2');
+  });
+
+  it('explains the namespace of a Docker upstream, whose cache has no names to browse', () => {
+    const docker = create('docker');
+    const maven = create();
+
+    expect(docker.component.urlPlaceholder).toBe('https://registry-1.docker.io');
+    expect(docker.find('proxy-docker-hint')).not.toBeNull();
+    expect(docker.find('proxy-cache-browse')).toBeNull();
+    expect(maven.component.urlPlaceholder).toContain('maven');
+    expect(maven.find('proxy-docker-hint')).toBeNull();
+    expect(maven.find('proxy-cache-browse')).not.toBeNull();
   });
 
   it('asks for no cache numbers while the cache is off', () => {

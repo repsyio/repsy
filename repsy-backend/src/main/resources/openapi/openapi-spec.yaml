@@ -4550,8 +4550,8 @@ paths:
         - proxies
       operationId: updateProxy
       description: >-
-        A proxy repository answers a file it does not hold from its upstreams (Maven only, 400
-        `proxyUnsupported` for any other type). Every upstream keeps its own `active` flag. Disabling
+        A proxy repository answers a file it does not hold from its upstreams (Maven and Docker
+        only, 400 `proxyUnsupported` for any other type). Every upstream keeps its own `active` flag. Disabling
         the proxy disables the cache too.
       requestBody:
         content:
@@ -11045,13 +11045,13 @@ components:
         proxyEnabled:
           type: boolean
           description: >-
-            Maven only; omitted for any other repo type. Whether a file the repository does not hold
-            is read from its upstreams.
+            Maven and Docker only; omitted for any other repo type. Whether a file
+            the repository does not hold is read from its upstreams.
         cacheEnabled:
           type: boolean
           description: >-
-            Maven only; omitted for any other repo type. Whether the files read from the upstreams
-            are kept.
+            Maven and Docker only; omitted for any other repo type. Whether the
+            files read from the upstreams are kept.
         versionPolicy:
           $ref: "#/components/schemas/VersionPolicy"
         versionPattern:

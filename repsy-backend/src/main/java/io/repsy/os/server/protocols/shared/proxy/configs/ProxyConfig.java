@@ -18,11 +18,13 @@ package io.repsy.os.server.protocols.shared.proxy.configs;
 import io.repsy.libs.proxy.http.GuardedHttpClientProvider;
 import io.repsy.libs.proxy.http.OutboundUrlValidator;
 import io.repsy.libs.proxy.upstream.UpstreamClient;
+import io.repsy.protocols.docker.shared.proxy.DockerUpstreamClient;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import tools.jackson.databind.ObjectMapper;
 
-/** The shared upstream client of {@code libs/proxy} with the settings of this installation. */
+/** The shared upstream clients with the settings of this installation. */
 @Configuration
 @EnableConfigurationProperties(ProxyProperties.class)
 public class ProxyConfig {
@@ -33,7 +35,19 @@ public class ProxyConfig {
   }
 
   @Bean
-  UpstreamClient upstreamClient(final OutboundUrlValidator outboundUrlValidator) {
-    return new UpstreamClient(new GuardedHttpClientProvider(outboundUrlValidator));
+  GuardedHttpClientProvider guardedHttpClientProvider(
+      final OutboundUrlValidator outboundUrlValidator) {
+    return new GuardedHttpClientProvider(outboundUrlValidator);
+  }
+
+  @Bean
+  UpstreamClient upstreamClient(final GuardedHttpClientProvider httpClients) {
+    return new UpstreamClient(httpClients);
+  }
+
+  @Bean
+  DockerUpstreamClient dockerUpstreamClient(
+      final GuardedHttpClientProvider httpClients, final ObjectMapper objectMapper) {
+    return new DockerUpstreamClient(httpClients, objectMapper);
   }
 }

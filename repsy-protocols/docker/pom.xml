@@ -25,6 +25,11 @@
       <artifactId>oci</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <dependency>
+      <groupId>io.repsy.libs</groupId>
+      <artifactId>proxy</artifactId>
+      <version>${project.version}</version>
+    </dependency>
 
     <dependency>
       <groupId>tools.jackson.core</groupId>

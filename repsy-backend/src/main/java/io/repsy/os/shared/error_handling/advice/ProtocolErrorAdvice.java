@@ -28,6 +28,7 @@ import io.repsy.core.error_handling.exceptions.SignatureNotVerifiedException;
 import io.repsy.core.error_handling.exceptions.UnAuthorizedException;
 import io.repsy.core.web_error.ConstraintViolations;
 import io.repsy.core.web_error.MaskedPathRequest;
+import io.repsy.libs.proxy.upstream.UpstreamUnavailableException;
 import io.repsy.libs.storage.core.exceptions.InvalidStoragePathException;
 import io.repsy.libs.storage.core.exceptions.StorageUnavailableException;
 import io.repsy.os.shared.error_handling.services.ErrorResponseService;
@@ -244,6 +245,34 @@ public class ProtocolErrorAdvice {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)
         .contentType(this.errors.contentType(request))
         .body(this.errors.error(request, HttpStatus.NOT_FOUND, messageText, ex.getMessage()));
+  }
+
+  /**
+   * An upstream of a proxy repository that cannot answer is not a missing file: a client remembers
+   * a 404 and would not ask again (RPS-2977). An upstream that fails while its file is already on
+   * the way to the client cannot be answered any more: the exception is thrown on, for which the
+   * server closes the connection, or the client would wait for the rest.
+   */
+  @ExceptionHandler(UpstreamUnavailableException.class)
+  @Nullable ResponseEntity<Object> handleUpstreamUnavailable(
+      final UpstreamUnavailableException ex, final @Nullable HttpServletResponse response)
+      throws UpstreamUnavailableException {
+
+    log.warn("An upstream could not answer: {}", ex.getMessage());
+
+    if (response == null) {
+      return null;
+    }
+
+    if (response.isCommitted()) {
+      throw ex;
+    }
+
+    // The length of the file may be set already.
+    response.resetBuffer();
+    response.setContentLengthLong(0);
+
+    return ResponseEntity.status(HttpStatus.BAD_GATEWAY).build();
   }
 
   @ExceptionHandler(UnAuthorizedException.class)

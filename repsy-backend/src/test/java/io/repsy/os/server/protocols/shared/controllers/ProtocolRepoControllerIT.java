@@ -1150,13 +1150,15 @@ class ProtocolRepoControllerIT extends AbstractIT {
     private static final List<String> SETTINGS_FIELDS =
         List.of("privateRepo", "allowOverride", "releases", "snapshots", "securityScanEnabled");
 
-    /** What GET returns for a Docker repo: the settings above plus digestOnlyPull (RPS-2784). */
+    /** What GET returns for a Docker repo: the settings above plus its own and the proxy ones. */
     private static final String[] DOCKER_SETTINGS_KEYS = {
       "privateRepo",
       "allowOverride",
       "securityScanEnabled",
       "sbomEnabled",
       "digestOnlyPull",
+      "proxyEnabled",
+      "cacheEnabled",
       "versionPolicy",
       "versionPolicyExemptTags"
     };
