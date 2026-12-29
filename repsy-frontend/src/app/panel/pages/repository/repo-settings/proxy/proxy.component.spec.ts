@@ -117,6 +117,7 @@ describe('ProxyComponent', () => {
     ['cargo', 'https://index.crates.io'],
     ['pypi', 'https://pypi.org'],
     ['golang', 'https://proxy.golang.org'],
+    ['ruby', 'https://rubygems.org'],
   ]) {
     it(`names the ${repoType} registry and says that a published package is not mixed`, () => {
       const { component, find } = create(repoType);

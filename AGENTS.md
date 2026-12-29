@@ -218,10 +218,11 @@ internals of the parent module.
 
 ### Proxy repositories (RPS-2977)
 
-A Maven, Docker (RPS-2991), npm (RPS-2992), Cargo (RPS-2995), PyPI (RPS-2993) or Go (RPS-2994)
-repository can answer a file it does not hold from its upstreams (Maven Central, Docker Hub, npmjs.org,
-crates.io, pypi.org, proxy.golang.org, another registry). Other formats follow, one story each; until
-then `RepoTxService.requireProxySupport` answers 400 `proxyUnsupported` for them. The routes, schemas
+A Maven, Docker (RPS-2991), npm (RPS-2992), Cargo (RPS-2995), PyPI (RPS-2993), Go (RPS-2994) or
+Ruby (RPS-2998) repository can answer a file it does not hold from its upstreams (Maven Central,
+Docker Hub, npmjs.org, crates.io, pypi.org, proxy.golang.org, rubygems.org, another registry). Other
+formats follow, one story each; until then `RepoTxService.requireProxySupport` answers 400
+`proxyUnsupported` for them. The routes, schemas
 and codes are those of Repsy Cloud.
 
 - **Order of a download:** the repository, then its cache, then the active upstreams by `priority`.
@@ -305,8 +306,34 @@ and codes are those of Repsy Cloud.
     a zip, such as a login page, is an upstream that cannot answer.
   - `HEAD` of a zip that is not cached answers from its `.info`, without a length, and never opens the
     zip (`getContentLength`).
-- `UpstreamClient.firstAnswer`, `DigestCheckingInputStream` (both `libs/proxy`) and
-  `ProxyCacheService.storeWhileRead` are the building blocks for the next format.
+- **Ruby** (`RubyProxyService`, `RubyVersionsProxyService`; the compact index client is in
+  `repsy-protocols/ruby` `shared.proxy`, for Cloud too). An upstream has to have a compact index:
+  - A gem the repository holds is its own with every version and platform, also when all of them are
+    yanked, as for npm.
+  - `/versions` lists the gems of the upstreams too, because Bundler never asks for the `/info` of a
+    gem that is not in it. The file of each upstream is cached as it is, and joined with the lines of
+    the repository while it is served (`RubyVersionsMerger`): that of rubygems.org has 26 MB and is
+    never held in memory. The lines of the repository come first, so the file grows at its end only.
+    `ETag` is the MD5 of the body (Bundler before 2.5 compares them) and `Repr-Digest` its SHA-256,
+    so `Range` and `If-None-Match` work. The first time the file is passed on while it arrives,
+    without a digest: rubygems.org needs longer for it than Bundler waits for an answer. After
+    `PROXY_METADATA_TTL` only its end is asked for, and checked against the `Repr-Digest` of the
+    upstream (`fetchUpdatedVersions`); the whole file is fetched when that does not fit.
+  - `/info/<gem>` is served as the upstream wrote it, asked for again after `PROXY_METADATA_TTL`, and
+    cached with the URL of its upstream on a line before it, so the files come from there too.
+  - Names, versions and platforms can all hold dashes, so the gem of a file is looked up in the index
+    (`RubyGemNameUtils.candidatesOf`), the longest name first, up to a name the repository holds.
+  - A `.gem` is checked against the `checksum` of the index while it is streamed, and cached only
+    when it matches; one without a checksum is served but not cached. A gemspec
+    (`quick/Marshal.4.8`), which `gem install` reads, is cached when it inflates to its end.
+  - `HEAD` of the repository itself is 200 while the proxy is on, 404 otherwise
+    (`requiresCompactIndex`): RubyGems before 3.5 asks it whether there is a compact index, and reads
+    `specs.4.8.gz` when there is none, which would hide the upstream from `gem install`.
+  - `HEAD` of a file answers from the index. `/names`, `specs.4.8.gz` and its siblings and
+    `/api/v1/dependencies` (gone from rubygems.org) list the gems of the repository only, so `gem
+    search -r` and `gem outdated` do not see the upstream. Push and yank never ask an upstream.
+- `UpstreamClient.firstAnswer`, `DigestCheckingInputStream`, `LengthCheckingInputStream` (all
+  `libs/proxy`) and `ProxyCacheService.storeWhileRead` are the building blocks for the next format.
 - **An upstream password is write-only** and encrypted with the key id `proxy` (`PROXY_ENCRYPT_KEY`);
   without the key it is refused (400 `proxyEncryptKeyNotConfigured`).
 - Clearing the cache answers 202 and runs on the `maintenanceTaskExecutor`.

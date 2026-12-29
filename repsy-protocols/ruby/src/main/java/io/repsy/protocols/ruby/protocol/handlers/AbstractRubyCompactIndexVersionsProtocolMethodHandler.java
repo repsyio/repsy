@@ -19,10 +19,12 @@ import io.repsy.libs.protocol.router.PathParser;
 import io.repsy.libs.protocol.router.ProtocolContext;
 import io.repsy.protocols.ruby.protocol.RubyProtocolProvider;
 import io.repsy.protocols.ruby.protocol.facades.contracts.RubyProtocolFacade;
+import io.repsy.protocols.ruby.shared.proxy.RubyVersionsIndex;
 import io.repsy.protocols.shared.handlers.AbstractFacadeProtocolMethodHandler;
 import io.repsy.protocols.shared.handlers.HandlerRoute;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -48,9 +50,25 @@ public abstract class AbstractRubyCompactIndexVersionsProtocolMethodHandler
   public ResponseEntity<Object> handle(
       final ProtocolContext context,
       final HttpServletRequest request,
-      final HttpServletResponse response) {
+      final HttpServletResponse response)
+      throws IOException {
+    final var proxyIndex = this.facade.findProxyVersionsIndex(context);
+    if (proxyIndex.isPresent()) {
+      return answer(proxyIndex.get());
+    }
     final var body = this.facade.getVersionsIndex(context);
     return ResponseEntity.ok().contentType(MediaType.TEXT_PLAIN).body(body);
+  }
+
+  /** With the digests of the file Spring answers {@code If-None-Match} and {@code Range} itself. */
+  private static ResponseEntity<Object> answer(final RubyVersionsIndex index) {
+    final var ok = ResponseEntity.ok().contentType(MediaType.TEXT_PLAIN);
+    final var digests = index.digests();
+    if (digests != null) {
+      ok.eTag('"' + digests.md5() + '"')
+          .header("Repr-Digest", "sha-256=:" + digests.sha256() + ":");
+    }
+    return ok.body(index.content());
   }
 
   /** The headers of the {@code GET}; the index always exists and is not built. */

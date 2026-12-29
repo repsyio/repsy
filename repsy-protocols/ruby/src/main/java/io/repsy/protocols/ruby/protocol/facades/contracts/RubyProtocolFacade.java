@@ -16,9 +16,11 @@
 package io.repsy.protocols.ruby.protocol.facades.contracts;
 
 import io.repsy.libs.protocol.router.ProtocolContext;
+import io.repsy.protocols.ruby.shared.proxy.RubyVersionsIndex;
 import io.repsy.protocols.shared.utils.SpooledUpload;
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.core.io.Resource;
 
 public interface RubyProtocolFacade {
@@ -26,6 +28,24 @@ public interface RubyProtocolFacade {
   String getNames(ProtocolContext context);
 
   String getVersionsIndex(ProtocolContext context);
+
+  /**
+   * The {@code /versions} file of a proxy repository, which lists the gems of its upstreams too:
+   * Bundler never asks for the {@code /info} of a gem that is not in it (RPS-2998). Empty when
+   * {@link #getVersionsIndex} has everything there is.
+   */
+  default Optional<RubyVersionsIndex> findProxyVersionsIndex(final ProtocolContext context)
+      throws IOException {
+    return Optional.empty();
+  }
+
+  /**
+   * Whether only the compact index lists every gem of the repository, as in a proxy repository: the
+   * gems of its upstreams are not in {@code specs.4.8.gz} (RPS-2998).
+   */
+  default boolean requiresCompactIndex(final ProtocolContext context) {
+    return false;
+  }
 
   String getGemInfo(ProtocolContext context, String gemName);
 
