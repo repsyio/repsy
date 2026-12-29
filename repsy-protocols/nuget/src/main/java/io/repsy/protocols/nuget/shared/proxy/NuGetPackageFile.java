@@ -28,6 +28,9 @@ public record NuGetPackageFile(String packageId, String version) {
   private static final String NUPKG = ".nupkg";
   private static final String NUSPEC = ".nuspec";
 
+  /** The id, the version and the file name. */
+  private static final int PATH_PARTS = 3;
+
   /** Empty when the id or the version is not a valid one. */
   public static Optional<NuGetPackageFile> of(final String packageId, final String version) {
 
@@ -48,7 +51,7 @@ public record NuGetPackageFile(String packageId, String version) {
 
     final var parts = path.split("/", -1);
 
-    if (parts.length != 3) {
+    if (parts.length != PATH_PARTS) {
       return Optional.empty();
     }
 
