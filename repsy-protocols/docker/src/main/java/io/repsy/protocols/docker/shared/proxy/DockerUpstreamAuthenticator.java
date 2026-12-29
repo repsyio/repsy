@@ -15,8 +15,10 @@
  */
 package io.repsy.protocols.docker.shared.proxy;
 
+import io.repsy.libs.proxy.upstream.LimitedInputStream;
 import io.repsy.libs.proxy.upstream.Upstream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -48,6 +50,10 @@ import tools.jackson.databind.ObjectMapper;
 final class DockerUpstreamAuthenticator {
 
   private static final int MAX_TOKENS = 10_000;
+
+  /** Far above every real answer of a token service, which has a few kilobytes. */
+  private static final long MAX_ANSWER_SIZE = 1024L * 1024;
+
   private static final float LOAD_FACTOR = 0.75f;
   private static final int INITIAL_CAPACITY = 16;
 
@@ -123,15 +129,17 @@ final class DockerUpstreamAuthenticator {
 
     final var tokenUri = tokenUri(image, challenge);
     final var request = DockerUpstreamClient.request(tokenUri, authorization(upstream, tokenUri));
-    final var response = client.send(request, BodyHandlers.ofString());
+    final var response = client.send(request, BodyHandlers.ofInputStream());
 
-    if (response.statusCode() != OK) {
-      DockerUpstreamClient.requireRefusal(response.statusCode());
-      log.warn("The token service of {} answered {}", upstream.url(), response.statusCode());
-      return Optional.empty();
+    try (var body = new LimitedInputStream(response.body(), MAX_ANSWER_SIZE)) {
+      if (response.statusCode() != OK) {
+        DockerUpstreamClient.requireRefusal(response.statusCode());
+        log.warn("The token service of {} answered {}", upstream.url(), response.statusCode());
+        return Optional.empty();
+      }
+
+      return Optional.of(this.tokenOf(body));
     }
-
-    return Optional.of(this.tokenOf(response.body()));
   }
 
   private static URI tokenUri(final DockerUpstreamUrl image, final String challenge)
@@ -184,7 +192,7 @@ final class DockerUpstreamAuthenticator {
     return basic(credentials);
   }
 
-  private Token tokenOf(final String body) throws IOException {
+  private Token tokenOf(final InputStream body) throws IOException {
 
     final JsonNode answer;
 

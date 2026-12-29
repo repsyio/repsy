@@ -16,6 +16,7 @@
 package io.repsy.protocols.cargo.shared.proxy;
 
 import io.repsy.libs.proxy.upstream.DigestCheckingInputStream;
+import io.repsy.libs.proxy.upstream.LimitedInputStream;
 import io.repsy.libs.proxy.upstream.Upstream;
 import io.repsy.libs.proxy.upstream.UpstreamClient;
 import io.repsy.libs.proxy.upstream.UpstreamFile;
@@ -40,6 +41,9 @@ public class CargoUpstreamClient {
   private static final Map<String, String> INDEX_HEADERS = Map.of("Accept-Encoding", "gzip");
   private static final Pattern SHA256 = Pattern.compile("[0-9a-fA-F]{64}");
   private static final Pattern TEMPLATE = Pattern.compile("\\S+");
+
+  /** Far above every real index: that of {@code windows-sys} has 0.5 MB (December 2026). */
+  private static final long MAX_INDEX_SIZE = 16L * 1024 * 1024;
 
   private final UpstreamClient upstreamClient;
   private final ObjectMapper objectMapper;
@@ -98,7 +102,7 @@ public class CargoUpstreamClient {
       return Optional.empty();
     }
 
-    try (var content = file.get().content()) {
+    try (var content = new LimitedInputStream(file.get().content(), MAX_INDEX_SIZE)) {
       return Optional.of(new String(content.readAllBytes(), StandardCharsets.UTF_8));
     }
   }

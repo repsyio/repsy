@@ -342,4 +342,16 @@ class PypiUpstreamClientTest {
         .contains("<a href=\"https://repsy.example/pypi/demo/-/old.zip\">old.zip</a>")
         .doesNotContain("https://f/");
   }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"{\"files\":[]", "<html>"})
+  @DisplayName("an index above the limit is an upstream that cannot answer, JSON or HTML")
+  void oversizedIndex(final String start) {
+    this.answer("/simple/demo/", 200, start + " ".repeat(33 * 1024 * 1024) + "}");
+
+    assertThatThrownBy(() -> this.index("/simple"))
+        .isInstanceOf(UpstreamUnavailableException.class)
+        .rootCause()
+        .hasMessageContaining("more than");
+  }
 }
