@@ -44,6 +44,8 @@ import org.springframework.stereotype.Service;
 public class RubyProxyService {
 
   private static final String GEM_EXTENSION = ".gem";
+  private static final String GEMS = "gems";
+  private static final String GEMSPECS = "gemspecs";
 
   private final ProxyService proxyService;
   private final ProxyCacheService proxyCacheService;
@@ -139,7 +141,7 @@ public class RubyProxyService {
       final RepoInfo repoInfo, final List<String> gemNames, final String filename)
       throws IOException {
 
-    final var cached = this.findCached(repoInfo, "gems/", gemNames, filename);
+    final var cached = this.findCached(repoInfo, GEMS, gemNames, filename);
 
     if (cached.isPresent()) {
       return cached;
@@ -151,15 +153,14 @@ public class RubyProxyService {
         ? Optional.empty()
         : this.upstreamClient
             .fetchGem(this.upstreamsOf(repoInfo), gem.get())
-            .map(
-                file -> this.serve(repoInfo, "gems/" + gem.get().gemName() + "/" + filename, file));
+            .map(file -> this.serve(repoInfo, filePath(GEMS, gem.get().gemName(), filename), file));
   }
 
   /** Whether {@link #findGem} would find the file, without a download. */
   public boolean hasGem(final RepoInfo repoInfo, final List<String> gemNames, final String filename)
       throws IOException {
 
-    return this.findCached(repoInfo, "gems/", gemNames, filename).isPresent()
+    return this.findCached(repoInfo, GEMS, gemNames, filename).isPresent()
         || this.findIndexedGem(repoInfo, gemNames, fullNameOf(filename)).isPresent();
   }
 
@@ -189,7 +190,7 @@ public class RubyProxyService {
       final RepoInfo repoInfo, final List<String> gemNames, final String fullName)
       throws IOException {
 
-    final var cached = this.findCached(repoInfo, "gemspecs/", gemNames, fullName);
+    final var cached = this.findCached(repoInfo, GEMSPECS, gemNames, fullName);
 
     if (cached.isPresent()) {
       return Optional.of(cached.get().getContentAsByteArray());
@@ -204,7 +205,7 @@ public class RubyProxyService {
     final var gemspec = this.upstreamClient.fetchGemspec(this.upstreamsOf(repoInfo), gem.get());
 
     if (repoInfo.isCacheEnabled()) {
-      final var path = "gemspecs/" + gem.get().gemName() + "/" + fullName;
+      final var path = filePath(GEMSPECS, gem.get().gemName(), fullName);
 
       gemspec.ifPresent(
           content ->
@@ -225,7 +226,7 @@ public class RubyProxyService {
             .flatMap(
                 gemName ->
                     this.proxyCacheService
-                        .find(repoInfo, directory + gemName + "/" + filename)
+                        .find(repoInfo, filePath(directory, gemName, filename))
                         .stream())
             .findFirst()
         : Optional.empty();
@@ -262,6 +263,11 @@ public class RubyProxyService {
 
   private List<Upstream> upstreamsOf(final RepoInfo repoInfo) {
     return this.proxyService.findActiveUpstreams(repoInfo.getId());
+  }
+
+  private static String filePath(
+      final String directory, final String gemName, final String filename) {
+    return String.join("/", directory, gemName, filename);
   }
 
   private static String infoPath(final String gemName) {

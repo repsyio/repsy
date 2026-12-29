@@ -65,7 +65,7 @@ public class UpstreamClient {
 
   /** RFC 9530 puts the value between colons; rubygems.org sends it in quotes. */
   private static final Pattern SHA256_DIGEST =
-      Pattern.compile("(?i)sha-256=[:\"]?([A-Za-z0-9+/]{43}=)");
+      Pattern.compile("(?i)sha-256=[:\"]?([a-z0-9+/]{43}=)");
 
   private final GuardedHttpClientProvider httpClients;
 

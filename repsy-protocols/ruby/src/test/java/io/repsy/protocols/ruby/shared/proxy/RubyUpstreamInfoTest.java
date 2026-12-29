@@ -29,8 +29,13 @@ class RubyUpstreamInfoTest {
       new RubyUpstreamInfo(
           "x-2fa",
           URL,
-          "---\n1.0 rack:>= 1|checksum:%s,ruby:>= 3.0\n1.0-x86_64-linux |checksum:%s\n2.0 |ruby:>= 3\n"
-              .formatted(HASH, "b".repeat(64)));
+          String.join(
+              "\n",
+              "---",
+              "1.0 rack:>= 1|checksum:" + HASH + ",ruby:>= 3.0",
+              "1.0-x86_64-linux |checksum:" + "b".repeat(64),
+              "2.0 |ruby:>= 3",
+              ""));
 
   @Test
   @DisplayName("names the version, the platform and the checksum of a file")

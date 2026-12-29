@@ -62,6 +62,7 @@ public record RubyVersionsMerger(Set<String> localNames, String localLines) {
    *
    * @param files The files of the upstreams, first wins, not empty
    */
+  @SuppressWarnings("java:S4790") // Bundler before 2.5 compares the ETag with the MD5 of the body
   public RubyVersionsIndex merge(final List<Resource> files) throws IOException {
 
     final var md5 = DigestUtils.getMd5Digest();

@@ -168,8 +168,8 @@ class RubyProxyIT extends AbstractIT {
   }
 
   private static String line(final String version) {
-    return "%s rack:>= 1|checksum:%s,ruby:>= 3.0\n"
-        .formatted(version, DigestUtils.sha256Hex(CONTENT));
+    return "%s rack:>= 1|checksum:%s,ruby:>= 3.0".formatted(version, DigestUtils.sha256Hex(CONTENT))
+        + '\n';
   }
 
   private static byte[] deflate(final byte[] bytes) throws IOException {
