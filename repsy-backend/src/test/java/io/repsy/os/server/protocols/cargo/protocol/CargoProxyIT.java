@@ -361,7 +361,7 @@ class CargoProxyIT extends AbstractIT {
     assertThat(this.pull("/api/v1/crates?q=my-crate").getContentAsString())
         .doesNotContain("my-crate");
     assertThat(this.call(delete(this.url("/api/v1/crates/my-crate/1.0.0/yank"))).getStatus())
-        .isEqualTo(404);
+        .isEqualTo(400);
     assertThat(this.requests).isEmpty();
   }
 
