@@ -16,11 +16,13 @@
 package io.repsy.libs.proxy.upstream;
 
 import java.io.InputStream;
+import java.net.URI;
 
 /**
  * A file an upstream answers with.
  *
  * @param content The body, to be closed by the caller
  * @param length The length of the body, negative when it is not known
+ * @param uri The address that answered, after every redirect
  */
-public record UpstreamFile(InputStream content, long length) {}
+public record UpstreamFile(InputStream content, long length, URI uri) {}

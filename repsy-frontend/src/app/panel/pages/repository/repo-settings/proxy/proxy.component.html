@@ -79,7 +79,7 @@
           ghcr.io/astral-sh/uv. Docker Hub without a path has the official images.
         </span>
       }
-      @if (['npm', 'cargo'].includes(repoType)) {
+      @if (['npm', 'cargo', 'pypi'].includes(repoType)) {
         <span data-testid="proxy-own-package-hint">
           A package that is published here is served from here only, never mixed with one of the same name upstream.
         </span>

@@ -21,6 +21,7 @@ import io.repsy.libs.proxy.upstream.UpstreamClient;
 import io.repsy.protocols.cargo.shared.proxy.CargoUpstreamClient;
 import io.repsy.protocols.docker.shared.proxy.DockerUpstreamClient;
 import io.repsy.protocols.npm.shared.proxy.NpmUpstreamClient;
+import io.repsy.protocols.pypi.shared.proxy.PypiUpstreamClient;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -63,5 +64,11 @@ public class ProxyConfig {
   CargoUpstreamClient cargoUpstreamClient(
       final UpstreamClient upstreamClient, final ObjectMapper objectMapper) {
     return new CargoUpstreamClient(upstreamClient, objectMapper);
+  }
+
+  @Bean
+  PypiUpstreamClient pypiUpstreamClient(
+      final UpstreamClient upstreamClient, final ObjectMapper objectMapper) {
+    return new PypiUpstreamClient(upstreamClient, objectMapper);
   }
 }

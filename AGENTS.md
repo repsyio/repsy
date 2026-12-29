@@ -218,8 +218,9 @@ internals of the parent module.
 
 ### Proxy repositories (RPS-2977)
 
-A Maven, Docker (RPS-2991), npm (RPS-2992) or Cargo (RPS-2995) repository can answer a file it does not
-hold from its upstreams (Maven Central, Docker Hub, npmjs.org, crates.io, another registry). Other formats follow, one story each; until then `RepoTxService.requireProxySupport`
+A Maven, Docker (RPS-2991), npm (RPS-2992), Cargo (RPS-2995) or PyPI (RPS-2993) repository can answer
+a file it does not hold from its upstreams (Maven Central, Docker Hub, npmjs.org, crates.io, pypi.org,
+another registry). Other formats follow, one story each; until then `RepoTxService.requireProxySupport`
 answers 400 `proxyUnsupported` for them. The routes, schemas and codes are those of Repsy Cloud.
 
 - **Order of a download:** the repository, then its cache, then the active upstreams by `priority`.
@@ -277,6 +278,19 @@ answers 400 `proxyUnsupported` for them. The routes, schemas and codes are those
     without a checksum is served but not cached. It is not counted as a download.
   - `HEAD` of a crate answers from the index (`getCrateLength`) and never opens the file. Publish,
     search, yank and owners never ask an upstream.
+- **PyPI** (`PypiProxyService`; the index client is in `repsy-protocols/pypi` `shared.proxy`, for
+  Cloud too):
+  - A project the repository holds is its own with every release, as for npm.
+  - The URL of an upstream is that of the registry (`https://pypi.org`) or of its index
+    (`https://pypi.org/simple`). When `<url>/simple/<project>/` is not there and the URL has a path,
+    `<url>/<project>/` is asked too (`https://download.pytorch.org/whl/cpu`).
+  - The index is read as JSON (PEP 691) or HTML (PEP 503) and cached as `PypiIndexFile` rows with the
+    addresses of the upstream; it is asked for again after `PROXY_METADATA_TTL`. A client always gets
+    HTML whose links name this repository, with `requires-python`, `yanked` and the PEP 658 metadata
+    attributes. The list of all projects (`/simple/`) is that of the repository only.
+  - A file, or its `.metadata` file, is found through the index, checked against the hash there while
+    it is streamed, and cached only when it matches; one without a hash is served but not cached.
+  - `HEAD` of a file answers from the index (`getArchiveFileLength`) and never opens the file.
 - `UpstreamClient.firstAnswer`, `DigestCheckingInputStream` (both `libs/proxy`) and
   `ProxyCacheService.storeWhileRead` are the building blocks for the next format.
 - **An upstream password is write-only** and encrypted with the key id `proxy` (`PROXY_ENCRYPT_KEY`);
