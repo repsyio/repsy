@@ -53,7 +53,8 @@ public abstract class AbstractGoDownloadProtocolMethodHandler
   public ResponseEntity<Object> handle(
       final ProtocolContext context,
       final HttpServletRequest request,
-      final HttpServletResponse response) {
+      final HttpServletResponse response)
+      throws IOException {
 
     try {
       final var resource = this.facade.download(context);
@@ -81,13 +82,10 @@ public abstract class AbstractGoDownloadProtocolMethodHandler
       throws IOException {
 
     try {
-      final var resource = this.facade.download(context);
+      final var length = this.facade.getContentLength(context);
+      final var answer = GoDownloadResponses.ok(context);
 
-      if (!resource.exists()) {
-        return GoDownloadResponses.notFound().build();
-      }
-
-      return GoDownloadResponses.ok(context).contentLength(resource.contentLength()).build();
+      return length < 0 ? answer.build() : answer.contentLength(length).build();
     } catch (final ItemNotFoundException _) {
       return GoDownloadResponses.notFound().build();
     }

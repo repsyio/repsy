@@ -46,6 +46,7 @@ const URL_PLACEHOLDERS: Record<string, string> = {
   npm: 'https://registry.npmjs.org',
   cargo: 'https://index.crates.io',
   pypi: 'https://pypi.org',
+  golang: 'https://proxy.golang.org',
 };
 
 /** The upstreams a proxy repository reads missing files from, and the cache of what it read (RPS-2977). */

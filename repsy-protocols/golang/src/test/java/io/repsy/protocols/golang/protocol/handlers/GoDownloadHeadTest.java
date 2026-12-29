@@ -17,6 +17,7 @@ package io.repsy.protocols.golang.protocol.handlers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -105,6 +106,7 @@ class GoDownloadHeadTest {
       throws Exception {
     final var context = context(MOD + file);
     when(this.facade.download(context)).thenReturn(new ByteArrayResource(new byte[] {1, 2, 3, 4}));
+    when(this.facade.getContentLength(context)).thenReturn(4L);
 
     final var head = this.get.handleHead(context, null, null);
     final var getResponse = this.get.handle(context, null, null);
@@ -126,6 +128,8 @@ class GoDownloadHeadTest {
   void missingFileMirrorsGet(final String file) throws Exception {
     final var context = context(MOD + file);
     when(this.facade.download(context)).thenThrow(new ItemNotFoundException("itemNotFound"));
+    when(this.facade.getContentLength(context))
+        .thenThrow(new ItemNotFoundException("itemNotFound"));
 
     final var head = this.get.handleHead(context, null, null);
     final var getResponse = this.get.handle(context, null, null);
@@ -139,20 +143,15 @@ class GoDownloadHeadTest {
   }
 
   @Test
-  @DisplayName("a resource that does not exist is the same 404")
-  void missingResource() throws Exception {
-    final var context = context(MOD + "v1.0.0.info");
-    when(this.facade.download(context))
-        .thenReturn(
-            new ByteArrayResource(new byte[0]) {
-              @Override
-              public boolean exists() {
-                return false;
-              }
-            });
+  @DisplayName("a file whose length is not known answers no Content-Length and is not opened")
+  void unknownLength() throws Exception {
+    final var context = context(MOD + "v1.0.0.zip");
+    when(this.facade.getContentLength(context)).thenReturn(-1L);
 
     final var head = this.get.handleHead(context, null, null);
 
-    assertThat(head.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(head.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(head.getHeaders().containsHeader(HttpHeaders.CONTENT_LENGTH)).isFalse();
+    verify(this.facade, never()).download(context);
   }
 }

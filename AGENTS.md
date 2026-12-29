@@ -218,10 +218,11 @@ internals of the parent module.
 
 ### Proxy repositories (RPS-2977)
 
-A Maven, Docker (RPS-2991), npm (RPS-2992), Cargo (RPS-2995) or PyPI (RPS-2993) repository can answer
-a file it does not hold from its upstreams (Maven Central, Docker Hub, npmjs.org, crates.io, pypi.org,
-another registry). Other formats follow, one story each; until then `RepoTxService.requireProxySupport`
-answers 400 `proxyUnsupported` for them. The routes, schemas and codes are those of Repsy Cloud.
+A Maven, Docker (RPS-2991), npm (RPS-2992), Cargo (RPS-2995), PyPI (RPS-2993) or Go (RPS-2994)
+repository can answer a file it does not hold from its upstreams (Maven Central, Docker Hub, npmjs.org,
+crates.io, pypi.org, proxy.golang.org, another registry). Other formats follow, one story each; until
+then `RepoTxService.requireProxySupport` answers 400 `proxyUnsupported` for them. The routes, schemas
+and codes are those of Repsy Cloud.
 
 - **Order of a download:** the repository, then its cache, then the active upstreams by `priority`.
   `MavenProtocolFacade.download` asks `MavenProxyService` only after the repository answered not
@@ -291,6 +292,19 @@ answers 400 `proxyUnsupported` for them. The routes, schemas and codes are those
   - A file, or its `.metadata` file, is found through the index, checked against the hash there while
     it is streamed, and cached only when it matches; one without a hash is served but not cached.
   - `HEAD` of a file answers from the index (`getArchiveFileLength`) and never opens the file.
+- **Go** (`GoProxyService`; the module proxy client is in `repsy-protocols/golang` `shared.proxy`, for
+  Cloud too). An upstream has to speak the GOPROXY protocol:
+  - A module the repository holds is its own with every version, as for npm.
+  - `@v/list`, `@latest` and the `.info` of a version query (a branch name, `v1`) are asked for again
+    after `PROXY_METADATA_TTL`; the files of a canonical version never are (`GoProxyPath.changing`).
+    A path the protocol does not have, such as `/sumdb/`, is not asked for: the go command then asks
+    the checksum database itself.
+  - The protocol has no checksum for a zip; the go command checks it against `go.sum` and the
+    checksum database. So a zip is cached when it starts like one and all of its announced length
+    arrived (`GoZipInputStream`); one without a length is served but not cached. Something else than
+    a zip, such as a login page, is an upstream that cannot answer.
+  - `HEAD` of a zip that is not cached answers from its `.info`, without a length, and never opens the
+    zip (`getContentLength`).
 - `UpstreamClient.firstAnswer`, `DigestCheckingInputStream` (both `libs/proxy`) and
   `ProxyCacheService.storeWhileRead` are the building blocks for the next format.
 - **An upstream password is write-only** and encrypted with the key id `proxy` (`PROXY_ENCRYPT_KEY`);

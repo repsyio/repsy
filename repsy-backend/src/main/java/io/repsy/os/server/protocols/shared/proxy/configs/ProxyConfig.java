@@ -20,6 +20,7 @@ import io.repsy.libs.proxy.http.OutboundUrlValidator;
 import io.repsy.libs.proxy.upstream.UpstreamClient;
 import io.repsy.protocols.cargo.shared.proxy.CargoUpstreamClient;
 import io.repsy.protocols.docker.shared.proxy.DockerUpstreamClient;
+import io.repsy.protocols.golang.shared.proxy.GoUpstreamClient;
 import io.repsy.protocols.npm.shared.proxy.NpmUpstreamClient;
 import io.repsy.protocols.pypi.shared.proxy.PypiUpstreamClient;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -52,6 +53,11 @@ public class ProxyConfig {
   DockerUpstreamClient dockerUpstreamClient(
       final GuardedHttpClientProvider httpClients, final ObjectMapper objectMapper) {
     return new DockerUpstreamClient(httpClients, objectMapper);
+  }
+
+  @Bean
+  GoUpstreamClient goUpstreamClient(final UpstreamClient upstreamClient) {
+    return new GoUpstreamClient(upstreamClient);
   }
 
   @Bean
