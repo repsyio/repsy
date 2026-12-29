@@ -122,7 +122,8 @@ class RubyVersionsMergerTest {
 
     assertThat(index.digests()).isNull();
     try (var content = index.content().getInputStream()) {
-      assertThat(content).hasContent(this.merged(FIRST, SECOND));
+      assertThat(new String(content.readAllBytes(), StandardCharsets.UTF_8))
+          .isEqualTo(this.merged(FIRST, SECOND));
     }
     assertThat(closed).containsExactly(FIRST, SECOND);
   }
