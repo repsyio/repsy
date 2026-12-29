@@ -27,6 +27,7 @@ import java.util.Arrays;
  * (RPS-2997). For one without a checksum all that can be told is that it is a zip and that it came
  * to its end: one that breaks off is an {@link UpstreamUnavailableException}.
  */
+@SuppressWarnings("java:S4929") // the wrapped stream reads whole blocks already
 public final class UpstreamZipInputStream extends FilterInputStream {
 
   private static final byte[] SIGNATURE = "PK".getBytes(StandardCharsets.US_ASCII);
