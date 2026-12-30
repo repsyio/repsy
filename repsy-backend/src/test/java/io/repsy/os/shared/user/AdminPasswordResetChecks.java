@@ -23,18 +23,18 @@ import org.springframework.boot.test.system.CapturedOutput;
 
 /**
  * What {@link AdminUserInitializerIT} (PostgreSQL) and {@link H2AdminUserInitializerIT} (embedded
- * H2) share: the statements of the README's "Forgot admin password?" recovery and the way to read
- * the new password the initializer logs. Both databases must accept the same statements and give
- * the same result, and running the same assertions against each is what proves it (RPS-1026,
- * RPS-1099). {@link PasswordResetMarkerScannerIT} and {@link H2PasswordResetMarkerIT} read the
- * password the marker file recovery logs the same way (RPS-1107).
+ * H2) share: the statements of the docs' "Forgot admin password?" recovery and the way to read the
+ * new password the initializer logs. Both databases must accept the same statements and give the
+ * same result, and running the same assertions against each is what proves it (RPS-1026, RPS-1099).
+ * {@link PasswordResetMarkerScannerIT} and {@link H2PasswordResetMarkerIT} read the password the
+ * marker file recovery logs the same way (RPS-1107).
  */
 final class AdminPasswordResetChecks {
 
-  /** The statement from the README, for every admin. */
+  /** The statement from the docs, for every admin. */
   static final String RESET_ALL_ADMINS_SQL = "UPDATE users SET hash = '' WHERE role = 'ADMIN'";
 
-  /** The statement from the README, for a single admin. */
+  /** The statement from the docs, for a single admin. */
   static final String RESET_ONE_ADMIN_SQL =
       "UPDATE users SET hash = '' WHERE role = 'ADMIN' AND username = ?";
 
@@ -55,7 +55,7 @@ final class AdminPasswordResetChecks {
   }
 
   /**
-   * The password the marker file recovery logged for {@code username} (the last one, as the README
+   * The password the marker file recovery logged for {@code username} (the last one, as the docs
    * tells operators), which fails if it logged none.
    */
   static String loggedMarkerPasswordOf(final String username, final CapturedOutput output) {

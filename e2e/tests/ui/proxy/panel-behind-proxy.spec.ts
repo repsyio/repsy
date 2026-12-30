@@ -16,7 +16,7 @@
 /**
  * The panel behind a reverse proxy (RPS-1651), on the stack `./run.sh local up --proxy` starts (README.md "Reverse
  * proxy stack"): nginx terminates TLS on its own ports and forwards to Repsy's plain HTTP ports with the
- * `X-Forwarded-*` headers the main README's "Reverse Proxy" section asks for. Every other UI run reaches Repsy
+ * `X-Forwarded-*` headers the docs' "Running Behind a Reverse Proxy" page asks for. Every other UI run reaches Repsy
  * on its own ports, so nothing else proves what the panel does when its public origin (another scheme, another
  * port) is not the one Repsy listens on.
  *
@@ -24,7 +24,7 @@
  *  - the panel is loaded through the proxy (its `Server` header is nginx's, the origin is the proxy's https
  *    one) and every request it makes after the login goes to that origin, none to Repsy's own port;
  *  - the panel's install snippets and the text their copy button copies name the PUBLIC repository URL
- *    (`REPO_BASE_URL`, README.md "Reverse Proxy") and never Repsy's internal address, for all nine formats.
+ *    (`REPO_BASE_URL`, the docs' "Running Behind a Reverse Proxy") and never Repsy's internal address, for all nine formats.
  *
  * NOT covered, because it does not exist: a subpath. `<base href="/">` and absolute `/assets/...` script URLs in
  * `index.html` tie the panel to the root of its host, and Repsy has no context path setting. A proxy that

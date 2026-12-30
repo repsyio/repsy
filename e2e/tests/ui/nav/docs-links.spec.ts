@@ -18,7 +18,7 @@
  * NAV-05 (RPS-1628 G27): the documentation links of `panel-header.component.html`. There are two:
  * the icon next to the avatar (`header-docs`, shown whether or not there is a session) and the "Docs"
  * entry of the avatar menu (`header-menu-docs`, only reachable once logged in). Both are a plain,
- * hardcoded `https://docs.repsy.io/` (there is no per-protocol deep link today, unlike the PGP
+ * hardcoded `https://docs.repsy.io/os/` (there is no per-protocol deep link today, unlike the PGP
  * section's unused `docsBaseUrl`, see the PR description): the point of testing every section below is
  * that the SAME header, with the SAME link, is what every page of the SPA shares, protocol pages
  * included, not that the destination changes with the page.
@@ -31,7 +31,7 @@ import { Shell } from '../../../src/ui/pages/shell.js';
 import { expect, test } from '../../../src/ui/fixtures.js';
 
 const NAV = '@nav';
-const DOCS_URL = 'https://docs.repsy.io/';
+const DOCS_URL = 'https://docs.repsy.io/os/';
 
 async function expectDocsLink(link: import('@playwright/test').Locator): Promise<void> {
   await expect(link).toBeVisible();

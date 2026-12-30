@@ -157,7 +157,7 @@ describe('PanelHeaderComponent without a session', () => {
     fixture.detectChanges();
 
     expect(query('header-logo')).not.toBeNull();
-    expect(query('header-docs')).not.toBeNull();
+    expect(query('header-docs')!.getAttribute('href')).toBe('https://docs.repsy.io/os/');
     expect(query('header-login')!.textContent).toContain('Log in');
     expect(query('header-login')!.getAttribute('href')).toBe('/');
   });

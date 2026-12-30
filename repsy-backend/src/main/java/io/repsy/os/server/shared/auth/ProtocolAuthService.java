@@ -975,7 +975,7 @@ public class ProtocolAuthService {
   /**
    * Repos have no owner or per-user access list, so an authenticated user holds READ and WRITE on
    * every repo, private ones included; "private" only means "login required". Only MANAGE needs the
-   * ADMIN role. The README documents this model (RPS-939), and {@code ProtocolAuthServiceTest} pins
+   * ADMIN role. The docs describe this model (RPS-939), and {@code ProtocolAuthServiceTest} pins
    * it.
    */
   private static void checkPermission(final Permission permission, final boolean canManage) {

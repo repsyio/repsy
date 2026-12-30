@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.core.io.ClassPathResource;
 
-/** The upgrade progress the README promises is logged at INFO under the default root level WARN. */
+/** The upgrade progress the docs promise is logged at INFO under the default root level WARN. */
 class UpgradeProgressLoggingTest {
 
   @Test

@@ -16,7 +16,10 @@
     @if (info) {
       <p>
         The database is backed up encrypted with a key derived from the master key, so the stored artifacts can be
-        restored on a new machine with the backup and the recovery file (README, "Database backup and restore").
+        restored on a new machine with the backup and the recovery file, see
+        <a class="text-[#2388E2]" [href]="docsUrl" target="_blank" rel="noopener" data-testid="database-backup-docs"
+          >Restoring on a new machine</a
+        >.
       </p>
       @if (info.enabled) {
         <dl class="grid grid-cols-1 gap-4 md:grid-cols-2">

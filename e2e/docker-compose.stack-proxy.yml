@@ -13,8 +13,8 @@
 # limitations under the License.
 
 # OPT-IN overlay that puts a reverse proxy in front of Repsy (RPS-1651): nginx terminating TLS on its own
-# ports and forwarding to Repsy's plain HTTP ports with the X-Forwarded-* headers the main README's "Reverse
-# Proxy" section asks for. The runners are pointed at the proxy (run.sh makes REPSY_API_BASE_URL and
+# ports and forwarding to Repsy's plain HTTP ports with the X-Forwarded-* headers the docs' "Running
+# Behind a Reverse Proxy" asks for. The runners are pointed at the proxy (run.sh makes REPSY_API_BASE_URL and
 # REPSY_REPO_BASE_URL its https URLs, and the latter is also Repsy's REPO_BASE_URL, the address the panel's
 # install snippets print), so the panel a browser opens has an origin that is not Repsy's own: another
 # scheme and another port. Repsy's own ports stay published (the stack's health check and the direct URLs

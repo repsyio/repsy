@@ -152,7 +152,7 @@ FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 
 # RPS-2971: pg_dump and pg_restore of the database backup with PostgreSQL. A client takes servers of
-# its own major version and older ones, so it follows the newest server major README supports.
+# its own major version and older ones, so it follows the newest server major the docs support.
 RUN apk add --no-cache postgresql18-client
 
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup && \
@@ -171,7 +171,7 @@ COPY --from=backend-build \
 COPY --chown=appuser:appgroup --from=frontend-build /app/dist/panel-frontend/browser ./static/
 
 # The image's own default database: embedded H2, so "docker run" with no other configuration works
-# with no external dependencies (see README.md's Quick Start). Running from source (mvn
+# with no external dependencies (the Quick Start of README.md). Running from source (mvn
 # spring-boot:run) keeps application.yml's own PostgreSQL default instead -- this ENV only affects
 # the image. Any DB_URL passed at "docker run" time overrides this. See RPS-1173.
 #
@@ -192,7 +192,7 @@ COPY --chown=appuser:appgroup --from=frontend-build /app/dist/panel-frontend/bro
 # every one lost data with it). H2 closes the database in its own shutdown hook instead.
 ENV DB_URL="jdbc:h2:file:/app/data/repsy;MODE=PostgreSQL;DB_CLOSE_DELAY=-1"
 
-# Where an operator drops a marker file to reset a user's password (README "Forgot admin password?").
+# Where an operator drops a marker file to reset a user's password (repsy-docs, "Recovering a Lost Password").
 # It lives on the persisted volume whatever STORAGE_BASE_PATH is. See RPS-1107.
 ENV PASSWORD_RESET_MARKER_DIR="/app/data/password-reset"
 

@@ -39,9 +39,9 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 
 /**
- * RPS-1026: the "Forgot admin password?" recovery in the README. It runs the very statements the
- * README gives, then starts the initializer the way the application does at startup and checks that
- * the admin can log in with the password it logs. {@link H2AdminUserInitializerIT} checks the same
+ * RPS-1026: the "Forgot admin password?" recovery in the docs. It runs the very statements the docs
+ * give, then starts the initializer the way the application does at startup and checks that the
+ * admin can log in with the password it logs. {@link H2AdminUserInitializerIT} checks the same
  * recovery on the embedded H2 database (RPS-1099).
  *
  * <p>{@code AdminUserInitializer.run} is {@code @Transactional}, so it joins the test transaction

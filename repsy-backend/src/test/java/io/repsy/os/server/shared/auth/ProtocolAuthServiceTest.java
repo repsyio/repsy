@@ -952,7 +952,7 @@ class ProtocolAuthServiceTest {
   /**
    * RPS-939: repos have no owner or access list, so "private" means "login required". Any signed-in
    * user can read and write every repo; only MANAGE needs the ADMIN role. These tests pin that
-   * model, which the README documents, so a change to it has to be deliberate.
+   * model, which the docs describe, so a change to it has to be deliberate.
    */
   @Nested
   @DisplayName("a private repo is open to every signed-in user")

@@ -76,7 +76,7 @@ import org.springframework.transaction.annotation.Transactional;
  * needs {@code MANAGE}, on the panel API and on the wire.
  *
  * <p>Repsy OS has no owners and no per-user permission rows: an authenticated user holds READ and
- * WRITE on every repo, and only MANAGE needs the ADMIN role (README, RPS-939; {@code
+ * WRITE on every repo, and only MANAGE needs the ADMIN role (docs, RPS-939; {@code
  * ProtocolAuthService#checkPermission}). So the "stranger" of Repsy Cloud is here a USER-role
  * account, and what it must not do is what {@code ProtocolAuthService#authorizePanelUser} keeps
  * from it: it is answered 403 {@code accessDenied}, and what it tried to remove or change is still

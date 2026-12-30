@@ -18,6 +18,7 @@ import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
+import { environment } from '../../../../../environments/environment';
 import { DatabaseBackupInfo, DatabaseBackupsApi } from '../../../../../generated/api';
 import { ERROR_CODES } from '../../../../shared/constants/error-codes';
 import { problemCode, problemDetail } from '../../../../shared/error-handler/problem.utils';
@@ -48,6 +49,8 @@ export function databaseBackupErrorOf(code: string | undefined): string | null {
   templateUrl: './database-backup.component.html',
 })
 export class DatabaseBackupComponent implements OnInit {
+  readonly docsUrl = `${environment.docsBase}/administration/encrypted-cloud-storage/backing-up-and-restoring-the-database/#restoring-on-a-new-machine`;
+
   info: DatabaseBackupInfo | null = null;
   hasLoadFailed = false;
   isWorking = false;

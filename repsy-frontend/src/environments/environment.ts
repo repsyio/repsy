@@ -31,5 +31,5 @@ function resolveRuntimeValue(rawValue: string | undefined, devDefault: string): 
 export const environment = {
   apiBaseUrl: resolveRuntimeValue(window.__env?.apiBaseUrl, 'http://localhost:8080'),
   repoBaseUrl: resolveRuntimeValue(window.__env?.repoBaseUrl, 'http://localhost:9090'),
-  docsBase: 'https://docs.repsy.io',
+  docsBase: 'https://docs.repsy.io/os',
 };

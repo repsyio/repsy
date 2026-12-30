@@ -40,8 +40,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Resets the password of any user when an operator creates an empty file named after that user in
- * the password reset directory (RPS-1107, README "Forgot admin password?"). It is the way to
- * recover a lost password from inside the pod or container, without editing the database and
+ * the password reset directory (RPS-1107, repsy-docs "Recovering a Lost Password"). It is the way
+ * to recover a lost password from inside the pod or container, without editing the database and
  * without a second JVM (which could not open a running H2 file anyway): {@code touch
  * /app/data/password-reset/admin}.
  *

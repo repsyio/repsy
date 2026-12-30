@@ -5,8 +5,9 @@ Guidance for AI coding agents working in this repository.
 ## What this repository is
 
 Repsy is an open-source universal package repository (Maven, npm, PyPI, Docker, Cargo, Go, Helm,
-NuGet, Ruby). It is a Spring Boot 4 backend plus an Angular frontend. See `README.md` for
-installation, configuration and usage.
+NuGet, Ruby). It is a Spring Boot 4 backend plus an Angular frontend. `README.md` has the quick
+start and the development setup; everything an operator or user needs is at
+[docs.repsy.io/os](https://docs.repsy.io/os/).
 
 ## Modules
 
@@ -30,7 +31,7 @@ Repsy is spread over three repositories under the `repsyio` GitHub organisation:
 | --- | --- | --- |
 | [`repsy`](https://github.com/repsyio/repsy) (this one) | The application: backend, frontend, protocol modules, scanner, e2e | |
 | [`repsy-core`](https://github.com/repsyio/repsy-core) | Shared parent POM (`core-parent`: plugins, quality gates, Java/Maven enforcement), BOM (`core-bom`: dependency versions) and small shared libraries (`core-event`, `core-error-handling`, `core-response`, `core-uuidv7`) | Consumed here as a released version from `repo.repsy.io` (it was the `core/` git submodule until RPS-2265). See "repsy-core version" below |
-| [`repsy-docs`](https://github.com/repsyio/repsy-docs) | The user documentation, published at [docs.repsy.io](https://docs.repsy.io) | Not vendored. It describes the behaviour users rely on (client setup per protocol, repositories, deploy tokens) |
+| [`repsy-docs`](https://github.com/repsyio/repsy-docs) | The user documentation, published at [docs.repsy.io](https://docs.repsy.io) | Not vendored. The pages of this product are in `content-os/` (and `shared/`, for text that is the same for Repsy Cloud), published under [docs.repsy.io/os](https://docs.repsy.io/os/) |
 
 - A change to how a build is configured, a dependency version or a shared library belongs in
   `repsy-core`, not here. Release it there first (**Release | Core**), then bump the version here.
@@ -38,8 +39,13 @@ Repsy is spread over three repositories under the `repsyio` GitHub organisation:
   documented setting or status code) needs a matching `repsy-docs` PR. Tests that pin documented
   behaviour name the docs issue they follow (for example `DeployTokenPasswordOnlyIT` cites
   `repsy-docs #42`), so read those before changing such a behaviour.
-- `README.md` here covers installation, configuration and operation. Protocol usage guides live in
-  `repsy-docs`, so link to them instead of copying them into `README.md`.
+- **The operator documentation is in `repsy-docs` too (RPS-1398)**: installation, every environment
+  variable (`content-os/installation/configuration-reference`), upgrade notes
+  (`content-os/administration/upgrading-repsy-open-source`), HTTPS, reverse proxy, backups, scanning and
+  troubleshooting. A new or changed setting, default or breaking change needs its `repsy-docs` PR,
+  linked from the PR here. `README.md` keeps only the quick start, links and the development setup:
+  do not add operator text to it. Keep its `Configuration` and `Upgrading` headings, because the Helm
+  chart's README links to them.
 
 ### Repsy OS and Repsy Cloud: one codebase, worked on in both directions
 
@@ -481,7 +487,7 @@ Coverage (RPS-2359, RPS-2361, RPS-2368):
   minutes there (12 to 13 before RPS-1453).
 - Integration tests use Testcontainers with **PostgreSQL 18** (`postgres:18`), wired in through
   `@ServiceConnection`. Keep it on the same major version as the images documented in
-  `README.md`.
+  `README.md` and the docs.
 - Every `*IT` extends `AbstractIT` and shares that one PostgreSQL container. The
   container is per test JVM: `mvn verify` runs `it.fork.count` JVMs at once (see "Build & verify"),
   each with its own container, storage root and Spring contexts, and Failsafe hands the classes out
@@ -654,7 +660,7 @@ them in both repositories together.
 - Fields are `camelCase`. Boolean fields have no `is` prefix. Identifiers are `xxxId` (`repoId`, `tokenId`),
   not `xxxUuid`.
 - Config keys are kebab-case under `repsy.<area>.<key>`, bound with `@ConfigurationProperties`; use `@Value`
-  only for a single key. Environment variable names (`STORAGE_BASE_PATH` and the others in `README.md`) are a
+  only for a single key. Environment variable names (`STORAGE_BASE_PATH` and the others in the configuration reference of the docs) are a
   user contract and are never renamed.
 - A column name is the lowercase snake case of its field name; a mapping that differs says why.
 
@@ -1085,7 +1091,7 @@ Old springdoc tag to new tag. Several old tags may map to one new tag (one area,
 ## Database
 
 - PostgreSQL 18 is the supported production database; embedded H2 is also supported (see
-  `README.md`).
+  the docs).
 - Schema is managed by Flyway in `repsy-backend/src/main/resources/db/migration/` (PostgreSQL
   scripts under `postgresql/`), named `V{version}__{description}.sql`. Add a new migration rather
   than editing an existing one.
