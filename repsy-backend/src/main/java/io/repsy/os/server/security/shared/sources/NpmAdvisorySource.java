@@ -66,7 +66,7 @@ public class NpmAdvisorySource extends AbstractNpmAdvisorySource<UUID> {
       final BaseRepoInfo<UUID> repoInfo, final Map<String, Set<String>> versionsByName) {
 
     // Findings of scans that ran before the setting was turned off stay in the database, but a
-    // repository that is not scanned reports nothing, as the README says.
+    // repository that is not scanned reports nothing, as the docs say.
     if (!repoInfo.isSecurityScanEnabled() || versionsByName.isEmpty()) {
       return List.of();
     }

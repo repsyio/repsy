@@ -23,8 +23,8 @@ scanner), so a mixed pair is not supported. [`../examples/docker-compose.scanner
 runs both, PostgreSQL and the `trivy-cache` volume (mounted at `/home/appuser/.cache/trivy`, where
 Trivy keeps its vulnerability databases across container recreation). On the application side set
 `SECURITY_SCANNER=enabled`, `TRIVY_SCANNER_BASE_URL`, `TRIVY_SCANNER_API_KEY` (the same value as this
-service's `SCANNER_API_KEY`) and `DOCKER_INTERNAL_REGISTRY_BASE_URL`; see the root
-[README](../README.md#environment-variables).
+service's `SCANNER_API_KEY`) and `DOCKER_INTERNAL_REGISTRY_BASE_URL`; see
+[Setting Up Vulnerability Scanning](https://docs.repsy.io/os/administration/setting-up-vulnerability-scanning/).
 
 ## What a scan covers
 
@@ -46,8 +46,8 @@ A scan covers what the submitted artifact **contains**; it does not resolve what
   proxied packages) are not scanned.
 - **Docker.** An image is not uploaded: the service runs `trivy image` on the reference it is given and pulls the
   image itself, so all its layers are scanned.
-- **`npm audit`.** The application answers `npm audit` from the findings of these scans (see the root
-  [README](../README.md#auditing-npm-packages)), and the advisory lookup below answers for pairs no scan saw.
+- **`npm audit`.** The application answers `npm audit` from the findings of these scans (see
+  [Managing npm Packages](https://docs.repsy.io/os/npm/managing-npm-packages/)), and the advisory lookup below answers for pairs no scan saw.
 
 ## Local build & run
 

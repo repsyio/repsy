@@ -38,8 +38,8 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * The H2 counterpart of {@link AdminUserInitializerIT} (RPS-1099): the README's "Forgot admin
- * password?" recovery on the embedded database. It runs the very statement the README gives, then
+ * The H2 counterpart of {@link AdminUserInitializerIT} (RPS-1099): the docs' "Forgot admin
+ * password?" recovery on the embedded database. It runs the very statement the docs give, then
  * starts the initializer the way the application does at startup and checks that the new password
  * it logs is the one the admin's stored hash accepts.
  *
@@ -67,7 +67,7 @@ class H2AdminUserInitializerIT extends H2IntegrationTest {
   }
 
   /**
-   * The operator's statement as the operator's H2 shell sees it. The README has the operator open
+   * The operator's statement as the operator's H2 shell sees it. The docs have the operator open
    * that shell with {@code DATABASE_TO_LOWER=TRUE}, which reads the unquoted {@code users} as the
    * lower-case table the migrations created. The application's database is not opened that way
    * (RPS-1385), so this quotes the identifiers, which is what that setting amounts to.

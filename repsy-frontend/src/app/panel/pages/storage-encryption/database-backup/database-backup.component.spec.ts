@@ -104,6 +104,14 @@ describe('DatabaseBackupComponent', () => {
     expect(rows[1].textContent).toContain('needs the recovery file of this key');
   });
 
+  it('links to the restore procedure in the docs', async () => {
+    await create();
+
+    expect(query('database-backup-docs')!.getAttribute('href')).toBe(
+      'https://docs.repsy.io/os/administration/encrypted-cloud-storage/backing-up-and-restoring-the-database/#restoring-on-a-new-machine',
+    );
+  });
+
   it('says when the backup is off and does not offer a run', async () => {
     api.getDatabaseBackups.and.returnValue(of(OFF) as never);
     await create();

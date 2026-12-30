@@ -40,11 +40,11 @@ if [ "${STORAGE_BASE_PATH:-}" = "$DEFAULT_STORAGE_DIR" ] \
   echo "WARN: $LEGACY_STORAGE_DIR holds artifacts and $DEFAULT_STORAGE_DIR is empty: keeping" \
        "STORAGE_BASE_PATH=$LEGACY_STORAGE_DIR. Move its content into the /app/data volume" \
        "(for example: docker cp the directory to /app/data/storage) or set STORAGE_BASE_PATH" \
-       "explicitly; see README 'Upgrading' (RPS-1401)." >&2
+       "explicitly; see https://docs.repsy.io/os/administration/upgrading-repsy-open-source/ (RPS-1401)." >&2
 fi
 
 # RPS-2971: `restore [latest|<backup name>]` restores a database backup into the empty database of a new
-# installation before the migrations, then starts as usual (README "Database backup and restore"). Run it
+# installation before the migrations, then starts as usual (repsy-docs, "Backing Up and Restoring the Database"). Run it
 # once: a later start with it fails, because the database is no longer empty.
 if [ "${1:-}" = "restore" ]; then
   export REPSY_BACKUP_RESTORE="${2:-latest}"

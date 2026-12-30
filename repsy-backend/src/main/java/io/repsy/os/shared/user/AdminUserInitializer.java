@@ -64,7 +64,7 @@ public class AdminUserInitializer implements ApplicationRunner {
     }
 
     // An empty hash is the marker an operator sets by hand to recover a lost password (see the
-    // README). It applies to every admin that carries it. A NULL hash is not a marker: it is a user
+    // docs). It applies to every admin that carries it. A NULL hash is not a marker: it is a user
     // SSO made, which has no password (RPS-2931). A pre-BCrypt hash is not a marker either: it
     // still verifies and turns into BCrypt on its owner's first login (RPS-1615).
     adminUsers.stream()

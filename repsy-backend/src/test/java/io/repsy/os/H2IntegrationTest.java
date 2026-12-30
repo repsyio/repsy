@@ -39,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 public abstract class H2IntegrationTest {
 
   /**
-   * The URL of the packaged H2 profile (the README's and the Docker image's {@code DB_URL}) with an
+   * The URL of the packaged H2 profile (the docs' and the Docker image's {@code DB_URL}) with an
    * in-memory database. It must not carry {@code DATABASE_TO_LOWER}: the migrations create the
    * tables with quoted lower-case names, which H2 matches case-sensitively, so a native query that
    * leaves a table name unquoted finds no table there (RPS-1385). With {@code

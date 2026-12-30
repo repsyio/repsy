@@ -105,7 +105,7 @@ services:
       STORAGE_BACKEND: ${REPSY_E2E_STORAGE_BACKEND:-repsy-cloud}
       STORAGE_ENCRYPTION_ENABLED: ${REPSY_E2E_STORAGE_ENCRYPTION_ENABLED:-true}
       STORAGE_MIGRATION_TARGET: ${REPSY_E2E_STORAGE_MIGRATION_TARGET:-}
-      # The restore case sets it for one start on an empty database (README "Database backup and restore").
+      # The restore case sets it for one start on an empty database (repsy-docs, "Restoring on a new machine").
       REPSY_BACKUP_RESTORE: ${REPSY_E2E_BACKUP_RESTORE:-}
       # The key task (rekeys taken up again, the shredding of a deleted repository's keys) runs every 15 s instead
       # of every hour, so the shredding case sees it within a poll (production: PT10M, then PT1H).

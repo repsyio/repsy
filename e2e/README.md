@@ -5594,7 +5594,7 @@ What it pins, as observed on the built image:
   and not on the protocol port. `Strict-Transport-Security` is opt-in (`APP_HSTS_MAX_AGE`, off by
   default): the default stack never sends it, and the TLS overlay sets it so `tls-listeners.spec.ts`
   can prove it goes out on the two https listeners and on neither http one. With `APP_ALLOWED_ORIGINS`
-  unset (the default; the repository README's `APP_ALLOWED_ORIGINS` row) the panel API is same-origin
+  unset (the default; `APP_ALLOWED_ORIGINS` in the configuration reference of the docs) the panel API is same-origin
   only (RPS-1590): a preflight or a request from a foreign origin gets no CORS header (and is still served,
   no `403`), as does a request without an `Origin`; the protocol port sends no CORS header at all, for a
   preflight or a plain request. The configured half (a foreign origin refused, the allowed one reflected,
@@ -5904,7 +5904,7 @@ whole suite with `REPSY_UI_BROWSER_GREP=.` to see what is left), and mobile emul
 
 `./run.sh local up --proxy` (or `REPSY_E2E_PROXY=1`, the switch `test` also needs) is the `proxy` overlay
 (`docker-compose.stack-proxy.yml`, "Stack overlays"; not combinable with `--tls`): a pinned `nginx:1.29.8-alpine` in front
-of Repsy that terminates TLS and forwards to Repsy's plain 8080 and 9090 with the headers of the main README's "Reverse
+of Repsy that terminates TLS and forwards to Repsy's plain 8080 and 9090 with the headers of the docs' "Running Behind a Reverse
 Proxy" example (`Host $host`, `X-Forwarded-Proto/-Host/-Port/-For`). Its configuration is `proxy/default.conf.template`;
 three listeners, each on the port it is published on (so `$server_port` is the public port): the panel on 8480, the repo
 protocols on 9490, and a variant of the repo listener on 9491 (all plus the port offset). `proxy-init` generates a throwaway CA and

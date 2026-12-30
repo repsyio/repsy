@@ -42,7 +42,7 @@ import org.springframework.core.annotation.AnnotationAwareOrderComparator;
 import org.springframework.http.MediaType;
 
 /**
- * RPS-1107: the password reset marker file of the README's "Forgot admin password?" recovery, on
+ * RPS-1107: the password reset marker file of the docs' "Forgot admin password?" recovery, on
  * PostgreSQL. {@link H2PasswordResetMarkerIT} checks it on the embedded H2 database.
  *
  * <p>The scanner under test is built on a {@code @TempDir} and called on the test thread, so it

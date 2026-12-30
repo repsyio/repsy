@@ -71,7 +71,7 @@ class NuGetBuildMetadataVersionMigrationRunnerTest {
   }
 
   @Test
-  @DisplayName("lists every conflict (repo, package, version) in a WARN that points to the README")
+  @DisplayName("lists every conflict (repo, package, version) in a WARN that points to the docs")
   void listsConflicts(final CapturedOutput output) {
     final var first =
         new NuGetBuildMetadataVersion(
@@ -97,8 +97,9 @@ class NuGetBuildMetadataVersionMigrationRunnerTest {
         .contains("WARN")
         .contains("(nuget-a, some.package, 1.0.0+build)")
         .contains("(nuget-b, other.package, 2.0.0+x)")
-        .contains("NuGet versions with build metadata")
-        .contains("Upgrading");
+        .contains(
+            "https://docs.repsy.io/os/administration/upgrading-repsy-open-source/"
+                + "#nuget-versions-with-build-metadata");
   }
 
   @Test

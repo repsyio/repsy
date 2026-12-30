@@ -12,7 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Repsy with PostgreSQL and the vulnerability scanner (README.md "Vulnerability Scanning").
+# Repsy with PostgreSQL and the vulnerability scanner (see
+# https://docs.repsy.io/os/administration/setting-up-vulnerability-scanning/).
 #
 #   export TRIVY_SCANNER_API_KEY="$(openssl rand -hex 32)"
 #   docker compose -f docker-compose.scanner.yml up -d
