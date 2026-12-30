@@ -251,9 +251,33 @@ class DockerProxyIT extends AbstractIT {
     this.assertServed(TAG, MANIFEST);
   }
 
+  @Test
+  @DisplayName(
+      "the referrers tag of an image is 404 while the upstream is down, unless it is cached")
+  void referrersWithoutUpstream() throws Exception {
+    final var referrers = "/app/manifests/" + MANIFEST_DIGEST.replace(':', '-');
+
+    this.down = true;
+    assertThat(this.pull(referrers).getStatus()).isEqualTo(404);
+    assertThat(this.pull(referrers + ".sig").getStatus()).isEqualTo(502);
+
+    this.down = false;
+    this.files.put(referrers, INDEX);
+    this.assertServed(referrers, INDEX);
+
+    this.down = true;
+    this.age(MANIFEST_DIGEST.replace(':', '-'));
+    this.assertServed(referrers, INDEX);
+  }
+
   private void ageTag() throws IOException {
+    this.age("1.0");
+  }
+
+  private void age(final String tag) throws IOException {
     Files.setLastModifiedTime(
-        this.cached("manifests/app/1.0"), FileTime.from(Instant.now().minus(Duration.ofHours(1))));
+        this.cached("manifests/app/" + tag),
+        FileTime.from(Instant.now().minus(Duration.ofHours(1))));
   }
 
   @Test

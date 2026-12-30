@@ -25,6 +25,7 @@ import io.repsy.protocols.shared.utils.BlobDigests;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -38,6 +39,18 @@ import tools.jackson.databind.ObjectMapper;
 public class DockerProxyManifestUtils {
 
   private static final int SCHEMA_VERSION = 2;
+
+  private static final Pattern REFERRERS_TAG =
+      Pattern.compile("sha256-[0-9a-f]{64}|sha512-[0-9a-f]{128}");
+
+  /**
+   * Whether it is the tag of the OCI referrers tag schema, {@code sha256-<digest>}: the list of
+   * what is attached to an image. A client asks for it during a pull and takes 404 as "nothing",
+   * but gives the pull up on any other failure (RPS-3000).
+   */
+  public static boolean isReferrersTag(final String reference) {
+    return REFERRERS_TAG.matcher(reference).matches();
+  }
 
   /**
    * The manifest as it is served.

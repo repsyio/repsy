@@ -112,12 +112,24 @@ public class DockerProxyService {
       return fetched;
     } catch (final UpstreamUnavailableException e) {
       if (cached.isEmpty()) {
-        throw e;
+        return withoutUpstream(reference, e);
       }
 
       log.warn("Serving the expired cached copy of {} of {}", path, repoInfo.getName());
       return Optional.of(this.read(cached.get(), reference));
     }
+  }
+
+  /** The referrers of an image are not needed to pull it from the cache (RPS-3000). */
+  private static Optional<ManifestDetails> withoutUpstream(
+      final String reference, final UpstreamUnavailableException e)
+      throws UpstreamUnavailableException {
+
+    if (DockerProxyManifestUtils.isReferrersTag(reference)) {
+      return Optional.empty();
+    }
+
+    throw e;
   }
 
   private boolean isExpired(final RepoInfo repoInfo, final String path) {

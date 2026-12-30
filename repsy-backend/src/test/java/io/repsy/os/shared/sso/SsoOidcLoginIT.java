@@ -324,7 +324,8 @@ class SsoOidcLoginIT extends AbstractIT {
             .getResponse()
             .getRedirectedUrl();
 
-    assertThat(location).isNotNull().doesNotContain("eyJ");
+    // A JWT has dots; "eyJ" alone also turns up by chance in a random state, nonce or challenge.
+    assertThat(location).isNotNull().doesNotContainPattern("eyJ[\\w-]*\\.");
 
     return location;
   }
