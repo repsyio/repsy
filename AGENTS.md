@@ -249,6 +249,8 @@ nuget.org, rubygems.org, another registry). The routes, schemas and codes are th
   - A blob is streamed to the client while it is checked against its digest and copied to an
     `EncryptedTempFile`; it is cached only when it is complete and matches.
   - A tag is asked for again after `PROXY_METADATA_TTL`; content named by a digest never is.
+  - The referrers tag of an image (`sha256-<digest>`) that is not cached is 404 when no upstream can
+    be asked, not 502: `docker pull` asks for it and would give up an image that is cached (RPS-3000).
   - `HEAD` of a blob and the tag list answer for the repository only: a push skips every blob a
     `HEAD` finds, and its manifest would then name a layer the repository does not hold.
 - **npm** (`NpmProxyService`; the registry client is in `repsy-protocols/npm` `shared.proxy`, for
