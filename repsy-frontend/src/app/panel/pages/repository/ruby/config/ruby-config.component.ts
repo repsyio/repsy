@@ -69,7 +69,7 @@ You should use a Deploy Token. If you do not have one, go to \`settings > Deploy
 \`gem push\` reads credentials from \`~/.gem/credentials\`. The value must be pre-encoded as a Basic auth header:
 
 \`\`\`bash
-echo ":repsy: Basic $(echo -n '<username>:<DEPLOY_TOKEN>' | base64)" >> ~/.gem/credentials
+echo ":repsy: Basic $(echo -n '<username>:<DEPLOY_TOKEN>' | base64 | tr -d '\\n')" >> ~/.gem/credentials
 chmod 600 ~/.gem/credentials
 \`\`\`
 
