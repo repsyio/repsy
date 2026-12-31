@@ -117,12 +117,12 @@
       <dependency>
         <groupId>org.jsoup</groupId>
         <artifactId>jsoup</artifactId>
-        <version>1.23.2</version>
+        <version>1.24.1</version>
       </dependency>
       <dependency>
         <groupId>org.semver4j</groupId>
         <artifactId>semver4j</artifactId>
-        <version>6.1.0</version>
+        <version>6.2.0</version>
       </dependency>
       <!-- RPS-2785: the version policy runs user-written patterns; RE2/J matches in linear time (no ReDoS). -->
       <dependency>
@@ -133,7 +133,7 @@
       <dependency>
         <groupId>org.springdoc</groupId>
         <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-        <version>3.2.1</version>
+        <version>3.3.1</version>
       </dependency>
       <dependency>
         <groupId>org.springframework.retry</groupId>
@@ -167,7 +167,7 @@
         <plugin>
           <groupId>org.openapitools</groupId>
           <artifactId>openapi-generator-maven-plugin</artifactId>
-          <version>7.28.0</version>
+          <version>7.29.0</version>
         </plugin>
       </plugins>
     </pluginManagement>
